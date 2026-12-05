@@ -8,7 +8,7 @@ namespace Gameboard.Server.Storage;
 /// settings.json
 /// games/{id}.json, templates/{id}.json, events/{id}.json
 /// photos/{event id}/{member id}.jpg
-/// certificates/{name}.{extension}
+/// certificates/{name}.pfx (or .cer, .crt, .pem, .key)
 /// </code>
 /// </summary>
 public static partial class DataLayout
@@ -33,7 +33,7 @@ public static partial class DataLayout
     public static bool IsKnown(string relativePath) => KnownPath().IsMatch(relativePath);
 
     [GeneratedRegex(
-        $@"^(settings\.json|({Games}|{Templates}|{Events})/{Id}\.json|{Photos}/{Id}/{Id}\.jpg|{Certificates}/[\w-]+\.\w+)$",
+        $@"^(settings\.json|({Games}|{Templates}|{Events})/{Id}\.json|{Photos}/{Id}/{Id}\.jpg|{Certificates}/[\w-]+\.(pfx|cer|crt|pem|key))$",
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex KnownPath();
 }

@@ -1,4 +1,5 @@
 using Gameboard.Server.Storage;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Time.Testing;
 
 namespace Gameboard.Server.Tests;
@@ -62,5 +63,28 @@ public static class FakeTimeExtensions
     {
         await time.Complete((Task)task);
         return await task;
+    }
+}
+
+/// <summary>Collects the messages logged, to check what recovery reports.</summary>
+public sealed class TestLogger : ILogger
+{
+    private readonly List<string> messages = [];
+
+    public IReadOnlyList<string> Messages
+    {
+        get
+        {
+            lock (messages) return messages.ToList();
+        }
+    }
+
+    public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+
+    public bool IsEnabled(LogLevel logLevel) => true;
+
+    public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
+    {
+        lock (messages) messages.Add(formatter(state, exception));
     }
 }

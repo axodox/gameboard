@@ -5,7 +5,8 @@ namespace Gameboard.Server.Storage;
 /// </summary>
 public sealed class FileRetry(TimeProvider time)
 {
-    public const int Attempts = 5;
+    /// <summary>About 5 seconds in all: scanners and backup tools may hold a new file for a few seconds.</summary>
+    public const int Attempts = 20;
 
     public static readonly TimeSpan Delay = TimeSpan.FromMilliseconds(250);
 

@@ -10,15 +10,22 @@ public sealed class DataStoreTests : IDisposable
 {
     private readonly TempFolder temp = new();
     private readonly FakeTimeProvider time = new();
+    private readonly TestLogger logger = new();
+    private DataStore? running;
 
-    public void Dispose() => temp.Dispose();
+    public void Dispose()
+    {
+        running?.Dispose();
+        temp.Dispose();
+    }
 
-    /// <summary>A store loaded from the test's data folder, as after a (re)start.</summary>
+    /// <summary>A store loaded from the test's data folder, as after a (re)start: the previous one is stopped.</summary>
     private async Task<DataStore> Start()
     {
-        var store = new DataStore(temp.Data, time);
-        await store.LoadAsync();
-        return store;
+        running?.Dispose();
+        running = new DataStore(temp.Data, time, logger);
+        await running.LoadAsync();
+        return running;
     }
 
     private static string Json<T>(T value) => JsonSerializer.Serialize(value, DomainJson.Options);
@@ -91,6 +98,29 @@ public sealed class DataStoreTests : IDisposable
         Assert.Contains("\"kind\": \"break\"", File.ReadAllText(temp.PathOf($"data/events/{ev.Id}.json")));
     }
 
+    /// <summary>Computed state is not stored: the files would grow, and editing a copy of a fact would have no effect.</summary>
+    [Fact]
+    public async Task Files_hold_only_the_stored_facts_as_readable_text()
+    {
+        var store = await Start();
+        var game = Sample.Game();
+        game.Description = "Race to the summit – őrült ütős játék";
+        var ev = Sample.PlayedEvent(game);
+        ev.Teams[1].Members[0].Name = "Gergő";
+        await store.Games.SaveAsync(game);
+        await store.Templates.SaveAsync(Sample.Template(game));
+        await store.Events.SaveAsync(ev);
+
+        var files = temp.Files("data").Where(file => file.EndsWith(".json")).Select(file => File.ReadAllText(temp.PathOf($"data/{file}"))).ToList();
+        Assert.Equal(4, files.Count);
+        string[] computed = ["activeTeams", "matches", "activeMembers", "activeRules", "isStarted", "isComplete", "isRunning", "currentItem", "endsAt", "isHotSeat"];
+        Assert.All(files, json => Assert.All(computed, key => Assert.DoesNotContain($"\"{key}\"", json)));
+        var stored = File.ReadAllText(temp.PathOf($"data/events/{ev.Id}.json"));
+        Assert.Contains("\"name\": \"Gergő\"", stored);
+        Assert.Contains("őrült ütős játék", stored);
+        Assert.Contains("\"agenda\"", stored);
+    }
+
     [Fact]
     public async Task Removed_games_templates_and_rules_stay_removed_and_restorable()
     {
@@ -150,21 +180,28 @@ public sealed class DataStoreTests : IDisposable
         game.Name = "Renamed";
         temp.Write($"data/games/{id}.new.json", Json(game));
         temp.Write("data/settings.new.json", "{ \"port\": 80");
+        var (photo, partialPhoto) = ($"photos/{Guid.NewGuid()}/{Guid.NewGuid()}", $"photos/{Guid.NewGuid()}/{Guid.NewGuid()}");
+        temp.Write($"data/{photo}.old.jpg", "jpeg");
+        temp.Write($"data/{partialPhoto}.new.jpg", "partial jpeg");
+        // Not part of the data, so not temporary files of it either
+        temp.Write("data/notes.old.txt", "notes");
+        temp.Write("data/games/backup.new.json", "backup");
 
         var store = await Start();
 
         Assert.Equal("Renamed", store.Games.Find(id)!.Name);
         Assert.Equal(AppSettings.DefaultPort, store.Settings.Port);
-        Assert.Equal([$"games/{id}.json", "settings.json"], temp.Files("data"));
+        Assert.Equal(new[] { "games/backup.new.json", $"games/{id}.json", "notes.old.txt", $"{photo}.jpg", "settings.json" }.Order(StringComparer.Ordinal), temp.Files("data"));
+        Assert.Contains(logger.Messages, message => message.StartsWith($"Deleting {temp.PathOf("data/settings.new.json")}"));
     }
 
     [Fact]
     public async Task An_interrupted_import_is_finished_on_start()
     {
         var game = Sample.Game();
-        temp.Write("data.old/settings.json", "{}");
-        temp.Write("data.new/settings.json", "{ \"port\": 8443 }");
-        temp.Write($"data.new/games/{game.Id}.json", Json(game));
+        temp.Write("data.import-old/settings.json", "{}");
+        temp.Write("data.import-new/settings.json", "{ \"port\": 8443 }");
+        temp.Write($"data.import-new/games/{game.Id}.json", Json(game));
 
         var store = await Start();
 
@@ -191,6 +228,7 @@ public sealed class DataStoreTests : IDisposable
         { "events/2b3c4d5e-0000-0000-0000-000000000003.json", "{ \"id\": \"2b3c4d5e-0000-0000-0000-000000000009\" }" },
         { "events/2b3c4d5e-0000-0000-0000-000000000004.json", "{ \"id\": \"2b3c4d5e-0000-0000-0000-000000000004\", \"agenda\": [ { \"id\": \"2b3c4d5e-0000-0000-0000-000000000005\" } ] }" },
         { "events/2b3c4d5e-0000-0000-0000-000000000006.json", "{ \"id\": \"2b3c4d5e-0000-0000-0000-000000000006\", \"agenda\": [ { \"kind\": \"quiz\" } ] }" },
+        { "games/2b3c4d5e-0000-0000-0000-000000000007.json", "{ \"id\": \"2b3c4d5e-0000-0000-0000-000000000007\", \"rules\": null }" },
         { "settings.json", "{ \"defaultLanguage\": \"klingon\" }" }
     };
 
@@ -246,5 +284,43 @@ public sealed class DataStoreTests : IDisposable
 
         Assert.Null(await restarted.Photos.ReadAsync(archived.Id, anna));
         Assert.Equal([2], await restarted.Photos.ReadAsync(other.Id, gergo));
+    }
+
+    [Fact]
+    public async Task A_second_store_cannot_use_a_folder_in_use()
+    {
+        var first = await Start();
+        await first.Games.SaveAsync(Sample.Game());
+
+        var second = new DataStore(temp.Data, time);
+        var error = await Assert.ThrowsAsync<DataFolderInUseException>(() => time.Complete(second.LoadAsync()));
+
+        Assert.Contains(temp.Data, error.Message);
+        await first.Games.SaveAsync(Sample.Game());
+        Assert.Equal(2, first.Games.All.Count);
+
+        // Once the first one stops, the folder is free
+        first.Dispose();
+        await second.LoadAsync();
+        Assert.Equal(2, second.Games.All.Count);
+        second.Dispose();
+    }
+
+    [Fact]
+    public async Task A_start_which_fails_leaves_the_folder_free()
+    {
+        var damaged = temp.Write($"data/games/{Guid.NewGuid()}.json", "{ broken");
+        await Assert.ThrowsAsync<InvalidDataException>(Start);
+
+        // Someone moves the damaged file away and starts again
+        File.Delete(damaged);
+        Assert.Empty((await Start()).Games.All);
+    }
+
+    [Fact]
+    public void A_store_which_was_never_loaded_can_be_disposed()
+    {
+        using var store = new DataStore(temp.Data, time);
+        Assert.False(Directory.Exists(temp.Data));
     }
 }

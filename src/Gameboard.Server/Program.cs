@@ -3,9 +3,11 @@ using Gameboard.Server.Storage;
 var builder = WebApplication.CreateBuilder(args);
 
 builder.Services.AddSingleton(TimeProvider.System);
+// The container disposes the store on shutdown, which unlocks the data folder
 builder.Services.AddSingleton(services => new DataStore(
     builder.Configuration.GetValue("Storage:DataFolder", DataStore.DefaultFolder),
-    services.GetRequiredService<TimeProvider>()));
+    services.GetRequiredService<TimeProvider>(),
+    services.GetRequiredService<ILogger<DataStore>>()));
 
 var app = builder.Build();
 

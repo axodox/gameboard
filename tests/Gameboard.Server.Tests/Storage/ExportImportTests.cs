@@ -11,16 +11,44 @@ public sealed class ExportImportTests : IDisposable
 {
     private readonly TempFolder temp = new();
     private readonly FakeTimeProvider time = new(Sample.T0);
+    private readonly Dictionary<string, DataStore> running = [];
 
-    public void Dispose() => temp.Dispose();
+    public void Dispose()
+    {
+        foreach (var store in running.Values) store.Dispose();
+        temp.Dispose();
+    }
 
     private string Other => temp.PathOf("other");
 
+    /// <summary>Starts a store on the folder, as after a (re)start: the previous one is stopped.</summary>
     private async Task<DataStore> Start(string folder)
     {
-        var store = new DataStore(folder, time);
+        Stop(folder);
+        var store = running[folder] = new DataStore(folder, time);
         await store.LoadAsync();
         return store;
+    }
+
+    private void Stop(string folder)
+    {
+        if (running.Remove(folder, out var store)) store.Dispose();
+    }
+
+    /// <summary>Imports like the desktop app: the website (its store) is stopped first.</summary>
+    private Task Import(Stream zip, string folder)
+    {
+        Stop(folder);
+        return DataStore.ImportAsync(zip, folder, time);
+    }
+
+    private static string EntryText(Stream zip, string name)
+    {
+        using var archive = new ZipArchive(zip, ZipArchiveMode.Read, leaveOpen: true);
+        using var reader = new StreamReader(archive.GetEntry(name)!.Open());
+        var text = reader.ReadToEnd();
+        zip.Position = 0;
+        return text;
     }
 
     private static string Json<T>(T value) => JsonSerializer.Serialize(value, DomainJson.Options);
@@ -80,7 +108,7 @@ public sealed class ExportImportTests : IDisposable
         var (store, ev) = await Filled(temp.Data);
 
         using var zip = await Export(store);
-        await DataStore.ImportAsync(zip, Other, time);
+        await Import(zip, Other);
         var imported = await Start(Other);
 
         Assert.Equal(store.Settings, imported.Settings);
@@ -90,7 +118,7 @@ public sealed class ExportImportTests : IDisposable
         Assert.Equal([0xFF, 0xD8, 0xFF, 1], await imported.Photos.ReadAsync(ev.Id, ev.Teams[0].Members[0].Id));
         Assert.Equal([7, 7, 7], File.ReadAllBytes(Path.Combine(Other, "certificates", "root.pfx")));
         Assert.Equal(temp.Files("data"), temp.Files("other"));
-        Assert.False(Directory.Exists(SafeFile.NewPath(Other)));
+        Assert.False(Directory.Exists(SafeFile.NewFolderPath(Other)));
     }
 
     [Fact]
@@ -133,7 +161,7 @@ public sealed class ExportImportTests : IDisposable
         Assert.DoesNotContain(names, name => name.StartsWith($"photos/{archived.Id}"));
         Assert.Equal(2, names.Count(name => name.StartsWith($"photos/{ev.Id}/")));
 
-        await DataStore.ImportAsync(zip, Other, time);
+        await Import(zip, Other);
         Assert.Null((await Start(Other)).Events.Find(archived.Id)!.Teams[0].Members[0].Picture);
     }
 
@@ -166,7 +194,7 @@ public sealed class ExportImportTests : IDisposable
         temp.Write("other/notes.txt", "kept by hand");
 
         using var zip = await Export(store);
-        await DataStore.ImportAsync(zip, Other, time);
+        await Import(zip, Other);
         var imported = await Start(Other);
 
         Assert.Null(imported.Games.Find(previous.Games.All.Single().Id));
@@ -182,7 +210,7 @@ public sealed class ExportImportTests : IDisposable
         var game = Sample.Game();
         using var zip = Zip(("games/", ""), ($"games\\{game.Id}.json", Json(game)), ("settings.json", "{ \"port\": 9000 }"));
 
-        await DataStore.ImportAsync(zip, Other, time);
+        await Import(zip, Other);
 
         var imported = await Start(Other);
         Assert.Equal(9000, imported.Settings.Port);
@@ -200,6 +228,7 @@ public sealed class ExportImportTests : IDisposable
             { "/settings.json", ["/settings.json"] },
             { "C:/Windows/evil.dll", [settings, "C:/Windows/evil.dll"] },
             { "certificates/..", [settings, "certificates/.."] },
+            { "certificates/run.exe", [settings, "certificates/run.exe"] },
             { "notes.txt", [settings, "notes.txt"] },
             { "games/platformer.json", [settings, "games/platformer.json"] },
             { $"photos/{id}/{id}.png", [settings, $"photos/{id}/{id}.png"] },
@@ -217,7 +246,7 @@ public sealed class ExportImportTests : IDisposable
         var before = temp.Files("data");
         using var zip = Zip(entries.Select(name => (name, name.EndsWith(".json") ? (name == "settings.json" ? "{}" : "{ broken") : "x")).ToArray());
 
-        var error = await Assert.ThrowsAsync<InvalidDataException>(() => DataStore.ImportAsync(zip, temp.Data, time));
+        var error = await Assert.ThrowsAsync<InvalidDataException>(() => Import(zip, temp.Data));
 
         Assert.False(string.IsNullOrEmpty(error.Message), reason);
         Assert.Equal(before, temp.Files("data"));
@@ -229,7 +258,7 @@ public sealed class ExportImportTests : IDisposable
     public async Task A_file_which_is_not_a_zip_is_rejected()
     {
         using var notZip = new MemoryStream(Encoding.UTF8.GetBytes("This is not a zip"));
-        await Assert.ThrowsAsync<InvalidDataException>(() => DataStore.ImportAsync(notZip, Other, time));
+        await Assert.ThrowsAsync<InvalidDataException>(() => Import(notZip, Other));
         Assert.False(Directory.Exists(Other));
     }
 
@@ -238,12 +267,110 @@ public sealed class ExportImportTests : IDisposable
     {
         var (store, _) = await Filled(temp.Data);
         temp.Write("other/settings.json", "{}");
-        temp.Write("other.new/games/partial.json", "partial");
+        temp.Write("other.import-new/games/partial.json", "partial");
 
         using var zip = await Export(store);
-        await DataStore.ImportAsync(zip, Other, time);
+        await Import(zip, Other);
 
         Assert.Equal(temp.Files("data"), temp.Files("other"));
-        Assert.False(Directory.Exists(SafeFile.NewPath(Other)));
+        Assert.False(Directory.Exists(SafeFile.NewFolderPath(Other)));
+    }
+
+    [Fact]
+    public async Task A_document_saved_during_the_export_is_exported_complete()
+    {
+        var (store, ev) = await Filled(temp.Data);
+        var file = Path.Combine(temp.Data, "events", $"{ev.Id}.json");
+
+        // A scanner holds the event file, so the save waits half way, and the export reaches the event meanwhile
+        var scanner = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.Read);
+        ev.Name = "Saved during the export";
+        var save = store.Events.SaveAsync(ev);
+        var zip = new MemoryStream();
+        var export = store.ExportAsync(zip);
+        Assert.False(save.IsCompleted || export.IsCompleted);
+        await scanner.DisposeAsync();
+        await time.Complete(Task.WhenAll(save, export));
+
+        zip.Position = 0;
+        Assert.Contains("Saved during the export", EntryText(zip, $"events/{ev.Id}.json"));
+    }
+
+    [Fact]
+    public async Task A_document_left_half_swapped_is_still_exported()
+    {
+        var (store, ev) = await Filled(temp.Data);
+        var file = Path.Combine(temp.Data, "events", $"{ev.Id}.json");
+
+        // A save whose swap failed and could not be rolled back: the complete new version waits in x.new.json
+        File.Move(file, SafeFile.OldPath(file));
+        ev.Name = "The new version";
+        File.WriteAllBytes(SafeFile.NewPath(file), StoredJson.Serialize(ev));
+        using var zip = await Export(store);
+
+        Assert.Contains("The new version", EntryText(zip, $"events/{ev.Id}.json"));
+        Assert.Equal(1, EntryNames(zip).Count(name => name.StartsWith("events/")));
+    }
+
+    [Theory]
+    [InlineData("{ \"name\": ", "cannot be read")]
+    [InlineData("{ \"id\": \"2b3c4d5e-0000-0000-0000-000000000009\", \"name\": \"Game\" }", "contains another id")]
+    public async Task A_document_which_does_not_load_is_named_as_it_is_in_the_zip(string content, string problem)
+    {
+        var id = Guid.NewGuid();
+        using var zip = Zip(("settings.json", "{}"), ($"games/{id}.json", content));
+
+        var error = await Assert.ThrowsAsync<InvalidDataException>(() => Import(zip, Other));
+
+        Assert.StartsWith($"games/{id}.json in the zip {problem}", error.Message);
+        Assert.False(Directory.Exists(SafeFile.NewFolderPath(Other)));
+    }
+
+    /// <summary>A small zip may unpack to gigabytes (a zip bomb), so the sizes are checked before anything is written.</summary>
+    [Theory]
+    [InlineData(100, 1000)] // one file over the limit
+    [InlineData(1000, 125)] // all files together over the limit
+    public async Task Zips_which_unpack_to_too_much_data_are_rejected(long maxFileBytes, long maxBytes)
+    {
+        using var zip = Zip(("settings.json", "{}"), ("certificates/root.pfx", new string('0', 120)));
+
+        var error = await Assert.ThrowsAsync<InvalidDataException>(() => DataStore.ImportAsync(zip, Other, time, null, maxFileBytes, maxBytes));
+
+        Assert.Contains("certificates/root.pfx", error.Message);
+        Assert.False(Directory.Exists(Other) || Directory.Exists(SafeFile.NewFolderPath(Other)));
+        Assert.True(DataStore.MaxImportFileBytes < DataStore.MaxImportBytes);
+    }
+
+    [Fact]
+    public async Task An_import_which_cannot_swap_the_folder_changes_nothing()
+    {
+        var (store, _) = await Filled(temp.Data);
+        using var zip = await Export(store);
+        var (_, previousEvent) = await Filled(Other);
+        Stop(Other);
+        var before = temp.Files("other");
+
+        // A console window or an editor keeps a file of the data folder open for longer than the retries wait
+        using (new FileStream(Path.Combine(Other, "settings.json"), FileMode.Open, FileAccess.Read, FileShare.Read))
+        {
+            await Assert.ThrowsAnyAsync<IOException>(() => time.Complete(DataStore.ImportAsync(zip, Other, time)));
+        }
+
+        Assert.Equal(before, temp.Files("other"));
+        Assert.Equal(["data", "other"], Directory.EnumerateDirectories(temp.Root).Select(Path.GetFileName).Order());
+        Assert.NotNull((await Start(Other)).Events.Find(previousEvent.Id));
+    }
+
+    [Fact]
+    public async Task Import_is_refused_while_a_store_uses_the_folder()
+    {
+        var (store, ev) = await Filled(temp.Data);
+        var before = temp.Files("data");
+        using var zip = Zip(("settings.json", "{}"));
+
+        await Assert.ThrowsAsync<DataFolderInUseException>(() => time.Complete(DataStore.ImportAsync(zip, temp.Data, time)));
+
+        Assert.Equal(before, temp.Files("data"));
+        await store.Events.SaveAsync(ev);
     }
 }

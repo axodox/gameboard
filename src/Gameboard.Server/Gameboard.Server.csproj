@@ -1,6 +1,11 @@
 <Project Sdk="Microsoft.NET.Sdk.Web">
 
   <ItemGroup>
+    <!-- Fault injection into the file operations and smaller import limits -->
+    <InternalsVisibleTo Include="Gameboard.Server.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\Gameboard.Domain\Gameboard.Domain.csproj" />
   </ItemGroup>
 

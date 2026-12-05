@@ -16,12 +16,15 @@ public sealed class DocumentCollection<T> where T : class
     private readonly string folder;
     private readonly Func<T, Guid> idOf;
     private readonly SafeFile files;
+    private readonly Func<string, string> nameOf;
 
-    internal DocumentCollection(string folder, Func<T, Guid> idOf, SafeFile files)
+    /// <param name="nameOf">How errors name a file (its full path, or its path in an imported zip).</param>
+    internal DocumentCollection(string folder, Func<T, Guid> idOf, SafeFile files, Func<string, string> nameOf)
     {
         this.folder = folder;
         this.idOf = idOf;
         this.files = files;
+        this.nameOf = nameOf;
     }
 
     /// <summary>Every document, removed ones included.</summary>
@@ -44,8 +47,8 @@ public sealed class DocumentCollection<T> where T : class
         {
             // Only {id}.json files are documents, anything else was put there by hand
             if (!Guid.TryParse(Path.GetFileNameWithoutExtension(path), out var id)) continue;
-            var document = StoredJson.Parse<T>((await files.ReadAsync(path))!, path);
-            if (idOf(document) != id) throw new InvalidDataException($"{path} contains another id ({idOf(document)}).");
+            var document = StoredJson.Parse<T>((await files.ReadAsync(path))!, nameOf(path));
+            if (idOf(document) != id) throw new InvalidDataException($"{nameOf(path)} contains another id ({idOf(document)}).");
             documents[id] = document;
         }
     }

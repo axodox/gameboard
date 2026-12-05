@@ -180,6 +180,7 @@ public sealed class GameEvent
 
     public void ReorderMembers(Guid teamId, IReadOnlyList<Guid> order, DateTimeOffset now)
     {
+        EnsureNotFinished();
         if (CurrentMatch is { } match && match.Status(now) is MatchStatus.Running or MatchStatus.Paused)
             throw new DomainException("member.orderLocked", "The hot seat order cannot change while a match is running.");
         var team = Team(teamId);
@@ -578,13 +579,14 @@ public sealed class GameEvent
     public void RevealWinner(DateTimeOffset now)
     {
         if (FinishedAt is null) throw new DomainException("event.notFinished", "Finish the event first.");
+        if (ArchivedAt is not null) throw new DomainException("event.archived", "The event is archived.");
         if (WinnerRevealedAt is not null) throw new DomainException("event.revealed", "The winner is already revealed.");
         WinnerRevealedAt = now;
     }
 
     /// <summary>
     /// Archives an event which is not running: the member photos are deleted (the store removes the files),
-    /// everything else is kept and nothing can change any more. It cannot be undone.
+    /// everything else is kept and no command changes the event any more. It cannot be undone.
     /// </summary>
     public void Archive(DateTimeOffset now)
     {

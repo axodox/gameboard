@@ -211,6 +211,19 @@ public sealed class HotSeatTests
     }
 
     [Fact]
+    public void A_player_who_keeps_the_seat_is_not_tagged_as_the_next_player()
+    {
+        // A single member team plays without a spy; when a second member joins, the newcomer spies and the player stays
+        var members = Members("A", "B");
+        var roles = new TeamRoles { PlayerId = members[0].Id };
+
+        var next = HotSeat.NextRound(members, roles, spies: true);
+        Assert.Equal(("A", "B"), (Name(members, next.PlayerId), Name(members, next.SpyId)));
+        var tags = HotSeat.Describe(members, roles, hotSeat: true, spies: true);
+        Assert.Equal([(CurrentRole.Playing, NextRole.None), (CurrentRole.None, NextRole.Spy)], tags.Select(t => (t.Current, t.Next)));
+    }
+
+    [Fact]
     public void The_spy_role_skips_switched_off_members()
     {
         var members = Members("A", "B", "C");

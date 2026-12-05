@@ -1,31 +1,46 @@
+using System.Text.Encodings.Web;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using System.Text.Json.Serialization.Metadata;
 
 namespace Gameboard.Domain;
 
 /// <summary>
 /// JSON settings of the domain model, used for copies and for storage. Only stored facts are written:
-/// computed properties (all of them read-only) are skipped. Enums are written as camelCase strings, so files
-/// stay readable and do not depend on the order of enum members.
+/// computed properties (all of them without a setter) are skipped. Enums are written as camelCase strings, so files
+/// stay readable and do not depend on the order of enum members. Null is rejected where the model does not allow it.
 /// </summary>
 public static class DomainJson
 {
-    public static JsonSerializerOptions Options { get; } = Create(writeIndented: false);
+    public static JsonSerializerOptions Options { get; } = Create(forFiles: false);
 
-    /// <summary>The same settings, indented for files people may open.</summary>
-    public static JsonSerializerOptions Indented { get; } = Create(writeIndented: true);
+    /// <summary>The same settings for files people may open: indented, with accented letters as they are.</summary>
+    public static JsonSerializerOptions Indented { get; } = Create(forFiles: true);
 
-    private static JsonSerializerOptions Create(bool writeIndented)
+    private static JsonSerializerOptions Create(bool forFiles)
     {
         var options = new JsonSerializerOptions(JsonSerializerDefaults.Web)
         {
-            IgnoreReadOnlyProperties = true,
-            WriteIndented = writeIndented,
+            TypeInfoResolver = new DefaultJsonTypeInfoResolver { Modifiers = { SkipComputedProperties } },
+            WriteIndented = forFiles,
+            // The files are never embedded in HTML, so only what JSON itself requires is escaped ("Gergő", not "Gerg\u0151")
+            Encoder = forFiles ? JavaScriptEncoder.UnsafeRelaxedJsonEscaping : null,
+            // A hand edited "rules": null fails on reading, naming the file, instead of breaking later
+            RespectNullableAnnotations = true,
             // Hand edited or merged files may not have the agenda item "kind" first
             AllowOutOfOrderMetadataProperties = true
         };
         options.Converters.Add(new JsonStringEnumConverter(JsonNamingPolicy.CamelCase));
-        options.MakeReadOnly(populateMissingResolver: true);
+        options.MakeReadOnly();
         return options;
+    }
+
+    /// <summary>
+    /// Removes the properties without a setter. <see cref="JsonSerializerOptions.IgnoreReadOnlyProperties"/> is not
+    /// enough: it still writes read-only collections such as <c>ActiveTeams</c>.
+    /// </summary>
+    private static void SkipComputedProperties(JsonTypeInfo type)
+    {
+        foreach (var property in type.Properties.Where(p => p.Set is null).ToList()) type.Properties.Remove(property);
     }
 }

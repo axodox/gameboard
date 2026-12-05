@@ -288,6 +288,8 @@ public sealed class EventLifecycleTests
         Assert.Null(anna.Picture);
         Assert.Equal(("Anna", 10), (anna.Name, Results.Event(ev).Totals[orange.Id]));
         Assert.Equal("event.archived", Assert.Throws<DomainException>(() => ev.Archive(At(31))).Code);
+        Assert.Equal("event.archived", Assert.Throws<DomainException>(() => ev.RevealWinner(At(32))).Code);
+        Assert.Null(ev.WinnerRevealedAt);
     }
 
     [Fact]
@@ -308,6 +310,7 @@ public sealed class EventLifecycleTests
         Assert.False(ev.RegistrationOpen);
         Assert.Equal("registration.closed", Assert.Throws<DomainException>(() => ev.CreateTeam("Team Green", "#36D399", null)).Code);
         Assert.Equal("event.archived", Assert.Throws<DomainException>(() => ev.AddMember(orange.Id, "Late")).Code);
+        Assert.Equal("event.archived", Assert.Throws<DomainException>(() => ev.ReorderMembers(orange.Id, [.. orange.Members.Select(m => m.Id).Reverse()], At(-4))).Code);
         Assert.Equal("event.archived", Assert.Throws<DomainException>(() => ev.StartMatch(At(0))).Code);
         // The leading break would start at the planned start
         Assert.False(ev.Advance(At(5)));
