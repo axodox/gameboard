@@ -10,7 +10,7 @@ Gameboard is a scoreboard and score tracking system for a two team competition (
 
 - Team control: usually operated using a phone of tablet. Used to set up teams, but also to track points by teams. The points are certified by the referee later.
 
-The data should persist automatically even if the service is restarted progress should not be lost. The data should be exportable and importable in a human and machine readable format (e.g. a zip of json and media files), and transferable between machines this way. The data could be stored in a robust and reliable, but simple to deploy way, e.g. sqlite.
+The data should persist automatically even if the service is restarted progress should not be lost. The data should be exportable and importable in a human and machine readable format (e.g. a zip of json and media files), and transferable between machines this way. The data is stored in a robust and reliable, but simple to deploy way: JSON files in the data folder (one per game, template and event, plus settings and a photos folder), written safely: the new version goes to `x.new.json`, then `x.json` is renamed to `x.old.json`, `x.new.json` to `x.json`, and `x.old.json` is deleted. On start, a write interrupted at any step is recovered (a partial `.new` is dropped, an interrupted swap is finished), so a crash or power loss never loses the last complete version. Export is a zip of this folder.
 
 Live updates will use WebSocket connections, SignalR might also be used.
 Web UI built using angular. The scoreboard should use also custom effects to achieve a cool look.

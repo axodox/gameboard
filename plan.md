@@ -1,0 +1,168 @@
+# Gameboard implementation plan
+
+This plan splits the implementation of [design.md](design.md) into modules (structure: [architecture.md](architecture.md)). Each module is built and tested before the next one starts. Every task lists the tests that prove it works. Modules depend only on the ones before them.
+
+## Tech stack
+
+| Area | Choice |
+|---|---|
+| Server | .NET 10, ASP.NET Core minimal APIs, SignalR |
+| Storage | JSON files in the data folder: one file per game, template and event, a settings file, and a photos folder. Safe writes: write `x.new.json`, rename `x.json` to `x.old.json`, rename `x.new.json` to `x.json`, delete `x.old.json` |
+| Time | `TimeProvider` everywhere (fake time in tests) |
+| Web UI | Angular 22, standalone components, signals, `@microsoft/signalr` client |
+| Desktop | WinUI 3 tray app and settings window, MSIX package |
+| .NET tests | xUnit, `Microsoft.Extensions.TimeProvider.Testing`, `Microsoft.AspNetCore.Mvc.Testing` |
+| Web tests | Vitest (Angular unit tests), Playwright (end to end, several browser contexts at once) |
+
+## Repository layout
+
+```
+Gameboard.slnx
+src/Gameboard.Domain/         entities and pure game logic, no I/O
+src/Gameboard.Server/         ASP.NET Core host: file store, services, endpoints, hub, static web files
+src/Gameboard.Desktop/        WinUI 3 tray + settings, hosts the server, MSIX
+tests/Gameboard.Domain.Tests/ unit tests of the game logic
+tests/Gameboard.Server.Tests/ integration tests: HTTP + SignalR against a temp data folder
+web/                          Angular workspace (unit tests next to the code)
+e2e/                          Playwright workflows (big screen + team phones + referee phone)
+test.ps1                      run every test suite with coverage
+```
+
+## Module overview
+
+| # | Module | Delivers | Tested by |
+|---|---|---|---|
+| M0 | Foundations | Solution, projects, scripts, conventions | Build + empty test run |
+| M1 | Domain logic | Scoring, match clock, hot seat and spies, agenda schedule, results, event lifecycle | Unit tests |
+| M2 | Persistence | JSON file store with safe writes and recovery, export / import zip | Integration tests (temp data folder) |
+| M3 | Security and sessions | PINs, lockout, one phone per team / referee, admin PIN, HTTPS certificate | Unit + integration tests |
+| M4 | Server API and live updates | Admin REST API, team and referee commands, SignalR hub, ticker | Integration tests (HTTP + SignalR, fake time) |
+| M5 | Web foundation | App shell, routing, i18n EN / HU, live connection, reconnect popup, slide to confirm, HUD scaling | Vitest |
+| M6 | Team controller | Join, setup, edit, live scoring, waiting screens | Vitest + Playwright |
+| M7 | Referee controller | Sign in, event control, live match, certify, agenda | Vitest + Playwright |
+| M8 | Big screen | Event start, scoreboard, break, match end, results, sound | Vitest + Playwright (screenshots) |
+| M9 | Visual effects | WebGPU / WebGL fire, embers, ash, heat | Vitest (heat) + manual |
+| M10 | Admin pages | Games and events, game editor, event editor, manage event, archive | Vitest + Playwright |
+| M11 | Desktop host | Tray, settings window, MSIX, firewall, certificate export | Manual + smoke test |
+| M12 | Workflow testing | Full event end to end, manual test pass | Playwright + manual checklist |
+
+## M0 · Foundations
+
+- [x] 0.1 Solution with the projects above, .NET 10, nullable and warnings as errors.
+- [x] 0.1b Central package versions (`Directory.Packages.props`), and `nuget.config` restoring only from nuget.org (mapped source).
+- [x] 0.2 `.gitignore`, `.editorconfig`.
+- [x] 0.3 `test.ps1`: runs every test suite with coverage and lists the lines not fully covered (web tests join in M5). Building is plain `dotnet build`.
+
+Tests: the build passes and the (empty) test projects run.
+
+## M1 · Domain logic
+
+Pure C# in `Gameboard.Domain`. Methods take the current time as a parameter, so tests can step through time.
+
+- [x] 1.1 **Scoring rules**: objective, finish, positive, negative, streak; limit; first team bonus (earliest approved claim, moves on when it is rejected); per member attribution.
+  Tests: points per rule type, limit caps counting, first team bonus moves to the next team after a rejection, pending / rejected claims do not count, certified adjustments, member scores (zero and negative hidden), streak points.
+- [x] 1.2 **Match clock**: planned length, extensions (−5 / +5 / +10 / +15), overtime, breaks inside the match (pausing), end, resume (time continues), time left, end time.
+  Tests: time left over time, extensions move the end, pauses do not count, ended match stops the clock, resume continues from the stop, overtime after a tie.
+- [x] 1.3 **Match ending**: time up (ends on its own, or the tie prompt), referee end, all teams finished prompt, abandon, undo end.
+  Tests: time up with different scores ends the match; a tie stops it and waits; overtime restarts it; all finished raises the prompt and "keep playing" dismisses it; abandon only on ended, uncertified matches.
+- [x] 1.4 **Hot seat and spies**: rotation from the design (1, 2, 3, n members, disabled members, members added mid match), round timing, the status tags (Playing → spy, Next player, …), spy swaps without hot seat, queued break at round end.
+  Tests: the 6 round table of the design, 1 and 2 member teams, disabling the current player / spy, adding members, free play spy swap interval.
+- [x] 1.5 **Agenda schedule**: times computed from the planned start, actual starts, delays (long matches, certification time), start at schedule, "Starting soon", auto breaks after certification, break adjustments, reorder / remove / add / exclude / replay.
+  Tests: times shift after a long match, a break starts on certification, a scheduled match starts when the break ends, an unscheduled one shows "Starting soon", replay excludes the original.
+- [x] 1.6 **Results**: match winner or draw, abandoned and excluded matches, event totals, matches won, event winner or shared win.
+  Tests: totals over active matches only, draw gives no match win, equal totals give a shared win.
+- [x] 1.7 **Event lifecycle**: phases (before event, match running, match paused, match ended, break, waiting for the match, all played, finished, revealed; archiving is a flag set by the organizer in M4), team approval, registration closing, the allowed commands in each phase.
+  Tests: command allowed / rejected per phase, first match blocked until all teams (at least two) are approved, registration closes when the first match starts, finish and reveal order.
+
+## M2 · Persistence
+
+- [ ] 2.1 File store: games, templates and events as JSON files (following the design's data structure), settings, photos; loaded into memory on start, written atomically after every command, a lock per event.
+  Safe write: write and flush `x.new.json`, rename `x.json` to `x.old.json`, rename `x.new.json` to `x.json`, delete `x.old.json`. On start, interrupted writes are recovered: a `.new` without `.old` is a partial write and is deleted; `.old` + `.new` without the main file means the swap was interrupted after the new file was complete, so it is finished; a leftover `.old` next to the main file is deleted.
+  Tests: a crash simulated at each step recovers the right version; reload after restart gives the same state; a briefly locked file (antivirus) is retried.
+  Tests: save and load a full event; IsActive soft removal; copies on event start do not change with the template.
+- [ ] 2.2 Export / import zip (JSON + photos + certificate), photos removed when archived.
+  Tests: export then import gives the same data; import replaces everything; archived events export without photos.
+
+## M3 · Security and sessions
+
+- [ ] 3.1 PIN hashing (PBKDF2), minimum 6 digits, attempt limit and lockout.
+- [ ] 3.2 Sessions: a signed token per device; one active session per team and for the referee (signing in revokes the other); admin PIN for editing.
+- [ ] 3.3 PIN reset by the organizer (team, referee), first-run admin PIN, admin PIN reset from the desktop.
+- [ ] 3.4 Self-signed root certificate (long lived) and the server certificate signed by it.
+
+Tests: wrong PINs lock out, a second sign in revokes the first session, reset lets the next phone set a PIN, admin endpoints need the admin session, certificate chain validates.
+
+## M4 · Server API and live updates
+
+- [ ] 4.1 Admin REST API: games, rules, templates, events (CRUD, remove / restore, start, archive, PIN resets).
+- [ ] 4.2 Team commands: create team, sign in, edit members and order, add / remove score, report / cancel objective.
+- [ ] 4.3 Referee commands: approve / remove team, start match (now / at schedule), time changes, breaks, claims, end / undo / abandon, overtime, certify, agenda edits, finish, reveal.
+- [ ] 4.4 SignalR hub: role based views (big screen, team, referee), full snapshot on connect, change notifications, reconnect resync, idempotent score entries (client ids).
+- [ ] 4.5 Ticker: applies time based transitions (time up, hot seat rounds, queued breaks, scheduled starts) using `TimeProvider`.
+
+Tests: each command over HTTP with the resulting state checked through a SignalR client; time based transitions with fake time; a duplicate score entry is ignored; a revoked session gets "signed in elsewhere".
+
+## M5 · Web foundation
+
+- [ ] 5.1 Angular workspace, routes per screen (`/screen/:event`, `/team/:event`, `/referee/:event`, `/admin`), API client, served by the server in production, proxied in development.
+- [ ] 5.2 i18n EN / HU with runtime switching and per device storage, number formats.
+- [ ] 5.3 Live connection service (SignalR, reconnect with backoff, snapshot resync), "Reconnecting…" and "Signed in on another phone" popups.
+- [ ] 5.4 Shared phone components: slide to confirm, confirmation sheet, PIN keypad, fixed footer layout.
+- [ ] 5.5 Big screen HUD scaling (1920 × 1080 reference, aspect ratio handling).
+
+## M6 · Team controller
+
+- [ ] 6.1 Join page (teams, PIN, PIN reset, registration closed), team setup with members, photos and consent.
+- [ ] 6.2 Team edit (locked fields, on / off switches, order), drafts with slide to save.
+- [ ] 6.3 Live scoring (hot seat, free play "Who scored?", limits, objectives report / cancel).
+- [ ] 6.4 Waiting screens (before event, break, match ended, event finished).
+
+## M7 · Referee controller
+
+- [ ] 7.1 Sign in / set PIN, event control per phase (team approval, start now / at schedule, break adjustments, finish, reveal).
+- [ ] 7.2 Live match (time changes, breaks, claims queue, team reports, prompts, end / undo / abandon).
+- [ ] 7.3 Certification (adjustments, result line, draw, resume for overtime).
+- [ ] 7.4 Agenda editor (draft, reorder, add, exclude, replay, slide to save).
+
+## M8 · Big screen
+
+- [ ] 8.1 Event start (QR codes, teams, agenda).
+- [ ] 8.2 Scoreboard (panels, breakdown, members, hot seat section, game modes, last minute red, sound and "Tap to enable sound").
+- [ ] 8.3 Break / Starting soon, match end (win, draw, abandoned), results (before reveal, revealed, tie).
+
+## M9 · Visual effects
+
+- [ ] 9.1 Heat calculation (TypeScript, unit tested).
+- [ ] 9.2 Renderer: WebGPU with WebGL 2 fallback, back and front canvases, particles driven by score events and heat, burning avatars, spy fog.
+- [ ] 9.3 Quality setting and particle budget, 2D fallback.
+
+## M10 · Admin pages
+
+- [ ] 10.1 Games and events page (lock / unlock, first-run PIN, remove / restore, start event, archive, language toggle).
+- [ ] 10.2 Game editor (rules, streak, limits).
+- [ ] 10.3 Event template editor and manage started event (PIN resets).
+
+## M11 · Desktop host
+
+- [ ] 11.1 WinUI 3 app hosting the server, tray icon and menu.
+- [ ] 11.2 Settings window (status, language, port, certificate export, admin PIN reset, export / import, about).
+- [ ] 11.3 MSIX package with the firewall rule.
+
+## M12 · Workflow testing
+
+- [ ] 12.1 Playwright: a complete event with the big screen, two team phones and the referee phone in separate browser contexts (create teams, approve, play matches with claims, a tie with overtime, an abandoned match, breaks, finish, reveal).
+- [ ] 12.2 Manual test checklist (below), run on real phones against the desktop app.
+
+### Manual test checklist
+
+- [ ] First run: admin PIN, create a game with every rule type, create a template, start an event.
+- [ ] Two phones join by QR code, create teams with photos, the referee sets the PIN and approves the teams.
+- [ ] Hot seat match: rounds, spies, gong and ticking, breaks queued to the round end.
+- [ ] Claims: approve, reject, undo, first team bonus moving after a rejection.
+- [ ] Time changes, ending early, undo, resume, certification with adjustments.
+- [ ] Tie at time up, overtime, draw; abandoned match and replay.
+- [ ] Agenda edits during the event, start at schedule, Starting soon.
+- [ ] Wi-Fi off on a phone (reconnecting), second phone signing in (signed out).
+- [ ] Finish, reveal, results reopened from the admin page, archive.
+- [ ] Language switching on every page, big screen on 16:9, 21:9 and 4:3.
+- [ ] Desktop: tray, port change, certificate export, export / import, admin PIN reset.

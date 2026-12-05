@@ -1,0 +1,114 @@
+# Gameboard architecture
+
+High level structure of the implementation. The requirements are in [design.md](design.md), the build order and status in [plan.md](plan.md).
+
+## Overview
+
+```
+ Phones (team, referee)      Big screen / admin (browser)
+          │  HTTPS + SignalR            │
+          └──────────────┬──────────────┘
+                         ▼
+ ┌───────────────── Gameboard.Desktop (WinUI 3, MSIX) ─────────────────┐
+ │ tray icon · settings window                                         │
+ │   hosts ▼                                                           │
+ │ ┌──────────────────── Gameboard.Server (ASP.NET Core) ────────────┐ │
+ │ │ static Angular app · REST commands · SignalR hub · ticker       │ │
+ │ │ sessions and PINs · event service (one lock per event)          │ │
+ │ │      │ uses                                │ reads / writes     │ │
+ │ │      ▼                                     ▼                    │ │
+ │ │ Gameboard.Domain (pure logic)       File store (JSON + photos)  │ │
+ │ └─────────────────────────────────────────────────────────────────┘ │
+ └─────────────────────────────────────────────────────────────────────┘
+```
+
+Everything runs in one process on the event laptop. There is no cloud service and no database server.
+
+## Projects
+
+| Project | Responsibility | Depends on |
+|---|---|---|
+| `src/Gameboard.Domain` | Entities and all game rules: scoring, match clock, hot seat and spies, agenda, results, event phases. No I/O, no clock, no framework. | – |
+| `src/Gameboard.Server` | ASP.NET Core host: file store, sessions and PINs, REST endpoints, SignalR hub, ticker, serves the web app. | Domain |
+| `src/Gameboard.Desktop` | WinUI 3 tray app and settings window, starts the server in process, MSIX packaging and firewall rule. | Server |
+| `web/` | Angular app with every screen: big screen, team controller, referee controller, admin pages. | Server API |
+| `tests/Gameboard.Domain.Tests` | Unit tests of the domain. | Domain |
+| `tests/Gameboard.Server.Tests` | Integration tests over HTTP and SignalR, with fake time and a temp data folder. | Server |
+| `e2e/` | Playwright workflows: big screen, team phones and referee phone as separate browser contexts. | Running server |
+
+## Domain (`Gameboard.Domain`)
+
+The domain holds the rules, so they can be tested without a server.
+
+- **Aggregates:** `Game` (with `ScoringRule`s), `EventTemplate`, and `GameEvent`. A `GameEvent` contains everything about a started event: `Team`s with `Member`s, the `Agenda` (`MatchItem` with its own copy of the `Game` and its `MatchState`, or `BreakItem`), PIN hashes, and the finish / reveal / archive times.
+- **Commands are methods on `GameEvent`** (`StartMatch`, `AddScore`, `DecideClaim`, `EndMatch`, `Certify`, …). Each one checks the event phase and its arguments, and throws a `DomainException` with a stable `Code` (e.g. `score.limitReached`) when it is not allowed. The web app translates the codes into English or Hungarian messages.
+- **Time is a parameter:** every method that depends on time takes `now`. There is no hidden clock, so tests can step through time.
+- **Derived state is computed, not stored:** phase (`EventPhase`), match status, time left, scores, the first team bonus, the tie prompt, the "all teams finished" prompt, schedule estimates and results are all calculated from the stored facts (start times, extensions, pauses, the score log, decisions). Stored state stays small and cannot get out of sync.
+- **Time based transitions:** `GameEvent.Advance(now)` applies everything due by `now`: hot seat rounds and spy swaps, the end of the time, breaks starting after certification, breaks ending, and scheduled match starts. Transitions use the exact moment they were due, not the moment `Advance` ran, so the clock stays accurate even if the ticker is late.
+- **Logic helpers** in `Logic/`: `MatchClock` (match time excluding breaks and ended periods), `Scoring` (totals and breakdowns, limits, claims, member scores), `HotSeat` (rotation, role tags), `Schedule` (agenda time estimates), `Results` (match and event winners, draws).
+
+### Key rules encoded in the domain
+
+- The match time excludes breaks during the match and the time between an end and a resume.
+- Time up ends the match on its own. If the scores are tied, the match is still ended (`EndReason.TimeUp`), and the tie prompt is derived from it until the referee adds overtime (a resume with extra time) or certifies the draw.
+- Score entries have client generated ids, so an entry sent twice is ignored. Removing an entry marks it removed, nothing is deleted.
+- Objectives are claims (`Pending`, `Approved`, `Rejected`). The first team bonus goes to the earliest approved claim, so it moves automatically when a claim is rejected.
+
+## Server (`Gameboard.Server`)
+
+- **Event service:** loads all events into memory at start. Each command runs under that event's lock: it calls `Advance(now)`, runs the domain command, saves the event, and pushes the change to the connected clients. Commands that change several things at once (agenda drafts) run on a deep copy, which replaces the original only if every step succeeds.
+- **Ticker:** a background service which calls `Advance(now)` on running events about every 200 ms, and saves and pushes when something changed.
+- **Time:** `TimeProvider` is injected everywhere. Integration tests use `FakeTimeProvider` to play through a whole match in milliseconds.
+- **REST commands:** minimal API endpoints grouped by role (`/api/admin`, `/api/events/{id}/team`, `/api/events/{id}/referee`). `DomainException` becomes a `400` problem response with the code.
+- **SignalR hub:** clients join a group for their event and role (screen, team, referee). On connect, and after every reconnect, they get a full snapshot of their view. After that they get updates. Views are shaped for the client (e.g. the screen view never contains PIN hashes, a team view contains only that team's report details).
+- **Sessions:** signing in with a PIN returns a token stored on the device. Each team and the referee has one active session: a new sign in revokes the previous one, whose phone then shows "Signed in on another phone". The admin unlocks editing with the admin PIN, which gives an admin session for that browser.
+- **PINs:** at least 6 digits, hashed with PBKDF2, a limited number of attempts followed by a lockout. A reset clears the hash, and the next phone sets a new PIN.
+- **HTTPS:** a long lived self-signed root certificate is created on first start (and included in exports). It signs the server certificate created at each start. Phones install the root once.
+
+## Storage
+
+JSON files in the data folder (by default under the app's local data folder):
+
+```
+data/
+  settings.json            port, admin PIN hash, default language
+  games/{id}.json
+  templates/{id}.json
+  events/{id}.json         the whole GameEvent
+  photos/{event}/{member}.jpg
+  certificates/            root certificate
+```
+
+- **Safe writes:** a new version is written and flushed to `x.new.json`, then `x.json` is renamed to `x.old.json`, `x.new.json` to `x.json`, and `x.old.json` is deleted. On start, interrupted writes are recovered: a `.new` without `.old` is partial and dropped, `.old` + `.new` without the main file is a swap to finish, and a leftover `.old` is deleted. A briefly locked file (antivirus, indexer) is retried.
+- **Export** zips the data folder. **Import** replaces it (after an optional backup export) and restarts the website.
+- **Archiving** an event deletes its photos folder and clears the member pictures.
+
+## Web app (`web/`)
+
+- Angular standalone components with signals. One app, routes per screen:
+  - `/screen/:event`: the big screen (event start, scoreboard, break, match end, results).
+  - `/team/:event`: the team controller.
+  - `/referee/:event`: the referee controller.
+  - `/admin`: games and events, editors.
+- **Live state:** a connection service wraps the SignalR client. It keeps the latest snapshot in a signal, reconnects with backoff, and resyncs on reconnect. While disconnected it shows the "Reconnecting…" popup.
+- **Commands** are plain HTTP calls. The UI waits for the pushed state, so all screens show the same truth.
+- **Shared phone components:** slide to confirm, confirmation sheet, PIN keypad, fixed footer layout.
+- **Big screen:** laid out on a 1920 × 1080 reference and scaled as a whole like a game HUD (`scale = min(width / 1920, height / 1080)`). The background and effects always fill the screen, whatever its aspect ratio.
+- **Effects:** a separate renderer (WebGPU, WebGL 2 fallback) on a canvas behind the UI and a transparent one in front, fed with score events and team heat.
+- **Languages:** English and Hungarian translation files, switched at runtime, the choice stored per device.
+
+## Desktop (`Gameboard.Desktop`)
+
+A WinUI 3 app packaged as MSIX. It starts the ASP.NET Core server in the same process, shows the tray icon (open scoreboard, settings, quit) and the settings window (status, language, port, certificate export, admin PIN reset, export / import, about). The MSIX manifest declares the firewall rule for the website port.
+
+## Testing
+
+| Level | What | How |
+|---|---|---|
+| Domain unit tests | Every rule in design.md, with time stepped explicitly | xUnit |
+| Server integration tests | Commands over HTTP, results observed through a SignalR client, time driven by `FakeTimeProvider`, storage in a temp folder | xUnit + `WebApplicationFactory` |
+| Web unit tests | Components and services (slide control, heat, formatting, i18n) | Vitest |
+| End to end | Whole event workflows with several browser contexts at once | Playwright |
+| Manual | Real phones against the desktop app, checklist in plan.md | – |
+
+Run everything with `./test.ps1`.
