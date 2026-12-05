@@ -1,0 +1,7 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+
+  <ItemGroup>
+    <ProjectReference Include="..\Gameboard.Domain\Gameboard.Domain.csproj" />
+  </ItemGroup>
+
+</Project>

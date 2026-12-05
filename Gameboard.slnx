@@ -1,0 +1,10 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Gameboard.Domain/Gameboard.Domain.csproj" />
+    <Project Path="src/Gameboard.Server/Gameboard.Server.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Gameboard.Domain.Tests/Gameboard.Domain.Tests.csproj" />
+    <Project Path="tests/Gameboard.Server.Tests/Gameboard.Server.Tests.csproj" />
+  </Folder>
+</Solution>
