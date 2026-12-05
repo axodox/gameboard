@@ -1,5 +1,18 @@
+using Gameboard.Server.Storage;
+
 var builder = WebApplication.CreateBuilder(args);
+
+builder.Services.AddSingleton(TimeProvider.System);
+builder.Services.AddSingleton(services => new DataStore(
+    builder.Configuration.GetValue("Storage:DataFolder", DataStore.DefaultFolder),
+    services.GetRequiredService<TimeProvider>()));
+
 var app = builder.Build();
+
+// Recovers interrupted writes and loads the data before anything is served; a damaged file stops the start with its name
+var store = app.Services.GetRequiredService<DataStore>();
+await store.LoadAsync();
+app.Logger.LogInformation("Data folder: {Folder}", store.Folder);
 
 app.MapGet("/", () => "Hello World!");
 

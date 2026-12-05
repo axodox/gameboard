@@ -1,0 +1,49 @@
+using System.Net;
+using Gameboard.Server.Storage;
+using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Time.Testing;
+
+namespace Gameboard.Server.Tests;
+
+/// <summary>The server loads the data folder before it serves anything.</summary>
+public sealed class ServerStartupTests : IDisposable
+{
+    private readonly TempFolder temp = new();
+
+    public void Dispose() => temp.Dispose();
+
+    private WebApplicationFactory<Program> Server() =>
+        new WebApplicationFactory<Program>().WithWebHostBuilder(host => host.UseSetting("Storage:DataFolder", temp.Data));
+
+    [Fact]
+    public async Task The_server_starts_with_the_data_of_its_data_folder()
+    {
+        var game = Sample.Game();
+        var store = new DataStore(temp.Data, new FakeTimeProvider());
+        await store.LoadAsync();
+        await store.Games.SaveAsync(game);
+        temp.Write($"data/games/{Guid.NewGuid()}.new.json", "partial");
+
+        await using var server = Server();
+        using var client = server.CreateClient();
+
+        Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/")).StatusCode);
+        var loaded = server.Services.GetRequiredService<DataStore>();
+        Assert.Equal(temp.Data, loaded.Folder);
+        Assert.Equal(game.Name, loaded.Games.Find(game.Id)!.Name);
+        Assert.Equal([$"games/{game.Id}.json", "settings.json"], temp.Files("data"));
+    }
+
+    [Fact]
+    public async Task A_damaged_file_stops_the_start_with_its_name()
+    {
+        var file = $"{Guid.NewGuid()}.json";
+        temp.Write($"data/events/{file}", "{ broken");
+
+        await using var server = Server();
+        var error = Assert.Throws<InvalidDataException>(() => server.CreateClient());
+
+        Assert.Contains(file, error.Message);
+    }
+}

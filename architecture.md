@@ -79,9 +79,11 @@ data/
   certificates/            root certificate
 ```
 
-- **Safe writes:** a new version is written and flushed to `x.new.json`, then `x.json` is renamed to `x.old.json`, `x.new.json` to `x.json`, and `x.old.json` is deleted. On start, interrupted writes are recovered: a `.new` without `.old` is partial and dropped, `.old` + `.new` without the main file is a swap to finish, and a leftover `.old` is deleted. A briefly locked file (antivirus, indexer) is retried.
-- **Export** zips the data folder. **Import** replaces it (after an optional backup export) and restarts the website.
-- **Archiving** an event deletes its photos folder and clears the member pictures.
+- **Code:** `Gameboard.Server/Storage`. `DataStore` owns the data folder: `Games`, `Templates` and `Events` (`DocumentCollection<T>`: every document in memory, `SaveAsync` writes its file and then replaces the in-memory version), `Settings` (`AppSettings`, created with the defaults on the first start), `Photos` (`PhotoStore`), `ExportAsync` and `ImportAsync`. `SafeFile` does the safe writes and the recovery, `FileRetry` the retries, `DataLayout` knows the paths. The data folder is set with `Storage:DataFolder` (default `%LOCALAPPDATA%\Gameboard\data`).
+- **Safe writes:** a new version is written and flushed to `x.new.json`, then `x.json` is renamed to `x.old.json`, `x.new.json` to `x.json`, and `x.old.json` is deleted. Every file access (reads too) takes a lock per path, so readers never see a half swapped file. On start, interrupted writes are recovered: a `.new` without `.old` is partial and dropped, `.old` + `.new` without the main file is a swap to finish, a lone `.old` is restored, and a leftover `.old` or `.new` next to the main file is deleted. A briefly locked file (antivirus, indexer) is retried a few times, with the delays on the injected `TimeProvider`.
+- **Loading:** the server loads the store before it serves anything. A file which cannot be read stops the start with an error naming it, nothing is dropped silently. Files outside the layout are ignored.
+- **Export** zips the data files (read under their locks, temporary and stray files left out, archived events without photos). **Import** replaces the data folder while the website is stopped (after an optional backup export), then the website restarts. The zip is validated first (only the layout's paths, no `..` or rooted paths, `settings.json` required, every document must load), extracted to `data.new` next to the data folder and swapped in with the same protocol as a file, so a crash leaves either the old or the new data.
+- **Archiving** an event clears the member pictures and freezes the event in the domain, then the store deletes its photos folder (finished on the next start if it was interrupted).
 
 ## Web app (`web/`)
 

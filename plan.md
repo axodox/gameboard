@@ -76,11 +76,11 @@ Pure C# in `Gameboard.Domain`. Methods take the current time as a parameter, so 
 
 ## M2 · Persistence
 
-- [ ] 2.1 File store: games, templates and events as JSON files (following the design's data structure), settings, photos; loaded into memory on start, written atomically after every command, a lock per event.
+- [x] 2.1 File store (`Gameboard.Server/Storage`): games, templates and events as JSON files (following the design's data structure), settings, photos; loaded into memory on start, each document written atomically when it is saved. The command lock per event belongs to the event service (M4).
   Safe write: write and flush `x.new.json`, rename `x.json` to `x.old.json`, rename `x.new.json` to `x.json`, delete `x.old.json`. On start, interrupted writes are recovered: a `.new` without `.old` is a partial write and is deleted; `.old` + `.new` without the main file means the swap was interrupted after the new file was complete, so it is finished; a leftover `.old` next to the main file is deleted.
   Tests: a crash simulated at each step recovers the right version; reload after restart gives the same state; a briefly locked file (antivirus) is retried.
   Tests: save and load a full event; IsActive soft removal; copies on event start do not change with the template.
-- [ ] 2.2 Export / import zip (JSON + photos + certificate), photos removed when archived.
+- [x] 2.2 Export / import zip (JSON + photos + certificate), photos removed when archived.
   Tests: export then import gives the same data; import replaces everything; archived events export without photos.
 
 ## M3 · Security and sessions
@@ -166,3 +166,14 @@ Tests: each command over HTTP with the resulting state checked through a SignalR
 - [ ] Finish, reveal, results reopened from the admin page, archive.
 - [ ] Language switching on every page, big screen on 16:9, 21:9 and 4:3.
 - [ ] Desktop: tray, port change, certificate export, export / import, admin PIN reset.
+
+## Decisions
+
+Open points decided during the implementation (sensible defaults, change them if needed).
+
+- **M2 · Data folder:** configured with `Storage:DataFolder` (command line `--Storage:DataFolder=<path>`, `appsettings.json` or the environment variable `Storage__DataFolder`), by default `%LOCALAPPDATA%\Gameboard\data`.
+- **M2 · Default port:** `settings.json` starts with port 7100 (the HTTPS port of the development profile). The host binds it from M3 / M11 on.
+- **M2 · Import while stopped:** `DataStore.ImportAsync` replaces the data folder while no store uses it, and the store is loaded again afterwards. The design restarts the website on import anyway, so live writes never race with the folder swap. An invalid zip (unknown or unsafe paths, duplicate entries, no `settings.json`, a document which does not load) changes nothing.
+- **M2 · Damaged files:** a data file which cannot be read stops the start with an error naming the file, nothing is dropped silently. Files which are not part of the layout (e.g. notes put there by hand) are ignored and not exported. A UTF-8 byte order mark (Notepad) is accepted.
+- **M2 · Archived events are frozen:** no teams, members (so no photos) or time based transitions after archiving, also for events archived before they started. If archiving stops between saving the event and deleting its photos, the photos are deleted on the next start, and exports leave them out in any case.
+- **M2 · No hard deletes:** documents are removed with `IsActive` only, so the store has no delete for them; import is the only way data disappears.

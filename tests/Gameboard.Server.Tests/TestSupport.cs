@@ -1,0 +1,66 @@
+using Gameboard.Server.Storage;
+using Microsoft.Extensions.Time.Testing;
+
+namespace Gameboard.Server.Tests;
+
+/// <summary>A folder of its own for each test, deleted afterwards.</summary>
+public sealed class TempFolder : IDisposable
+{
+    public TempFolder() => Directory.CreateDirectory(Root);
+
+    public string Root { get; } = Path.Combine(Path.GetTempPath(), "gameboard-tests", Guid.NewGuid().ToString("N"));
+
+    /// <summary>The data folder of the test (not created): a subfolder, so its siblings (<c>data.new</c>) stay inside the test folder.</summary>
+    public string Data => Path.Combine(Root, "data");
+
+    public string PathOf(string relativePath) => Path.GetFullPath(Path.Combine(Root, relativePath));
+
+    /// <summary>Writes a text file, creating its folder.</summary>
+    public string Write(string relativePath, string content)
+    {
+        var path = PathOf(relativePath);
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        File.WriteAllText(path, content);
+        return path;
+    }
+
+    /// <summary>Every file below <paramref name="relativeFolder"/>, relative to it with '/' separators, sorted.</summary>
+    public IReadOnlyList<string> Files(string relativeFolder = "")
+    {
+        var folder = PathOf(relativeFolder);
+        return Directory.Exists(folder)
+            ? Directory.EnumerateFiles(folder, "*", SearchOption.AllDirectories)
+                .Select(path => Path.GetRelativePath(folder, path).Replace('\\', '/'))
+                .Order(StringComparer.Ordinal)
+                .ToList()
+            : [];
+    }
+
+    public void Dispose()
+    {
+        if (Directory.Exists(Root)) Directory.Delete(Root, recursive: true);
+    }
+}
+
+public static class FakeTimeExtensions
+{
+    /// <summary>
+    /// Advances the fake time in retry delay steps until <paramref name="task"/> completes, so operations waiting
+    /// for a locked file go on. The short real delay lets continuations run between the steps.
+    /// </summary>
+    public static async Task Complete(this FakeTimeProvider time, Task task)
+    {
+        for (var step = 0; step < 1000 && !task.IsCompleted; step++)
+        {
+            time.Advance(FileRetry.Delay);
+            await Task.Delay(1);
+        }
+        await task;
+    }
+
+    public static async Task<T> Complete<T>(this FakeTimeProvider time, Task<T> task)
+    {
+        await time.Complete((Task)task);
+        return await task;
+    }
+}
