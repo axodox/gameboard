@@ -50,7 +50,7 @@ public sealed class GameEvent
     public IEnumerable<Team> ActiveTeams => Teams.Where(t => t.IsActive);
     public IEnumerable<MatchItem> Matches => Agenda.OfType<MatchItem>();
     public bool AnyMatchStarted => Matches.Any(m => m.IsStarted);
-    public bool RegistrationOpen => !AnyMatchStarted && FinishedAt is null;
+    public bool RegistrationOpen => !AnyMatchStarted && FinishedAt is null && ArchivedAt is null;
 
     /// <summary>A match has started and the event is not finished yet.</summary>
     public bool IsRunning => AnyMatchStarted && FinishedAt is null;
@@ -582,6 +582,18 @@ public sealed class GameEvent
         WinnerRevealedAt = now;
     }
 
+    /// <summary>
+    /// Archives an event which is not running: the member photos are deleted (the store removes the files),
+    /// everything else is kept and nothing can change any more. It cannot be undone.
+    /// </summary>
+    public void Archive(DateTimeOffset now)
+    {
+        if (IsRunning) throw new DomainException("event.running", "Finish the event first.");
+        if (ArchivedAt is not null) throw new DomainException("event.archived", "The event is already archived.");
+        ArchivedAt = now;
+        foreach (var member in Teams.SelectMany(t => t.Members)) member.Picture = null;
+    }
+
     // ----- Time -----
 
     /// <summary>
@@ -598,7 +610,7 @@ public sealed class GameEvent
 
     private bool Step(DateTimeOffset now)
     {
-        if (FinishedAt is not null) return false;
+        if (FinishedAt is not null || ArchivedAt is not null) return false;
         switch (CurrentItem)
         {
             case MatchItem { IsStarted: true } match when match.State.EndedAt is null:
@@ -692,10 +704,12 @@ public sealed class GameEvent
     private void EnsureNotFinished()
     {
         if (FinishedAt is not null) throw new DomainException("event.finished", "The event is finished.");
+        // An event archived before it started stays as it is: no new teams, members or photos
+        if (ArchivedAt is not null) throw new DomainException("event.archived", "The event is archived.");
     }
 
     // ----- Copies -----
 
     public GameEvent DeepClone() =>
-        JsonSerializer.Deserialize<GameEvent>(JsonSerializer.Serialize(this))!;
+        JsonSerializer.Deserialize<GameEvent>(JsonSerializer.Serialize(this, DomainJson.Options), DomainJson.Options)!;
 }

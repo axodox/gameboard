@@ -271,6 +271,50 @@ public sealed class EventLifecycleTests
     }
 
     [Fact]
+    public void Archiving_a_finished_event_deletes_the_photos_and_keeps_the_rest()
+    {
+        var (ev, orange, _, match) = data.Started();
+        var anna = orange.MemberNamed("Anna");
+        anna.Picture = "photo.jpg";
+        anna.PhotoConsent = true;
+        ev.Add(orange, match.RuleNamed("Coins collected"), At(1));
+        ev.EndMatch(EndReason.Referee, At(2));
+        ev.Certify(At(3));
+        ev.RemoveItem(ev.Matches.Last().Id);
+        ev.Finish(At(20));
+
+        ev.Archive(At(30));
+        Assert.Equal(At(30), ev.ArchivedAt);
+        Assert.Null(anna.Picture);
+        Assert.Equal(("Anna", 10), (anna.Name, Results.Event(ev).Totals[orange.Id]));
+        Assert.Equal("event.archived", Assert.Throws<DomainException>(() => ev.Archive(At(31))).Code);
+    }
+
+    [Fact]
+    public void A_running_event_cannot_be_archived()
+    {
+        var (ev, _, _, _) = data.Started();
+        Assert.Equal("event.running", Assert.Throws<DomainException>(() => ev.Archive(At(1))).Code);
+        Assert.Null(ev.ArchivedAt);
+    }
+
+    [Fact]
+    public void An_event_archived_before_it_started_stays_as_it_is()
+    {
+        var (ev, orange, _) = data.Event();
+        ev.Agenda.Insert(0, new BreakItem());
+        ev.Archive(At(-5));
+
+        Assert.False(ev.RegistrationOpen);
+        Assert.Equal("registration.closed", Assert.Throws<DomainException>(() => ev.CreateTeam("Team Green", "#36D399", null)).Code);
+        Assert.Equal("event.archived", Assert.Throws<DomainException>(() => ev.AddMember(orange.Id, "Late")).Code);
+        Assert.Equal("event.archived", Assert.Throws<DomainException>(() => ev.StartMatch(At(0))).Code);
+        // The leading break would start at the planned start
+        Assert.False(ev.Advance(At(5)));
+        Assert.Equal(EventPhase.BeforeEvent, ev.Phase(At(5)));
+    }
+
+    [Fact]
     public void Drawn_matches_are_won_by_nobody()
     {
         var (ev, orange, blue, _) = data.Started();
