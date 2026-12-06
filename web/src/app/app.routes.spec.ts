@@ -3,6 +3,7 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { TestBed } from '@angular/core/testing';
 import { provideRouter, Router, withComponentInputBinding } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
+import { FakeRenderer, ManualFrames } from '../testing/effects';
 import { FakeHubs } from '../testing/fake-hub';
 import { eventId } from '../testing/views';
 import { AdminLibrary } from './admin/library/admin-library';
@@ -11,6 +12,7 @@ import { HUB_FACTORY } from './core/live/hub';
 import { KitPage } from './kit/kit-page';
 import { NotFound } from './not-found/not-found';
 import { RefereePage } from './referee/referee-page';
+import { ANIMATION_FRAMES, EFFECTS_RENDERER } from './screen/effects/screen-effects';
 import { ScreenPage } from './screen/screen-page';
 import { TeamPage } from './team/team-page';
 
@@ -27,6 +29,9 @@ describe('routes', () => {
         provideHttpClient(),
         provideHttpClientTesting(),
         { provide: HUB_FACTORY, useValue: hubs.factory },
+        // The big screen's effects on a fake renderer: jsdom has no canvas
+        { provide: EFFECTS_RENDERER, useValue: async () => new FakeRenderer() },
+        { provide: ANIMATION_FRAMES, useValue: new ManualFrames() },
       ],
     });
     harness = await RouterTestingHarness.create();
