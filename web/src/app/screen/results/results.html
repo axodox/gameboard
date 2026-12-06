@@ -1,0 +1,102 @@
+<div class="page">
+  <header>
+    <div class="title">
+      <span class="label">{{ 'screen.finalOf' | t: { count: matches().length } }}</span>
+      <h1 class="num ellipsis">{{ view().name }}</h1>
+    </div>
+    <span class="chip">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12l5 5L20 7" /></svg>
+      {{ 'screen.allCertified' | t }}
+    </span>
+  </header>
+
+  <section class="hero">
+    @if (revealed()) {
+      <svg
+        class="trophy"
+        viewBox="0 0 24 24"
+        aria-hidden="true"
+        [style.stroke]="hero().color"
+        [style.filter]="'drop-shadow(0 0 1.125rem ' + hero().glow + ')'"
+      >
+        <path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0z" />
+        <path d="M17 5h3v2a3 3 0 0 1-3 3M7 5H4v2a3 3 0 0 0 3 3" />
+      </svg>
+      <h2
+        class="num"
+        [style.color]="hero().color"
+        [style.text-shadow]="'0 0 2.75rem ' + hero().glow"
+      >
+        {{ hero().title }}
+      </h2>
+    } @else {
+      <h2 class="num suspense">{{ 'screen.winnerIs' | t }}</h2>
+    }
+    <div class="scores">
+      @for (side of sides(); track side.team.id; let index = $index) {
+        <div class="side" [class.mirrored]="index === 1">
+          <span class="name ellipsis">{{ side.team.name }}</span>
+          @if (revealed()) {
+            <span
+              class="score num"
+              [style.color]="side.team.color"
+              [style.opacity]="side.won ? 1 : 0.75"
+              [style.text-shadow]="side.won ? '0 0 3rem ' + hero().glow : 'none'"
+              >{{ side.team.total! | num }}</span
+            >
+          } @else {
+            <span class="score num hidden" [style.color]="side.team.color">{{
+              hiddenScore()
+            }}</span>
+          }
+        </div>
+        @if (index === 0) {
+          <span class="colon num">:</span>
+        }
+      }
+    </div>
+    <span class="hero-text" [class.muted]="!revealed()">{{
+      revealed() ? hero().text : hiddenText()
+    }}</span>
+  </section>
+
+  <section
+    class="matches"
+    [style.grid-template-columns]="'repeat(' + columns() + ', minmax(0, 22rem))'"
+  >
+    @for (card of matches(); track card.id) {
+      <article class="glass card" [style.border-top-color]="card.accent">
+        <span class="label small">{{ card.label }}</span>
+        <span class="game ellipsis">{{ card.game }}</span>
+        <div class="card-scores">
+          <span class="num" [style.color]="card.colors[0]">{{ card.scores[0] }}</span>
+          <span class="card-colon num">:</span>
+          <span class="num" [style.color]="card.colors[1]">{{ card.scores[1] }}</span>
+        </div>
+        <span class="winner" [style.color]="card.accent">{{ card.winner }}</span>
+      </article>
+    }
+  </section>
+
+  <footer>
+    @for (side of sides(); track side.team.id; let index = $index) {
+      <div class="roster" [class.mirrored]="index === 1" [style.order]="index * 2 + 1">
+        <span class="label">{{ side.title }}</span>
+        <div class="members">
+          @for (member of side.team.members; track member.id) {
+            <app-screen-member
+              [member]="member"
+              [color]="side.team.color"
+              [heat]="1"
+              [dim]="revealed() && !side.won"
+            />
+          }
+        </div>
+      </div>
+    }
+    <div class="thanks">
+      <span class="num thanks-title">{{ 'screen.thanks' | t }}</span>
+      <span class="summary">{{ summary() }}</span>
+    </div>
+  </footer>
+</div>

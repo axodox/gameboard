@@ -162,3 +162,40 @@ a:hover {
     transition-duration: 0.01ms !important;
   }
 }
+
+/* The big screen pages (inside the HUD stage): sized in rem, which the stage scales with the screen */
+app-hud-stage .label {
+  font-size: 1rem;
+  font-weight: 400;
+}
+
+app-hud-stage .label.small {
+  font-size: 0.8125rem;
+}
+
+/* Frosted glass panels: the team colors and particles behind them show through softened */
+app-hud-stage .glass {
+  border-radius: 1.5rem;
+  background: rgba(17, 21, 29, 0.55);
+  backdrop-filter: blur(1.125rem);
+}
+
+/* A big screen chip ("Certified by the referee") */
+app-hud-stage .chip {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  padding: 0.75rem 1.25rem;
+  border-radius: 999px;
+  background: rgba(17, 21, 29, 0.6);
+  font-size: 1.125rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.ellipsis {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

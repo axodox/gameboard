@@ -1,0 +1,45 @@
+<app-hud-stage [style.background]="background()">
+  @if (live.view(); as view) {
+    @switch (kind()) {
+      @case ('start') {
+        <app-event-start [view]="view" />
+      }
+      @case ('scoreboard') {
+        <app-scoreboard [view]="view" />
+      }
+      @case ('break') {
+        <app-screen-break [view]="view" />
+      }
+      @case ('matchEnd') {
+        <app-match-end [view]="view" />
+      }
+      @default {
+        <app-results [view]="view" />
+      }
+    }
+  }
+  @switch (soundPrompt()) {
+    @case ('overlay') {
+      <div class="sound-backdrop" role="dialog" [attr.aria-label]="'screen.sound.title' | t">
+        <button type="button" class="sound-panel" (click)="sound.enable()">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M4 9v6h4l5 4V5L8 9z" />
+            <path d="M16 9a4 4 0 0 1 0 6M18.5 6.5a8 8 0 0 1 0 11" />
+          </svg>
+          <span class="num sound-title">{{ 'screen.sound.title' | t }}</span>
+          <span class="sound-text">{{ 'screen.sound.text' | t }}</span>
+        </button>
+      </div>
+    }
+    @case ('button') {
+      <button type="button" class="sound-button" (click)="sound.enable()">
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M4 9v6h4l5 4V5L8 9z" />
+          <path d="M16 9a4 4 0 0 1 0 6M18.5 6.5a8 8 0 0 1 0 11" />
+        </svg>
+        {{ 'screen.sound.title' | t }}
+      </button>
+    }
+  }
+</app-hud-stage>
+<app-connection-overlay audience="screen" />

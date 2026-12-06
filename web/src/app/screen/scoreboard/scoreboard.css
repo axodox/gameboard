@@ -1,0 +1,330 @@
+:host {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+}
+.page {
+  flex: 1;
+  min-width: 0;
+  padding: 2rem 3.5rem;
+  display: flex;
+  flex-direction: column;
+  gap: 1.5rem;
+}
+
+/* Header: the title and "Up next" are equally wide, so the match clock stays in the middle of the screen */
+header {
+  height: 5.25rem;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.title,
+.coming {
+  width: 37.5rem;
+}
+.title {
+  display: flex;
+  flex-direction: column;
+  gap: 0.375rem;
+}
+h1 {
+  margin: 0;
+  font-size: 2.625rem;
+  font-weight: 700;
+}
+.clock {
+  display: flex;
+  align-items: center;
+  gap: 2.75rem;
+}
+.total {
+  display: flex;
+  flex-direction: column;
+  gap: 0.125rem;
+}
+.total.left {
+  align-items: flex-end;
+}
+.total .num {
+  font-size: 2.25rem;
+  font-weight: 700;
+}
+.time {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.125rem;
+}
+.time .num {
+  font-size: 4.75rem;
+  font-weight: 700;
+  line-height: 1;
+}
+.time .last-minute {
+  color: var(--red);
+  text-shadow: 0 0 1.875rem rgba(255, 107, 122, 0.55);
+}
+.coming {
+  display: grid;
+  grid-template-columns: auto minmax(0, auto) auto;
+  justify-content: end;
+  align-items: baseline;
+  column-gap: 0.875rem;
+  row-gap: 0.5rem;
+}
+.coming .label {
+  text-align: right;
+}
+.next {
+  font-size: 1.625rem;
+  font-weight: 600;
+}
+.later {
+  font-size: 1.1875rem;
+  color: var(--text-2);
+}
+.length {
+  font-size: 1.375rem;
+  color: var(--text-3);
+  text-align: right;
+}
+.length.small {
+  font-size: 1.125rem;
+}
+
+/*
+ * The panels: always equally wide. The gap between them is generous (15rem on 16:9, wider screens add their extra
+ * width to it) and only shrinks when the members need the room (--needed, the width of the larger team's panel).
+ */
+main {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  gap: clamp(
+    1.75rem,
+    calc(var(--hud-width, 120rem) - 7rem - 2 * var(--needed)),
+    calc(var(--hud-width, 120rem) - 105rem)
+  );
+}
+.panel {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  padding: 1.5rem 2rem;
+  border-radius: 1.5rem;
+  background: rgba(17, 21, 29, 0.45);
+  backdrop-filter: blur(1.125rem) saturate(1.3);
+}
+.team,
+.score,
+.row,
+.crew-head {
+  display: flex;
+}
+.mirrored .team,
+.mirrored .score,
+.mirrored .row,
+.mirrored .crew-head {
+  flex-direction: row-reverse;
+}
+.team {
+  align-items: center;
+  gap: 0.875rem;
+}
+.dot {
+  flex: none;
+  width: 1.25rem;
+  height: 1.25rem;
+  border-radius: 50%;
+  background: var(--team);
+  box-shadow: 0 0 1rem var(--team);
+}
+h2 {
+  margin: 0;
+  font-size: 2.375rem;
+  font-weight: 700;
+}
+.score {
+  align-items: flex-end;
+  gap: 1.75rem;
+}
+.match {
+  font-size: 8.25rem;
+  font-weight: 700;
+  line-height: 0.9;
+  color: var(--team);
+}
+.before {
+  display: flex;
+  flex-direction: column;
+  gap: 0.125rem;
+  padding-bottom: 0.375rem;
+}
+.mirrored .before {
+  align-items: flex-end;
+}
+.before .num {
+  font-size: 1.375rem;
+  font-weight: 600;
+  color: var(--text-2);
+}
+
+/* The breakdown: as wide as its content, at the team's own edge */
+.rows {
+  align-self: flex-start;
+  max-width: 100%;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+.mirrored .rows {
+  align-self: flex-end;
+}
+.row {
+  align-items: center;
+  gap: 1rem;
+  height: 2.25rem;
+  font-size: 1.3125rem;
+}
+.rule {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.mirrored .rule {
+  text-align: right;
+}
+.count,
+.points {
+  flex: none;
+  text-align: right;
+}
+.mirrored .count,
+.mirrored .points {
+  text-align: left;
+}
+.count {
+  width: 5rem;
+  color: var(--text-3);
+}
+.points {
+  width: 4.75rem;
+  font-weight: 600;
+}
+.negative .points {
+  color: var(--pink);
+}
+.muted .points {
+  color: var(--text-4);
+}
+.compact .row {
+  height: 1.75rem;
+  font-size: 1.125rem;
+}
+.tiny {
+  gap: 0.125rem;
+}
+.tiny .row {
+  height: 1.375rem;
+  font-size: 0.9375rem;
+}
+.compact app-row-icon,
+.tiny app-row-icon {
+  width: 1.375rem;
+  height: 1.375rem;
+  font-size: 1rem;
+}
+
+/* The members: taller screens add their extra height above them */
+.crew {
+  margin-top: auto;
+  padding-top: 0.875rem;
+  border-top: 1px solid rgba(58, 67, 87, 0.6);
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+.crew-head {
+  justify-content: space-between;
+  align-items: baseline;
+}
+.spy-swap {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 1.125rem;
+  color: var(--text-2);
+}
+.spy-swap svg {
+  width: 1.25rem;
+  height: 1.25rem;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+}
+.spy-swap .num {
+  font-size: 1.5rem;
+  font-weight: 700;
+  color: var(--text);
+}
+.members {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1rem;
+}
+.mirrored .members {
+  flex-direction: row-reverse;
+}
+
+/* The hot seat round: the countdown, and a bar filling from both sides towards the middle */
+.round {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.5rem;
+}
+.countdown {
+  font-size: 3.25rem;
+  font-weight: 700;
+  line-height: 1;
+}
+.countdown.ending {
+  color: var(--yellow);
+}
+.bar {
+  position: relative;
+  width: 100%;
+  height: 1rem;
+  border-radius: 0.5rem;
+  background: rgba(29, 35, 48, 0.9);
+  overflow: hidden;
+}
+.fill {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+}
+.fill.left {
+  left: 0;
+  border-radius: 0 0.5rem 0.5rem 0;
+}
+.fill.right {
+  right: 0;
+  border-radius: 0.5rem 0 0 0.5rem;
+}
+.middle {
+  position: absolute;
+  left: 50%;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  margin-left: -1px;
+  background: var(--line);
+}

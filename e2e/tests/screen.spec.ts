@@ -1,5 +1,5 @@
-import { expect, test } from '@playwright/test';
-import { createEvent, renameEvent } from '../support/server';
+import { expect, Page, test, TestInfo } from '@playwright/test';
+import { api, createEvent, Referee, renameEvent, TeamPhone } from '../support/server';
 
 /** The big screen sizes of the event: 16:9, 21:9 and 4:3. The HUD is laid out for 1920×1080. */
 const screens = [
@@ -7,6 +7,29 @@ const screens = [
   { width: 2560, height: 1080, scale: 1 },
   { width: 1600, height: 1200, scale: 1600 / 1920 },
 ];
+
+/** The page fills the screen exactly: nothing scrolls, nothing sticks out. */
+async function expectNoScrolling(page: Page, width: number, height: number): Promise<void> {
+  const size = await page.evaluate(() => ({
+    width: document.documentElement.scrollWidth,
+    height: document.documentElement.scrollHeight,
+  }));
+  expect(size).toEqual({ width, height });
+}
+
+/** Keeps a screenshot of the screen with the test's results (to look at, not compared). */
+async function shoot(page: Page, info: TestInfo, name: string): Promise<void> {
+  await page.screenshot({ path: info.outputPath(`${name}.png`) });
+}
+
+/**
+ * Moves the page's clock a minute and a second past the server's time of the last view, so the result of a
+ * certified match gives way to the break (the timers keep running, the connection stays).
+ */
+async function skipMinute(page: Page): Promise<void> {
+  const now = await page.evaluate(() => Date.now());
+  await page.clock.setFixedTime(now + 61_000);
+}
 
 for (const { width, height, scale } of screens) {
   test.describe(`big screen at ${width}x${height}`, () => {
@@ -17,7 +40,8 @@ for (const { width, height, scale } of screens) {
       await page.goto(`/screen/${event.eventId}`);
       await expect(page.getByRole('heading', { name: 'Friday team building' })).toBeVisible();
       await expect(page.getByText('Team Orange')).toBeVisible();
-      await expect(page.getByText('Before the event')).toBeVisible();
+      const footer = page.getByText('Waiting for the referee to start Match 1');
+      await expect(footer).toBeVisible();
 
       const fontSize = await page.evaluate(() =>
         parseFloat(getComputedStyle(document.documentElement).fontSize),
@@ -30,14 +54,170 @@ for (const { width, height, scale } of screens) {
         .getByRole('heading', { name: 'Friday team building' })
         .boundingBox())!;
       expect(title.height).toBeCloseTo(72 * scale, -1);
-      const size = await page.evaluate(() => ({
-        width: document.documentElement.scrollWidth,
-        height: document.documentElement.scrollHeight,
-      }));
-      expect(size).toEqual({ width, height });
+      await expectNoScrolling(page, width, height);
       // The footer stays on the screen
-      const footer = (await page.getByText('Before the event').boundingBox())!;
-      expect(footer.y + footer.height).toBeLessThanOrEqual(height);
+      const box = (await footer.boundingBox())!;
+      expect(box.y + box.height).toBeLessThanOrEqual(height);
+    });
+
+    test('the event start shows the QR codes, the teams and the agenda', async ({
+      page,
+      baseURL,
+    }, info) => {
+      const event = await createEvent(baseURL!);
+      await page.goto(`/screen/${event.eventId}`);
+      // The codes point at the laptop's address on the network (or this one's, when the test runs on its own)
+      await expect(page.getByRole('img', { name: 'QR code of the team page' })).toBeVisible();
+      await expect(page.getByRole('img', { name: 'QR code of the referee page' })).toBeVisible();
+      await expect(page.getByText(/^\S+:7190\/team\/…$/)).toBeVisible();
+      await expect(page.getByText(/^\S+:7190\/referee\/…$/)).toBeVisible();
+      const client = await api(baseURL!);
+      const site = (await (await client.get('/api/site-address')).json()) as { url: string };
+      await client.dispose();
+      expect(site.url).toMatch(/^https:\/\/[^/]+:7190$/);
+
+      await expect(page.getByText('5 members')).toBeVisible();
+      await expect(page.getByText('4 members')).toBeVisible();
+      for (const name of ['Anna', 'Ede', 'Gergő', 'Júlia']) {
+        await expect(page.getByText(name, { exact: true })).toBeVisible();
+      }
+      await expect(page.getByText('Match 1 · Hot seat · spies')).toBeVisible();
+      await expect(page.getByText('Match 2 · Free play')).toBeVisible();
+      await expect(page.getByText(/approx\.$/)).toBeVisible();
+      // The QR code is square and large enough to scan from the room
+      const code = (await page
+        .getByRole('img', { name: 'QR code of the team page' })
+        .boundingBox())!;
+      expect(code.width).toBeCloseTo(code.height, 0);
+      expect(code.width).toBeGreaterThan(250 * scale);
+      await expectNoScrolling(page, width, height);
+      await shoot(page, info, 'event-start');
+    });
+
+    test('the screen follows a match from the scoreboard to the final results', async ({
+      page,
+      baseURL,
+    }, info) => {
+      test.setTimeout(120_000);
+      const event = await createEvent(baseURL!, { actions: true });
+      const referee = await Referee.signIn(baseURL!, event);
+      // Like a browser opened on the laptop (the test browser may allow sound at once): sound needs a tap first
+      await page.addInitScript(() => {
+        const Real = window.AudioContext;
+        window.AudioContext = class extends Real {
+          constructor(options?: AudioContextOptions) {
+            super(options);
+            void this.suspend();
+          }
+        };
+      });
+      await page.goto(`/screen/${event.eventId}`);
+      await expect(page.getByText('Waiting for the referee to start Match 1')).toBeVisible();
+      // A hot seat match is ahead: the browser has not allowed the sound yet
+      await expect(page.getByRole('button', { name: 'Tap to enable sound' })).toBeVisible();
+
+      await referee.approveAndStart(event);
+      await expect(page.getByRole('heading', { name: 'Quick race' })).toBeVisible();
+      const prompt = page.getByRole('dialog', { name: 'Tap to enable sound' });
+      await expect(prompt).toBeVisible();
+      await shoot(page, info, 'sound');
+      await prompt.getByRole('button').click();
+      await expect(prompt).toBeHidden();
+      await expect(page.getByRole('button', { name: 'Tap to enable sound' })).toBeHidden();
+
+      // The teams report: the scoreboard follows
+      const client = await api(baseURL!);
+      const view = await referee.view();
+      const match = view.match!;
+      const rule = (name: string) => match.game.rules.find((r) => r.name === name)!.id;
+      const orange = new TeamPhone(client, event.eventId, event.orange);
+      const blue = new TeamPhone(client, event.eventId, event.blue);
+      for (let i = 0; i < 3; i++) await orange.score(match.itemId, rule('Coins'));
+      await orange.claim(match.itemId, rule('Reach the summit'));
+      await blue.score(match.itemId, rule('Coins'));
+      await blue.score(match.itemId, rule('Fell off'));
+      const claims = (await referee.view()).referee.claims;
+      for (const claim of claims)
+        await referee.send('PUT', `/claims/${claim.entryId}`, { approve: true });
+
+      const orangePanel = page.getByRole('region', { name: 'Team Orange' });
+      const bluePanel = page.getByRole('region', { name: 'Team Blue' });
+      await expect(orangePanel.locator('.match')).toHaveText('330');
+      await expect(bluePanel.locator('.match')).toHaveText('−10');
+      await expect(orangePanel.getByText('Reach the summit · first team')).toBeVisible();
+      await expect(orangePanel.getByText('Done')).toBeVisible();
+      await expect(orangePanel.getByText('×3')).toBeVisible();
+      await expect(page.getByRole('region', { name: 'Hot seat · round 1' })).toBeVisible();
+      await expect(page.getByText('Match time remaining')).toBeVisible();
+      await expect(page.getByText('Up next')).toBeVisible();
+      await expectNoScrolling(page, width, height);
+      await shoot(page, info, 'scoreboard');
+
+      // The match ends, and the referee certifies it
+      await referee.send('POST', '/match/end', { reason: 'referee' });
+      await expect(page.getByRole('heading', { name: 'Match over' })).toBeVisible();
+      await expect(page.getByText('Waiting for the referee to certify')).toBeVisible();
+      await referee.send('POST', '/match/certify', {});
+      await expect(
+        page.getByRole('heading', { name: 'Team Orange wins the match!' }),
+      ).toBeVisible();
+      await expect(page.getByText('Certified by the referee')).toBeVisible();
+      await expect(page.getByText('Team Orange takes the overall lead by 340')).toBeVisible();
+      await expectNoScrolling(page, width, height);
+      await shoot(page, info, 'match-end');
+
+      // A minute later the break takes over
+      await skipMinute(page);
+      await expect(page.locator('.center-label')).toHaveText('Break');
+      await expect(page.getByText('Match 2 of 2 next')).toBeVisible();
+      await expect(page.getByText('Event standings')).toBeVisible();
+      await expect(page.getByText('The referee starts Match 2 after the break')).toBeVisible();
+      await expectNoScrolling(page, width, height);
+      await shoot(page, info, 'break');
+
+      // The break is over: "Starting soon" until the referee starts the match
+      await referee.send('POST', '/break/adjust', { seconds: -3600 });
+      await expect(
+        page.getByRole('heading', { name: 'Team Orange wins the match!' }),
+      ).toBeVisible();
+      await skipMinute(page);
+      await expect(page.getByText('Starting soon')).toBeVisible();
+      await expect(page.getByText('Break time is up · Match 2 of 2 next')).toBeVisible();
+      await expectNoScrolling(page, width, height);
+      await shoot(page, info, 'starting-soon');
+
+      // Match 2 is abandoned: it does not count
+      await referee.send('POST', '/match/start');
+      await expect(page.getByRole('heading', { name: 'Free for all' })).toBeVisible();
+      await expect(page.getByText('Members').first()).toBeVisible();
+      await referee.send('POST', '/match/end', { reason: 'referee' });
+      await referee.send('POST', '/match/abandon');
+      await expect(page.getByRole('heading', { name: 'Match abandoned' })).toBeVisible();
+      await expect(
+        page.getByText('Match 2 does not count. The referee may replay it later.'),
+      ).toBeVisible();
+      await expectNoScrolling(page, width, height);
+      await shoot(page, info, 'abandoned');
+
+      // The final results: first the suspense, then the winner
+      await referee.send('POST', '/finish');
+      await expect(page.getByRole('heading', { name: 'And the winner is…' })).toBeVisible();
+      await expect(
+        page.getByText('Matches won 1 : 0 · the referee reveals the event totals'),
+      ).toBeVisible();
+      await expectNoScrolling(page, width, height);
+      await shoot(page, info, 'results');
+      await referee.send('POST', '/reveal');
+      await expect(
+        page.getByRole('heading', { name: 'Team Orange wins the event!' }),
+      ).toBeVisible();
+      await expect(page.getByText('by 340 points · matches won 1 : 0')).toBeVisible();
+      await expect(page.getByText('Thank you for playing!')).toBeVisible();
+      await expectNoScrolling(page, width, height);
+      await shoot(page, info, 'revealed');
+
+      await client.dispose();
+      await referee.dispose();
     });
 
     test('the screen follows the event live, and shows when it lost the server', async ({

@@ -1,0 +1,270 @@
+:host {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+}
+.page {
+  flex: 1;
+  min-width: 0;
+  padding: 3rem 4rem;
+  display: flex;
+  flex-direction: column;
+  gap: 2.25rem;
+}
+header {
+  display: flex;
+  flex-direction: column;
+  gap: 0.625rem;
+}
+h1 {
+  margin: 0;
+  font-size: 4.5rem;
+  font-weight: 700;
+  line-height: 1;
+}
+header p {
+  margin: 0;
+  max-width: 68.75rem;
+  font-size: 1.5rem;
+  line-height: 1.4;
+  color: var(--text-2);
+}
+main {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  gap: 2.5rem;
+}
+
+/* The QR codes */
+.links {
+  width: 25rem;
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: 1.5rem;
+}
+.join {
+  padding: 1.75rem;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1rem;
+}
+.label.bright {
+  color: var(--text);
+}
+.team-code {
+  width: 18.75rem;
+  height: 18.75rem;
+}
+.referee-code {
+  flex: none;
+  width: 6rem;
+  height: 6rem;
+  border-radius: 0.625rem;
+}
+.placeholder {
+  border-radius: 1rem;
+  border: 2px dashed var(--line);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--text-4);
+  font-size: 1.125rem;
+}
+.address {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 1.125rem;
+  color: var(--text-2);
+}
+.hint {
+  font-size: 0.9375rem;
+  line-height: 1.4;
+  text-align: center;
+  color: var(--text-3);
+}
+.referee {
+  padding: 1.25rem 1.5rem;
+  border-radius: 1.25rem;
+  display: flex;
+  align-items: center;
+  gap: 1.125rem;
+}
+.referee-text {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+.referee-title {
+  font-size: 1.25rem;
+  font-weight: 600;
+}
+.referee .address {
+  font-size: 0.9375rem;
+  color: var(--text-3);
+}
+
+/* The teams */
+.teams {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  gap: 1.5rem;
+}
+.team {
+  padding: 1.5rem 1.75rem;
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+}
+.team-head {
+  display: flex;
+  align-items: center;
+  gap: 0.875rem;
+}
+.dot {
+  flex: none;
+  width: 1.25rem;
+  height: 1.25rem;
+  border-radius: 50%;
+}
+h2 {
+  flex: 1;
+  margin: 0;
+  font-size: 2.25rem;
+  font-weight: 700;
+}
+.count {
+  flex: none;
+  font-size: 1.125rem;
+  color: var(--text-3);
+}
+.members {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1.25rem;
+}
+.free {
+  flex-direction: row;
+  align-items: center;
+  font-size: 1.375rem;
+  color: var(--text-4);
+}
+.plus {
+  width: 4.75rem;
+  height: 4.75rem;
+  border-radius: 50%;
+  border: 2px dashed var(--line);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 2rem;
+  animation: pulse 2s ease-in-out infinite;
+}
+
+/* The agenda */
+.agenda {
+  width: 27.5rem;
+  flex: none;
+  min-height: 0;
+  padding: 1.75rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.375rem;
+}
+.agenda-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  margin-bottom: 0.625rem;
+}
+.span {
+  font-size: 1rem;
+  color: var(--text-3);
+}
+.items {
+  min-height: 0;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+.item {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  min-height: 3.375rem;
+  border-bottom: 1px solid rgba(58, 67, 87, 0.5);
+}
+.time {
+  flex: none;
+  width: 4.75rem;
+  font-size: 1.625rem;
+  font-weight: 700;
+}
+.what {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.125rem;
+}
+.item-title {
+  font-size: 1.1875rem;
+  font-weight: 600;
+}
+.break .time,
+.break .item-title {
+  font-weight: 400;
+  color: var(--text-3);
+}
+.break .time {
+  font-weight: 700;
+}
+.detail {
+  font-size: 0.875rem;
+  color: var(--text-3);
+}
+.length {
+  flex: none;
+  font-size: 0.9375rem;
+  color: var(--text-4);
+}
+.note {
+  margin-top: 0.625rem;
+  font-size: 0.875rem;
+  line-height: 1.4;
+  color: var(--text-4);
+}
+footer {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 0.875rem;
+  font-size: 1.375rem;
+  color: var(--text-2);
+}
+.pulse {
+  width: 0.625rem;
+  height: 0.625rem;
+  border-radius: 50%;
+  background: var(--text);
+  animation: pulse 1.6s ease-in-out infinite;
+}
+@keyframes pulse {
+  0%,
+  100% {
+    opacity: 0.45;
+  }
+  50% {
+    opacity: 1;
+  }
+}

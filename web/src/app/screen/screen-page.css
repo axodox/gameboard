@@ -1,0 +1,59 @@
+/* "Tap to enable sound": the browser plays the hot seat sounds only after a tap or a click on the page */
+.sound-backdrop {
+  position: absolute;
+  inset: 0;
+  background: rgba(5, 7, 10, 0.55);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.sound-panel {
+  width: 35rem;
+  padding: 2.25rem 2.75rem;
+  border-radius: 1.75rem;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.875rem;
+}
+svg {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.sound-panel svg {
+  width: 3.5rem;
+  height: 3.5rem;
+}
+.sound-title {
+  font-size: 2.25rem;
+  font-weight: 700;
+}
+.sound-text {
+  font-size: 1.1875rem;
+  line-height: 1.5;
+  color: var(--text-2);
+}
+.sound-button {
+  position: absolute;
+  right: 1.5rem;
+  bottom: 1.5rem;
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  padding: 0.75rem 1.25rem;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: rgba(17, 21, 29, 0.8);
+  font-size: 1.0625rem;
+  font-weight: 600;
+  color: var(--text-2);
+}
+.sound-button svg {
+  width: 1.5rem;
+  height: 1.5rem;
+}

@@ -1,0 +1,120 @@
+<div class="page">
+  <header>
+    <div class="title">
+      <span class="label ellipsis"
+        >{{ view().name }} ·
+        {{ 'screen.complete' | t: { number: match().number, total: total() } }}</span
+      >
+      <h1 class="num ellipsis">{{ match().game.name }}</h1>
+    </div>
+    <span class="chip" [style.color]="chip().color">
+      @if (certified()) {
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12l5 5L20 7" /></svg>
+      }
+      {{ chip().text }}
+    </span>
+  </header>
+
+  <section class="hero">
+    <h2 class="num" [style.color]="hero().color" [style.text-shadow]="'0 0 2.5rem ' + hero().glow">
+      {{ hero().text }}
+    </h2>
+    <div class="scores" [class.struck]="abandoned()">
+      <div class="side">
+        <span class="name ellipsis">{{ sides()[0].team.name }}</span>
+        <span
+          class="score num"
+          [style.color]="sides()[0].team.color"
+          [style.opacity]="sides()[0].opacity"
+          [style.text-shadow]="'0 0 3rem ' + sides()[0].glow"
+          >{{ sides()[0].score | num }}</span
+        >
+      </div>
+      <span class="colon num">:</span>
+      <div class="side">
+        <span
+          class="score num"
+          [style.color]="sides()[1].team.color"
+          [style.opacity]="sides()[1].opacity"
+          [style.text-shadow]="'0 0 3rem ' + sides()[1].glow"
+          >{{ sides()[1].score | num }}</span
+        >
+        <span class="name ellipsis">{{ sides()[1].team.name }}</span>
+      </div>
+    </div>
+  </section>
+
+  <main [class.faded]="abandoned()">
+    @for (side of sides(); track side.team.id; let index = $index) {
+      <section
+        class="glass breakdown"
+        [style.order]="index * 2 + 1"
+        [style.--team]="side.team.color"
+        [style.--team-soft]="side.soft"
+      >
+        <span class="label">{{ 'screen.breakdown' | t: { team: side.team.name } }}</span>
+        <div class="rows" [class.compact]="side.rows.length > 7">
+          @for (row of side.rows; track row.key) {
+            <div class="row" [class]="row.tone">
+              <app-row-icon [icon]="row.icon" />
+              <span class="rule">
+                {{ row.label }}
+                @if (row.note) {
+                  <span class="note">{{ row.note }}</span>
+                }
+              </span>
+              <span class="count num">{{ row.count }}</span>
+              <span class="points num">{{ row.points }}</span>
+            </div>
+          }
+        </div>
+      </section>
+    }
+    <section class="totals">
+      <span class="label">{{ 'screen.eventTotal' | t }}</span>
+      @for (side of sides(); track side.team.id) {
+        <div class="total">
+          <div class="total-line">
+            <span class="total-name ellipsis"
+              ><span class="dot" [style.background]="side.team.color"></span
+              >{{ side.team.name }}</span
+            >
+            <span class="after num">{{ side.after | num }}</span>
+          </div>
+          <span class="delta num"
+            >{{ side.before | num }}
+            <span [style.color]="side.team.color">{{ side.delta | signed }}</span></span
+          >
+        </div>
+      }
+      <span class="totals-note">{{ totalsNote() }}</span>
+    </section>
+  </main>
+
+  <footer>
+    @for (side of sides(); track side.team.id; let index = $index) {
+      <div class="stars" [class.mirrored]="index === 1" [style.order]="index * 2 + 1">
+        @if (side.stars.length > 0) {
+          <span class="label">{{ 'screen.stars' | t: { team: side.team.name } }}</span>
+          <div class="star-row">
+            @for (star of side.stars; track star.member.id) {
+              <app-screen-member
+                [member]="star.member"
+                [color]="side.team.color"
+                [score]="star.score"
+                [heat]="1"
+              />
+            }
+          </div>
+        }
+      </div>
+    }
+    <div class="up-next">
+      <span class="label">{{ 'screen.upNext' | t }}</span>
+      <span class="next-title">{{ upNext().title }}</span>
+      @if (upNext().then; as then) {
+        <span class="then">{{ then }}</span>
+      }
+    </div>
+  </footer>
+</div>

@@ -1,0 +1,92 @@
+<div class="page">
+  <header>
+    <span class="label ellipsis">{{ view().name }} · {{ heading().left }}</span>
+    <span class="header-right">{{ heading().right }}</span>
+  </header>
+
+  <main>
+    @if (item(); as item) {
+      <section class="glass next">
+        <span class="label">{{
+          (kind() === 'paused' ? 'screen.resuming' : 'screen.upNext') | t
+        }}</span>
+        <h2 class="num">{{ title() }}</h2>
+        @if (item.game!.description) {
+          <p class="description">{{ item.game!.description }}</p>
+        }
+        <div class="chips">
+          @for (chip of chips(); track chip) {
+            <span class="game-chip">{{ chip }}</span>
+          }
+        </div>
+        @if (scoring().length > 0) {
+          <span class="label scoring-label">{{ 'screen.scoring' | t }}</span>
+          <div class="scoring">
+            @for (line of scoring(); track line.key) {
+              <div class="rule" [class.negative]="line.negative">
+                <span class="ellipsis">{{ line.label }}</span>
+                <span class="points num">{{ line.points }}</span>
+              </div>
+            }
+          </div>
+        }
+        @if (orderHint()) {
+          <p class="hint">{{ 'screen.orderHint' | t }}</p>
+        }
+      </section>
+    }
+
+    <section class="center">
+      <span class="label center-label">{{ center().label }}</span>
+      <span class="big num" [class.soon]="center().soon">{{ center().big }}</span>
+      <div class="bar"><div class="fill" [style.width.%]="center().progress * 100"></div></div>
+      <span class="center-text">{{ center().text }}</span>
+    </section>
+
+    <section class="glass standings">
+      <span class="label">{{ 'screen.standings' | t }}</span>
+      <div class="totals">
+        @for (team of teams(); track team.id; let index = $index) {
+          <div class="team-total" [class.right]="index === 1">
+            <span class="team-name ellipsis">{{ team.name }}</span>
+            <span class="num" [style.color]="team.color">{{ totals()[index] | num }}</span>
+          </div>
+        }
+      </div>
+      <div class="share">
+        <span [style.flex]="shares()[0]" [style.background]="teams()[0].color"></span>
+        <span [style.flex]="shares()[1]" [style.background]="teams()[1].color"></span>
+      </div>
+      <div class="matches">
+        @for (line of standings(); track line.id) {
+          <div class="match" [class.played]="line.played">
+            <span
+              class="score num"
+              [class.won]="line.winner === 0"
+              [style.color]="line.winner === 0 ? teams()[0].color : null"
+              >{{ line.scores[0] }}</span
+            >
+            <span class="match-label">{{ line.label }}</span>
+            <span
+              class="score num right"
+              [class.won]="line.winner === 1"
+              [style.color]="line.winner === 1 ? teams()[1].color : null"
+              >{{ line.scores[1] }}</span
+            >
+          </div>
+        }
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    @for (pill of pills(); track pill.id) {
+      <span class="pill" [class]="pill.state">
+        @if (pill.state === 'done') {
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12l5 5L20 7" /></svg>
+        }
+        {{ pill.label }}
+      </span>
+    }
+  </footer>
+</div>

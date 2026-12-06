@@ -53,6 +53,7 @@ app.UseAuthentication();
 app.UseAuthorization();
 
 app.MapClientSettings();
+app.MapSiteAddress();
 app.MapSecurityEndpoints();
 app.MapAdminEndpoints();
 app.MapTeamEndpoints();

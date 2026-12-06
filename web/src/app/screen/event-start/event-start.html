@@ -1,0 +1,91 @@
+<div class="page">
+  <header>
+    <span class="label">{{ 'screen.welcome' | t }}</span>
+    <h1 class="num">{{ view().name }}</h1>
+    @if (view().description) {
+      <p>{{ view().description }}</p>
+    }
+  </header>
+
+  <main>
+    <section class="links">
+      <div class="glass join">
+        <span class="label bright">{{ 'screen.joinTeam' | t }}</span>
+        @if (teamLink(); as link) {
+          <app-qr-code class="team-code" [text]="link" [label]="'screen.qrTeam' | t" />
+          <span class="address num">{{ host() }}/team/…</span>
+        } @else {
+          <div class="team-code placeholder">{{ 'screen.addressLoading' | t }}</div>
+        }
+        <span class="hint">{{ 'screen.joinText' | t }}</span>
+      </div>
+      <div class="glass referee">
+        @if (refereeLink(); as link) {
+          <app-qr-code class="referee-code" [text]="link" [label]="'screen.qrReferee' | t" />
+        } @else {
+          <div class="referee-code placeholder"></div>
+        }
+        <div class="referee-text">
+          <span class="referee-title">{{ 'screen.referee' | t }}</span>
+          @if (host(); as host) {
+            <span class="address num">{{ host }}/referee/…</span>
+          }
+        </div>
+      </div>
+    </section>
+
+    <section class="teams">
+      <span class="label">{{ 'screen.teams' | t }}</span>
+      @for (team of view().teams; track team.id) {
+        <div class="glass team">
+          <div class="team-head">
+            <span
+              class="dot"
+              [style.background]="team.color"
+              [style.box-shadow]="'0 0 1rem ' + team.color"
+            ></span>
+            <h2 class="num ellipsis">{{ team.name }}</h2>
+            <span class="count">{{ 'screen.members' | t: { count: team.members.length } }}</span>
+          </div>
+          <div class="members" [style.zoom]="memberZoom()">
+            @for (member of team.members; track member.id) {
+              <app-screen-member [member]="member" [color]="team.color" [heat]="0.3" />
+            }
+          </div>
+        </div>
+      }
+      @for (slot of freeSlots(); track slot) {
+        <div class="glass team free">
+          <span class="plus">+</span>
+          <span>{{ 'screen.waitingTeam' | t }}</span>
+        </div>
+      }
+    </section>
+
+    <section class="glass agenda">
+      <div class="agenda-head">
+        <span class="label">{{ 'screen.agenda' | t }}</span>
+        @if (span(); as span) {
+          <span class="span num">{{ span }}</span>
+        }
+      </div>
+      <div class="items">
+        @for (item of agenda(); track item.id) {
+          <div class="item" [class.break]="item.isBreak">
+            <span class="time num">{{ item.time | timeOfDay }}</span>
+            <div class="what">
+              <span class="item-title ellipsis">{{ item.title }}</span>
+              @if (item.detail) {
+                <span class="detail ellipsis">{{ item.detail }}</span>
+              }
+            </div>
+            <span class="length num">{{ item.length }}</span>
+          </div>
+        }
+      </div>
+      <span class="note">{{ 'screen.timesNote' | t }}</span>
+    </section>
+  </main>
+
+  <footer><span class="pulse"></span>{{ waiting() }}</footer>
+</div>

@@ -1,0 +1,138 @@
+<div class="page">
+  <header>
+    <div class="title">
+      <span class="label ellipsis"
+        >{{ view().name }} ·
+        {{ 'screen.matchOf' | t: { number: match().number, total: total() } }}</span
+      >
+      <h1 class="num ellipsis">{{ match().game.name }}</h1>
+    </div>
+    <div class="clock">
+      <div class="total left">
+        <span class="label small">{{ 'screen.eventTotal' | t }}</span>
+        <span class="num" [style.color]="teams()[0].color">{{ teams()[0].total! | num }}</span>
+      </div>
+      <div class="time">
+        <span class="label">{{
+          (match().isOvertime ? 'screen.overtime' : 'screen.timeLeft') | t
+        }}</span>
+        <span class="num" [class.last-minute]="lastMinute()">{{ timeLeft() | clock }}</span>
+      </div>
+      <div class="total right">
+        <span class="label small">{{ 'screen.eventTotal' | t }}</span>
+        <span class="num" [style.color]="teams()[1].color">{{ teams()[1].total! | num }}</span>
+      </div>
+    </div>
+    <div class="coming">
+      <span class="label">{{ 'screen.upNext' | t }}</span>
+      @if (coming()[0]; as next) {
+        <span class="next ellipsis">{{ next.title }}</span>
+        <span class="length num">{{ next.length }}</span>
+      } @else {
+        <span class="next ellipsis">{{ 'screen.finalResults' | t }}</span>
+        <span></span>
+      }
+      @if (coming()[1]; as later) {
+        <span class="label small">{{ 'screen.later' | t }}</span>
+        <span class="later ellipsis">{{ later.title }}</span>
+        <span class="length small num">{{ later.length }}</span>
+      }
+    </div>
+  </header>
+
+  <main [style.--needed]="needed()">
+    @for (panel of panels(); track panel.team.id) {
+      <section
+        class="panel"
+        [class.mirrored]="panel.mirrored"
+        [style.--team]="panel.team.color"
+        [style.--team-soft]="panel.soft"
+        [attr.aria-label]="panel.team.name"
+      >
+        <div class="team">
+          <span class="dot"></span>
+          <h2 class="num ellipsis">{{ panel.team.name }}</h2>
+        </div>
+        <div class="score">
+          <span class="match num" [style.text-shadow]="'0 0 2.5rem ' + panel.glow">{{
+            panel.line.total | num
+          }}</span>
+          <div class="before">
+            <span class="label small">{{ 'screen.beforeMatch' | t }}</span>
+            <span class="num">{{ panel.line.before | num }}</span>
+          </div>
+        </div>
+        <div class="rows" [class]="density()">
+          @for (row of panel.rows; track row.key) {
+            <div class="row" [class]="row.tone">
+              <app-row-icon [icon]="row.icon" />
+              <span class="rule">{{ row.label }}</span>
+              <span class="count num">{{ row.count }}</span>
+              <span class="points num">{{ row.points }}</span>
+            </div>
+          }
+        </div>
+        <div class="crew">
+          <div class="crew-head">
+            <span class="label">{{
+              (hotSeat() ? 'screen.hotSeatOrder' : 'screen.memberList') | t
+            }}</span>
+            @if (panel.spySwap !== null) {
+              <span class="spy-swap">
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z" />
+                  <circle cx="12" cy="12" r="3" />
+                </svg>
+                {{ 'screen.spySwapIn' | t }}
+                <span class="num">{{ panel.spySwap | clock }}</span>
+              </span>
+            }
+          </div>
+          <div class="members">
+            @for (card of panel.members; track card.member.id) {
+              <app-screen-member
+                [member]="card.member"
+                [color]="panel.team.color"
+                [score]="card.score"
+                [playing]="card.playing"
+                [spy]="card.spy"
+                [heat]="card.heat"
+                [tagLine]="true"
+                [tag]="card.tag"
+                [nextTag]="card.nextTag"
+                [tagColor]="card.tagColor"
+              />
+            }
+          </div>
+        </div>
+      </section>
+    }
+  </main>
+
+  @if (round(); as round) {
+    <section class="round" [attr.aria-label]="'screen.round' | t: { number: round.number }">
+      <span class="label"
+        >{{ 'screen.round' | t: { number: round.number } }}
+        @if (match().queuedPause) {
+          · {{ 'screen.breakQueued' | t }}
+        }
+      </span>
+      <span class="countdown num" [class.ending]="round.ending">{{ round.left | clock }}</span>
+      <div class="bar">
+        <span
+          class="fill left"
+          [style.width.%]="round.fill"
+          [style.background]="teams()[0].color"
+          [style.box-shadow]="'0 0 1.125rem ' + panels()[0].glow"
+        ></span>
+        <span
+          class="fill right"
+          [style.width.%]="round.fill"
+          [style.background]="teams()[1].color"
+          [style.box-shadow]="'0 0 1.125rem ' + panels()[1].glow"
+        ></span>
+        <span class="middle"></span>
+      </div>
+    </section>
+  }
+</div>
