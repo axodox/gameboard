@@ -79,6 +79,7 @@ describe('ScreenPage', () => {
       expect(bed.get('.sound-backdrop').getAttribute('aria-label')).toBe('Tap to enable sound');
       expect(bed.text('.sound-title')).toBe('Tap to enable sound');
       expect(bed.text('.sound-text')).toContain('gong');
+      expect(bed.element.querySelectorAll('.sound-panel svg').length).toBe(1);
       expect(prompt().button).toBe(false);
 
       bed.get('.sound-panel').click();
@@ -90,6 +91,8 @@ describe('ScreenPage', () => {
     it('asks with a button on the other screens while a hot seat match is still to come', async () => {
       await bed.open(eventView());
       expect(prompt()).toEqual({ overlay: false, button: true });
+      expect(bed.text('.sound-button')).toBe('Tap to enable sound');
+      expect(bed.element.querySelectorAll('.sound-button svg').length).toBe(1);
       bed.get('.sound-button').click();
       await bed.later(0);
       expect(prompt()).toEqual({ overlay: false, button: false });

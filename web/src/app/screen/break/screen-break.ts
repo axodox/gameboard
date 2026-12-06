@@ -6,7 +6,7 @@ import { NumberPipe, TranslatePipe } from '../../core/i18n/pipes';
 import { secondsUntil, serverClock } from '../../core/live/server-clock';
 import { itemTitle, minutes } from '../../shared/event-texts';
 import { isObjective } from '../breakdown';
-import { matchCount, nextMatch, sides } from '../screen-state';
+import { matchCount, nextMatch, sides, winnerOf } from '../screen-state';
 
 /** A rule of the next match, as the teams should know it before they play. */
 interface ScoringLine {
@@ -30,15 +30,16 @@ interface StandingLine {
 interface Pill {
   readonly id: string;
   readonly label: string;
-  readonly state: 'done' | 'now' | 'coming';
+  readonly state: 'done' | 'abandoned' | 'now' | 'coming';
 }
 
 const dash = '—';
 
 /**
  * The big screen between matches and during a break in a match: the break countdown (or "Starting soon" once the
- * break is over and the referee has not started the next match yet), the next match with its game mode and scoring
- * (or the paused match with its time left), the event standings match by match, and the agenda.
+ * break is over and the referee has not started the next match yet, or "Final results" after a break which ended the
+ * agenda), the next match with its game mode and scoring (or the paused match with its time left), the event
+ * standings match by match, and the agenda.
  */
 @Component({
   selector: 'app-screen-break',
@@ -53,10 +54,21 @@ export class ScreenBreak {
   private readonly i18n = inject(I18n);
   private readonly now = serverClock();
 
-  /** A break in the match, the agenda break, or the break is over and the next match waits for the referee. */
+  /**
+   * A break in the match, the agenda break, the break is over and the next match waits for the referee, or the
+   * break after the last match is over and the final results wait for the referee.
+   */
   protected readonly kind = computed(() => {
-    const phase = this.view().phase;
-    return phase === 'matchPaused' ? 'paused' : phase === 'waitingForMatch' ? 'soon' : 'break';
+    switch (this.view().phase) {
+      case 'matchPaused':
+        return 'paused';
+      case 'waitingForMatch':
+        return 'soon';
+      case 'allPlayed':
+        return 'results';
+      default:
+        return 'break';
+    }
   });
   protected readonly teams = computed(() => sides(this.view()));
   private readonly total = computed(() => matchCount(this.view()));
@@ -80,7 +92,9 @@ export class ScreenBreak {
         right: t('screen.pausedBy', { number, total: this.total() }),
       };
     }
-    if (!item) return { left: t('screen.break'), right: '' };
+    if (!item) {
+      return { left: t(this.kind() === 'results' ? 'screen.finalResults' : 'screen.break'), right: '' };
+    }
     const params = { number: item.number, total: this.total() };
     return {
       left: t('screen.break'),
@@ -137,6 +151,14 @@ export class ScreenBreak {
                   time: this.i18n.timeOfDay(item.scheduledStart),
                 })
               : t('screen.refereeStarts', { number: item.number }),
+        };
+      case 'results':
+        return {
+          label: t('screen.upNext'),
+          big: t('screen.finalResults'),
+          soon: true,
+          progress: 1,
+          text: t('screen.resultsSoon'),
         };
       default:
         return {
@@ -237,7 +259,7 @@ export class ScreenBreak {
           id: item.id,
           label,
           scores: [this.i18n.number(a), this.i18n.number(b)],
-          winner: a > b ? 0 : b > a ? 1 : null,
+          winner: winnerOf(a, b),
           played: true,
         };
       });
@@ -254,16 +276,19 @@ export class ScreenBreak {
           : 'screen.pill.now';
     return this.view()
       .agenda.filter((item) => item.isActive)
-      .map((item) => {
+      .map((item): Pill => {
+        if (item.status === 'abandoned') {
+          const label = this.i18n.t('screen.matchAbandoned', { number: item.number });
+          return { id: item.id, label, state: 'abandoned' };
+        }
         const title = item.game
           ? this.i18n.t('screen.match', { number: item.number })
           : this.i18n.t('screen.break');
         const now = kind === 'soon' ? item.id === next!.id : item.status === 'running';
-        const done = item.status === 'done' || item.status === 'abandoned';
         return {
           id: item.id,
           label: now ? this.i18n.t(key, { item: title }) : title,
-          state: now ? 'now' : done ? 'done' : 'coming',
+          state: now ? 'now' : item.status === 'done' ? 'done' : 'coming',
         };
       });
   });

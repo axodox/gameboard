@@ -253,6 +253,10 @@ footer {
 .pill.done {
   color: var(--text-3);
 }
+.pill.abandoned {
+  border-style: dashed;
+  color: var(--text-4);
+}
 .pill.now {
   border-color: var(--text);
   background: var(--text);

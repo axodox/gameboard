@@ -31,9 +31,10 @@ describe('SlideToConfirm', () => {
 
   beforeEach(async () => {
     localStorage.clear();
-    // jsdom has no layout and no pointer capture
+    // jsdom has no layout and no pointer capture (writable: the test files may share the window)
     Object.defineProperty(HTMLElement.prototype, 'setPointerCapture', {
       configurable: true,
+      writable: true,
       value: vi.fn(),
     });
     vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(300);

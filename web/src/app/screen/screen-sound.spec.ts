@@ -34,6 +34,15 @@ describe('ScreenSound', () => {
     expect(audio.resumes).toBe(1);
   });
 
+  it('is enabled by a finger lifted anywhere on a touch screen', async () => {
+    // A touch only lets a page start audio when it ends (pointerdown is not enough there)
+    const sound = make();
+    document.dispatchEvent(new Event('pointerup'));
+    await flush();
+    expect(audio.resumes).toBe(1);
+    expect(sound.blocked()).toBe(false);
+  });
+
   it('stays blocked when the browser refuses to resume', async () => {
     audio.refuseResume = true;
     const sound = make();
@@ -86,7 +95,9 @@ describe('ScreenSound', () => {
     await flush();
     expect(audio.closed).toBe(true);
     expect(audio.listening).toBe(0);
-    document.dispatchEvent(new Event('pointerdown'));
+    for (const type of ['pointerdown', 'pointerup', 'keydown']) {
+      document.dispatchEvent(new Event(type));
+    }
     expect(audio.resumes).toBe(0);
   });
 
@@ -157,6 +168,33 @@ describe('RoundCues', () => {
     cues.update(1, 0);
     cues.update(2, 60);
     expect(played).toEqual(['tick 1.0', 'gong']);
+  });
+
+  it('gongs when the scoreboard closes at the end of a round (a queued break starts)', () => {
+    cues.update(1, 1.4);
+    cues.update(1, 0.8);
+    cues.leave();
+    cues.leave();
+    expect(played).toEqual(['tick 0.9', 'tick 1.0', 'gong']);
+  });
+
+  it('stays silent when the scoreboard closes in the middle of a round, or after its gong', () => {
+    cues.update(1, 12);
+    cues.update(1, 1.2);
+    cues.leave();
+    expect(played).toEqual(['tick 0.9']);
+
+    const after = new RoundCues({ gong: () => played.push('gong 2'), tick: () => undefined });
+    after.update(1, 0.5);
+    after.update(1, 0);
+    after.leave();
+    expect(played).toEqual(['tick 0.9', 'gong 2']);
+
+    // A round which was over when the screen opened
+    const late = new RoundCues({ gong: () => played.push('gong 3'), tick: () => undefined });
+    late.update(1, 0);
+    late.leave();
+    expect(played).toEqual(['tick 0.9', 'gong 2']);
   });
 
   it('stays silent for a round which was over when the screen opened, and outside rounds', () => {

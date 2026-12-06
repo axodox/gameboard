@@ -40,7 +40,7 @@
     </div>
   </header>
 
-  <main [style.--needed]="needed()">
+  <main [style.--needed]="layout().needed">
     @for (panel of panels(); track panel.team.id) {
       <section
         class="panel"
@@ -62,7 +62,7 @@
             <span class="num">{{ panel.line.before | num }}</span>
           </div>
         </div>
-        <div class="rows" [class]="density()">
+        <div class="rows" [class]="layout().density">
           @for (row of panel.rows; track row.key) {
             <div class="row" [class]="row.tone">
               <app-row-icon [icon]="row.icon" />
@@ -88,7 +88,7 @@
               </span>
             }
           </div>
-          <div class="members">
+          <div class="members" [style.zoom]="layout().zoom">
             @for (card of panel.members; track card.member.id) {
               <app-screen-member
                 [member]="card.member"

@@ -5,12 +5,14 @@ import { EventPhase } from '../core/api/models';
 import {
   comingItems,
   glowStrengths,
+  headlineSize,
   leaders,
   matchCount,
   matchEndSeconds,
   nextMatch,
   screenOf,
   sideGlow,
+  winnerOf,
 } from './screen-state';
 
 describe('screenOf', () => {
@@ -38,6 +40,20 @@ describe('screenOf', () => {
       expect(screenOf(view, viewTime + matchEndSeconds * 1000)).toBe('break');
     },
   );
+
+  it('leaves the last match end once a break after it ended, as the final results come next', () => {
+    const agenda = [
+      agendaMatch('i1', 1, 'done'),
+      agendaBreak('b1', 'done'),
+      agendaMatch('x', 2, 'excluded', { isActive: false }),
+    ];
+    const view = screenView({
+      phase: 'allPlayed',
+      agenda,
+      match: screenMatch({ status: 'certified', completedAt: at(-900) }),
+    });
+    expect(screenOf(view, viewTime)).toBe('break');
+  });
 
   it('shows the break without a match, or a match which is not completed', () => {
     expect(screenOf(screenView({ phase: 'break', match: null }), viewTime)).toBe('break');
@@ -77,6 +93,18 @@ describe('the glows of the sides', () => {
       'linear-gradient(90deg, rgba(255, 138, 61, 0.4) 0%, rgba(255, 138, 61, 0.12) 26%, rgba(11, 14, 20, 0) 46%, ' +
         'rgba(11, 14, 20, 0) 54%, rgba(61, 165, 255, 0.06) 74%, rgba(61, 165, 255, 0.2) 100%), var(--bg)',
     );
+  });
+
+  it('says which of two scores won', () => {
+    expect(winnerOf(40, 30)).toBe(0);
+    expect(winnerOf(-10, 0)).toBe(1);
+    expect(winnerOf(20, 20)).toBeNull();
+  });
+
+  it('makes long headlines smaller, so they stay on one line', () => {
+    expect(headlineSize('Team Orange wins the event!', 4.5)).toBe('4.5rem');
+    // A 40 character team name
+    expect(headlineSize(`${'W'.repeat(40)} wins the event!`, 4.5)).toBe(`${200 / 56}rem`);
   });
 
   it('finds the leaders of a match, both on a draw', () => {

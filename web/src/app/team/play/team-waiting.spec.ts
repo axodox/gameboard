@@ -230,6 +230,8 @@ describe('TeamWaiting', () => {
     expect(hero('.label')).toBe('All matches played');
     expect(hero('.title')).toBe('Waiting for the referee');
     expect(textsOf(element, '.played .small')).toEqual(['abandoned', 'excluded']);
+    // The abandoned match counts for nobody: no scores, as on the big screen
+    expect(textsOf(element, '.played .num')).toEqual(['755 : 720', '755 : 720', '— : —', '755 : 720']);
     const dots = [...element.querySelectorAll<HTMLElement>('.played .small-dot')].map((d) => d.style.background);
     expect(dots).toEqual(['rgb(255, 138, 61)', 'var(--line)', 'var(--line)', 'rgb(61, 165, 255)']);
     expect(element.querySelector('a.team-button')).not.toBeNull();

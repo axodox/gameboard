@@ -18,8 +18,12 @@ export function screenOf(view: EventView, now: number): ScreenKind {
     case 'matchRunning':
       return 'scoreboard';
     case 'matchEnded':
-    case 'allPlayed':
       return 'matchEnd';
+    case 'allPlayed':
+      // A break after the last match ended: its result is old news, the final results come next
+      return view.agenda.filter((item) => item.isActive).at(-1)!.kind === 'break'
+        ? 'break'
+        : 'matchEnd';
     case 'matchPaused':
       return 'break';
     case 'break':
@@ -87,6 +91,19 @@ export function sideGlow(
     `rgba(11, 14, 20, 0) 46%, rgba(11, 14, 20, 0) 54%, ${withAlpha(rightColor, inner(right))} 74%, ` +
     `${withAlpha(rightColor, right)} 100%), var(--bg)`
   );
+}
+
+/** Which of two scores won: 0 for the first, 1 for the second, null for a draw. */
+export function winnerOf(a: number, b: number): 0 | 1 | null {
+  return a > b ? 0 : b > a ? 1 : null;
+}
+
+/**
+ * The font size of a headline which stays on one line ("Team Orange wins the event!"): `largest` rem, smaller for
+ * long team names (up to 40 characters), so the whole text fits the width of the screen.
+ */
+export function headlineSize(text: string, largest: number): string {
+  return `${Math.min(largest, 200 / text.length)}rem`;
 }
 
 /** The teams with the highest score of the match (both on a draw). */

@@ -2,7 +2,13 @@ import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
-import { AgendaItemView, EventView, MatchView, RuleView } from '../app/core/api/models';
+import {
+  AgendaItemView,
+  EventView,
+  MatchView,
+  MemberView,
+  RuleView,
+} from '../app/core/api/models';
 import { I18n } from '../app/core/i18n/i18n';
 import { HUB_FACTORY } from '../app/core/live/hub';
 import { tickMs } from '../app/core/live/server-clock';
@@ -198,6 +204,17 @@ export function screenMatch(overrides: Partial<MatchView> = {}): MatchView {
   };
 }
 
+/** `count` members named after `prefix` ("Member 1", …), all active. */
+export function members(count: number, prefix = 'Member'): MemberView[] {
+  return Array.from({ length: count }, (_, i) => ({
+    id: `${prefix}-${i + 1}`,
+    name: `${prefix} ${i + 1}`,
+    isActive: true,
+    photo: null,
+    photoConsent: false,
+  }));
+}
+
 /** The event of the big screen with both teams, at `phase`. */
 export function screenView(overrides: Partial<EventView> = {}): EventView {
   return eventView({
@@ -225,6 +242,7 @@ export class ScreenBed {
 
   constructor() {
     localStorage.clear();
+    this.screen(1024, 768);
     TestBed.configureTestingModule({
       providers: [
         provideRouter([]),
@@ -243,6 +261,12 @@ export class ScreenBed {
 
   get element(): HTMLElement {
     return this.fixture.nativeElement as HTMLElement;
+  }
+
+  /** The size of the browser window, before `open` (jsdom's 1024 × 768 until then: 120 × 90 rem on the stage). */
+  screen(width: number, height: number): void {
+    Object.defineProperty(window, 'innerWidth', { configurable: true, value: width });
+    Object.defineProperty(window, 'innerHeight', { configurable: true, value: height });
   }
 
   /** Switches the language of the page. */

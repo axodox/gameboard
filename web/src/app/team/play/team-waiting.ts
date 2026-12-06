@@ -250,7 +250,10 @@ export class TeamWaiting {
       .map((item) => {
         const result = item.result;
         const winner = result.winners.length === 1 ? colors.get(result.winners[0]) : undefined;
-        const score = `${this.i18n.number(result.scores[team.id])} : ${this.i18n.number(result.scores[rival.id])}`;
+        // An abandoned match counts for nobody: its scores are not shown, as on the big screen
+        const score = result.isAbandoned
+          ? '— : —'
+          : `${this.i18n.number(result.scores[team.id])} : ${this.i18n.number(result.scores[rival.id])}`;
         const note = result.isAbandoned
           ? this.i18n.t('waiting.abandoned')
           : !item.isActive

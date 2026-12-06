@@ -1,3 +1,4 @@
+import { NgTemplateOutlet } from '@angular/common';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -40,7 +41,8 @@ const noTeam = '#262D3B';
  * stage: the event start before the first match, the scoreboard while a match runs, the break (also a break in the
  * match, and "Starting soon"), the match end and the final results (see `screenOf`). The hot seat sounds need the
  * browser's permission: until the page gets a tap, the scoreboard of a hot seat match asks for one over the screen,
- * the other screens with a small button while a hot seat match is still to come.
+ * the other screens with a small button in the bottom right corner (in the margin below their content, which every
+ * screen keeps) while a hot seat match is still to come.
  */
 @Component({
   selector: 'app-screen-page',
@@ -52,6 +54,7 @@ const noTeam = '#262D3B';
     ScreenBreak,
     MatchEnd,
     Results,
+    NgTemplateOutlet,
     TranslatePipe,
   ],
   providers: [LiveConnection, ScreenSound],

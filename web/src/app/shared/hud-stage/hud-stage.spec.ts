@@ -27,6 +27,7 @@ describe('HudStage', () => {
     expect(root().style.fontSize).toBe(`${(16 * 1600) / 1920}px`);
     expect(host.style.getPropertyValue('--hud-width')).toBe('120rem');
     expect(host.style.getPropertyValue('--hud-height')).toBe('90rem');
+    expect(fixture.componentInstance.rem()).toEqual({ width: 120, height: 90 });
 
     resize(2560, 1080);
     await fixture.whenStable();

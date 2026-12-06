@@ -2,6 +2,7 @@ import {
   ChangeDetectionStrategy,
   Component,
   computed,
+  DestroyRef,
   effect,
   inject,
   input,
@@ -19,8 +20,10 @@ import { withAlpha } from '../../core/color/color';
 import { I18n } from '../../core/i18n/i18n';
 import { ClockPipe, NumberPipe, TranslatePipe } from '../../core/i18n/pipes';
 import { secondsUntil, serverClock } from '../../core/live/server-clock';
-import { itemTitle, minutes } from '../../shared/event-texts';
+import { HudStage } from '../../shared/hud-stage/hud-stage';
+import { itemLength, itemTitle } from '../../shared/event-texts';
 import { breakdown, BreakdownRow } from '../breakdown';
+import { memberZooms, membersHeight, MemberRows, memberWidth, perRow } from '../member-fit';
 import { RowIcon } from '../row-icon';
 import { comingItems, matchCount, sides } from '../screen-state';
 import { RoundCues, ScreenSound } from '../screen-sound';
@@ -61,6 +64,32 @@ interface Coming {
 const compactRows = 7;
 const tinyRows = 10;
 
+/** The sizes of the breakdown rows (rem), from the largest: the class of the rows, a row's height, the gap. */
+const densities = [
+  { name: '', row: 2.25, gap: 0.25 },
+  { name: 'compact', row: 1.75, gap: 0.25 },
+  { name: 'tiny', row: 1.375, gap: 0.125 },
+] as const;
+
+/** The members of a panel, with the line of their role tags. */
+const crew: MemberRows = { height: 8.6, gap: 1 };
+
+/**
+ * The height of the screen (rem) which is not left to the breakdown rows and the members: the page's padding, the
+ * header, the panel's padding, the team's name and score, the members' heading and the gaps, and half a rem to
+ * spare. The hot seat round adds its countdown and bar below the panels.
+ */
+const fixedHeight = 31.3;
+const roundHeight = 8;
+
+/**
+ * The width of the screen (rem) which is not left to the members of the two panels: the page's padding, the
+ * smallest gap between the panels and the padding of both panels.
+ */
+const fixedWidth = 16.75;
+/** The panel's padding and some room to spare, around its members (rem). */
+const panelPadding = 7;
+
 /** The countdown of the match turns red in its last minute, the hot seat countdown yellow in its last seconds. */
 const lastMinute = 60;
 const roundEnding = 10;
@@ -82,6 +111,7 @@ export class Scoreboard {
   readonly view = input.required<EventView>();
 
   private readonly i18n = inject(I18n);
+  private readonly hud = inject(HudStage);
   private readonly now = serverClock();
   private readonly cues = new RoundCues(inject(ScreenSound));
 
@@ -129,19 +159,33 @@ export class Scoreboard {
     });
   });
 
-  /** The density of the breakdown rows: both panels have the rows of the same game. */
-  protected readonly density = computed(() => {
-    const rows = this.panels()[0].rows.length;
-    return rows > tinyRows ? 'tiny' : rows > compactRows ? 'compact' : '';
-  });
-
   /**
-   * The room the members of the larger team need, in rem: the gap between the panels is generous and only shrinks
-   * when the avatars need the space (wider screens widen it, see the styles).
+   * How the breakdown and the members share the height of the panels: the rows get smaller for games with many rules
+   * (both panels have the rows of the same game), and when the members of the larger team would not fit below them
+   * the rows get smaller still, then the members (the event start does the same). Also the room the members need
+   * (`needed`, in rem): the gap between the panels is generous and only shrinks when the avatars need the space
+   * (wider screens widen it, see the styles).
    */
-  protected readonly needed = computed(() => {
+  protected readonly layout = computed(() => {
+    const screen = this.hud.rem();
+    const rows = this.panels()[0].rows.length;
     const count = Math.max(...this.teams().map((team) => team.members.length));
-    return `${count * 6.5 + (count - 1) + 7}rem`;
+    const width = (screen.width - fixedWidth) / 2;
+    const height = screen.height - fixedHeight - (this.match().round ? roundHeight : 0);
+    const first = rows > tinyRows ? 2 : rows > compactRows ? 1 : 0;
+    const options = memberZooms.flatMap((zoom) =>
+      densities.slice(first).map((density) => ({ zoom, density })),
+    );
+    const fits = ({ zoom, density }: (typeof options)[number]) =>
+      rows * density.row + (rows - 1) * density.gap + membersHeight(crew, count, width, zoom) <=
+      height;
+    const { zoom, density } = options.find(fits) ?? options.at(-1)!;
+    const inRow = Math.min(count, perRow(crew, width, zoom));
+    return {
+      zoom,
+      density: density.name,
+      needed: `${(inRow * (memberWidth + crew.gap) - crew.gap) * zoom + panelPadding}rem`,
+    };
   });
 
   /** The hot seat round: its countdown and how far it is, null outside hot seat games. */
@@ -163,6 +207,8 @@ export class Scoreboard {
       const round = this.round();
       untracked(() => this.cues.update(round?.number ?? null, round?.left ?? 0));
     });
+    // A round which ends with the scoreboard (a queued break starts) still gets its gong
+    inject(DestroyRef).onDestroy(() => this.cues.leave());
   }
 
   private card(
@@ -215,7 +261,7 @@ export class Scoreboard {
   private describe(item: AgendaItemView): Coming {
     return {
       title: itemTitle(item, this.i18n),
-      length: minutes(item.game ? item.game.matchSeconds : item.breakSeconds!, this.i18n),
+      length: itemLength(item, this.i18n),
     };
   }
 }

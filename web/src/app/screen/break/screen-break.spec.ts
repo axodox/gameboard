@@ -116,14 +116,16 @@ describe('ScreenBreak', () => {
     // Nothing (or less) on both sides: equal shares
     const shares = [...bed.element.querySelectorAll<HTMLElement>('.share span')];
     expect(shares.map((share) => share.style.flex)).toEqual(['1 1 0%', '1 1 0%']);
+    // The abandoned match is crossed out, not ticked like a played one
     expect(pills()).toEqual([
-      ['Match 1', 'done'],
+      ['Match 1 · abandoned', 'abandoned'],
       ['Match 3', 'done'],
       ['Match 4', 'done'],
       ['Break · now', 'now'],
       ['Match 5', 'coming'],
     ]);
-    expect(bed.element.querySelectorAll('footer .pill svg').length).toBe(3);
+    expect(bed.element.querySelectorAll('footer .pill.done svg').length).toBe(2);
+    expect(bed.element.querySelectorAll('footer .pill.abandoned svg').length).toBe(1);
   });
 
   it('shows the agenda at the bottom', async () => {
@@ -149,6 +151,29 @@ describe('ScreenBreak', () => {
     expect(bed.text('header .label')).toBe('Friday team building · Break');
     expect(bed.text('.header-right')).toBe('');
     expect(bed.text('.center-text')).toBe('The final results follow after the break');
+
+    // The break is over: the final results come next (not the result of the last match again)
+    await bed.push(
+      breakView({
+        phase: 'allPlayed',
+        break: null,
+        match: screenMatch({ status: 'certified', completedAt: at(-900) }),
+        agenda: [
+          agendaMatch('i1', 1, 'done', { result: matchResult(1, 0) }),
+          agendaBreak('b1', 'done'),
+        ],
+      }),
+    );
+    expect(bed.element.querySelector('app-match-end')).toBeNull();
+    expect(bed.text('header .label')).toBe('Friday team building · Final results');
+    expect(bed.text('.center-label')).toBe('Up next');
+    expect(bed.text('.big')).toBe('Final results');
+    expect(bed.get('.big').classList.contains('soon')).toBe(true);
+    expect(bed.text('.center-text')).toBe('The referee announces the final results in a moment');
+    expect(pills()).toEqual([
+      ['Match 1', 'done'],
+      ['Break', 'done'],
+    ]);
   });
 
   it('shows "Starting soon" once the break is over', async () => {

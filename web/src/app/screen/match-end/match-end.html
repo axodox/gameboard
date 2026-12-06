@@ -1,10 +1,7 @@
 <div class="page">
   <header>
     <div class="title">
-      <span class="label ellipsis"
-        >{{ view().name }} ·
-        {{ 'screen.complete' | t: { number: match().number, total: total() } }}</span
-      >
+      <span class="label ellipsis">{{ view().name }} · {{ progress() }}</span>
       <h1 class="num ellipsis">{{ match().game.name }}</h1>
     </div>
     <span class="chip" [style.color]="chip().color">
@@ -16,7 +13,12 @@
   </header>
 
   <section class="hero">
-    <h2 class="num" [style.color]="hero().color" [style.text-shadow]="'0 0 2.5rem ' + hero().glow">
+    <h2
+      class="num"
+      [style.font-size]="headline()"
+      [style.color]="hero().color"
+      [style.text-shadow]="'0 0 2.5rem ' + hero().glow"
+    >
       {{ hero().text }}
     </h2>
     <div class="scores" [class.struck]="abandoned()">
@@ -75,9 +77,9 @@
       @for (side of sides(); track side.team.id) {
         <div class="total">
           <div class="total-line">
-            <span class="total-name ellipsis"
+            <span class="total-name"
               ><span class="dot" [style.background]="side.team.color"></span
-              >{{ side.team.name }}</span
+              ><span class="ellipsis">{{ side.team.name }}</span></span
             >
             <span class="after num">{{ side.after | num }}</span>
           </div>
@@ -95,7 +97,10 @@
     @for (side of sides(); track side.team.id; let index = $index) {
       <div class="stars" [class.mirrored]="index === 1" [style.order]="index * 2 + 1">
         @if (side.stars.length > 0) {
-          <span class="label">{{ 'screen.stars' | t: { team: side.team.name } }}</span>
+          <span class="label team-label"
+            ><span class="ellipsis">{{ side.team.name }}</span
+            ><span class="tag">&nbsp;· {{ 'screen.starsOf' | t }}</span></span
+          >
           <div class="star-row">
             @for (star of side.stars; track star.member.id) {
               <app-screen-member

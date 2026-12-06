@@ -99,8 +99,9 @@ import { initial } from '../shared/avatar/avatar';
       font-weight: 700;
       white-space: nowrap;
     }
+    /* As wide as the member: a cut name ends with "…" before the next member's */
     .name {
-      max-width: 7.5rem;
+      max-width: 100%;
       overflow: hidden;
       text-overflow: ellipsis;
       white-space: nowrap;

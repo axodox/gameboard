@@ -22,6 +22,46 @@ async function shoot(page: Page, info: TestInfo, name: string): Promise<void> {
   await page.screenshot({ path: info.outputPath(`${name}.png`) });
 }
 
+/** The texts and pictures of the screen (elements with text of their own, or without children). */
+async function contentBoxes(page: Page, within = 'app-hud-stage') {
+  return page.locator(within).evaluate((root) =>
+    [...root.querySelectorAll('*')]
+      .filter(
+        (element) =>
+          element.children.length === 0 ||
+          [...element.childNodes].some((node) => node.nodeType === 3 && node.textContent!.trim()),
+      )
+      .map((element) => ({ element, box: element.getBoundingClientRect() }))
+      .filter(({ box }) => box.width > 0 && box.height > 0)
+      .map(({ element, box }) => ({
+        what: `${element.tagName.toLowerCase()}.${[...element.classList].join('.')} ${element.textContent!.trim().slice(0, 30)}`,
+        left: box.left,
+        right: box.right,
+        top: box.top,
+        bottom: box.bottom,
+      })),
+  );
+}
+
+/** "Tap to enable sound" is on the screen, without covering any of its content. */
+async function expectSoundButtonClear(page: Page): Promise<void> {
+  const button = page.getByRole('button', { name: 'Tap to enable sound' });
+  await expect(button).toBeVisible();
+  const box = (await button.boundingBox())!;
+  const covered = (await contentBoxes(page))
+    .filter(
+      (other) =>
+        !other.what.startsWith('button.sound-button') &&
+        other.left < box.x + box.width &&
+        other.right > box.x &&
+        other.top < box.y + box.height &&
+        other.bottom > box.y,
+    )
+    // The button's own icon and text
+    .filter((other) => other.left < box.x || other.right > box.x + box.width);
+  expect(covered).toEqual([]);
+}
+
 /**
  * Moves the page's clock a minute and a second past the server's time of the last view, so the result of a
  * certified match gives way to the break (the timers keep running, the connection stays).
@@ -216,6 +256,119 @@ for (const { width, height, scale } of screens) {
       await expectNoScrolling(page, width, height);
       await shoot(page, info, 'revealed');
 
+      await client.dispose();
+      await referee.dispose();
+    });
+
+    test('large teams and a long breakdown fit the scoreboard and the final results', async ({
+      page,
+      baseURL,
+    }, info) => {
+      test.setTimeout(120_000);
+      // Ten rows of breakdown: the summit and its bonus, Coins, Fell off and six more
+      const event = await createEvent(baseURL!, { actions: true, moreActions: 6, sizes: [10, 17] });
+      const referee = await Referee.signIn(baseURL!, event);
+      await referee.approveAndStart(event);
+      await page.goto(`/screen/${event.eventId}`);
+      await expect(page.getByRole('heading', { name: 'Quick race' })).toBeVisible();
+
+      for (const name of ['Team Orange', 'Team Blue']) {
+        const panel = page.getByRole('region', { name });
+        await expect(panel.locator('.row')).toHaveCount(10);
+        // The breakdown ends above the members' heading, and every member is inside the panel
+        const lastRow = (await panel.locator('.row').last().boundingBox())!;
+        const heading = (await panel.locator('.crew-head').boundingBox())!;
+        expect(lastRow.y + lastRow.height).toBeLessThanOrEqual(heading.y);
+        const box = (await panel.boundingBox())!;
+        for (const member of await panel.locator('app-screen-member').all()) {
+          const avatar = (await member.boundingBox())!;
+          expect(avatar.y).toBeGreaterThan(heading.y);
+          expect(avatar.y + avatar.height).toBeLessThanOrEqual(box.y + box.height);
+          expect(avatar.x + avatar.width).toBeLessThanOrEqual(box.x + box.width);
+        }
+      }
+      // Blue's members keep the hot seat order from left to right, also on its mirrored side
+      const blue = page.getByRole('region', { name: 'Team Blue' }).locator('app-screen-member');
+      const first = (await blue.nth(0).boundingBox())!;
+      const second = (await blue.nth(1).boundingBox())!;
+      expect(first.x).toBeLessThan(second.x);
+      await expect(blue.nth(0)).toContainText('Blue 1');
+      await expectNoScrolling(page, width, height);
+      await shoot(page, info, 'scoreboard-large');
+
+      // Both matches played, the winner revealed: the rosters, the trophy and the thanks fit the screen
+      for (const step of [0, 1]) {
+        if (step === 1) {
+          await referee.send('POST', '/break/adjust', { seconds: -3600 });
+          await referee.send('POST', '/match/start');
+        }
+        await referee.send('POST', '/match/end', { reason: 'referee' });
+        await referee.send('POST', '/match/certify', {});
+      }
+      await referee.send('POST', '/finish');
+      await referee.send('POST', '/reveal');
+      await expect(page.getByText('Thank you for playing!')).toBeVisible();
+      const members = page.locator('.roster app-screen-member');
+      await expect(members).toHaveCount(27);
+      for (const member of await members.all()) {
+        const box = (await member.boundingBox())!;
+        expect(box.y + box.height).toBeLessThanOrEqual(height);
+      }
+      const thanks = (await page.locator('.thanks').boundingBox())!;
+      expect(thanks.y + thanks.height).toBeLessThanOrEqual(height);
+      const trophy = (await page.locator('.trophy').boundingBox())!;
+      expect(trophy.height).toBeCloseTo(72 * scale, 0);
+      await expectNoScrolling(page, width, height);
+      await shoot(page, info, 'results-large');
+      await referee.dispose();
+    });
+
+    test('"Tap to enable sound" keeps clear of the content of every screen', async ({
+      page,
+      baseURL,
+    }, info) => {
+      test.setTimeout(120_000);
+      // The hot seat match is the second one: the screen asks for the sound the whole first match long
+      const event = await createEvent(baseURL!, { actions: true, freePlayFirst: true });
+      const referee = await Referee.signIn(baseURL!, event);
+      // A browser which has not had a tap yet
+      await page.addInitScript(() => {
+        const Real = window.AudioContext;
+        window.AudioContext = class extends Real {
+          constructor(options?: AudioContextOptions) {
+            super(options);
+            void this.suspend();
+          }
+        };
+      });
+      await page.goto(`/screen/${event.eventId}`);
+      await expect(page.getByText('Waiting for the referee to start Match 1')).toBeVisible();
+      await expectSoundButtonClear(page);
+
+      // The free play scoreboard: Team Blue's last member is at the bottom right corner
+      await referee.approveAndStart(event);
+      await expect(page.getByRole('heading', { name: 'Free for all' })).toBeVisible();
+      await expectSoundButtonClear(page);
+      await shoot(page, info, 'sound-free-play');
+
+      // Team Blue scores: its star of the match is at the bottom right corner of the match end
+      const client = await api(baseURL!);
+      const view = await referee.view();
+      const match = view.match!;
+      const coins = match.game.rules.find((r) => r.name === 'Coins')!.id;
+      const last = view.teams.find((team) => team.id === event.blue.teamId)!.members.at(-1)!;
+      await new TeamPhone(client, event.eventId, event.blue).score(match.itemId, coins, last.id);
+      await referee.send('POST', '/match/end', { reason: 'referee' });
+      await referee.send('POST', '/match/certify', {});
+      await expect(page.getByRole('heading', { name: 'Team Blue wins the match!' })).toBeVisible();
+      await expect(page.locator('.stars.mirrored .pill')).toHaveText('+10');
+      await expectSoundButtonClear(page);
+      await shoot(page, info, 'sound-match-end');
+
+      // The break with its agenda
+      await skipMinute(page);
+      await expect(page.locator('.center-label')).toHaveText('Break');
+      await expectSoundButtonClear(page);
       await client.dispose();
       await referee.dispose();
     });

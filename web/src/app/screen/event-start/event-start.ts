@@ -11,7 +11,7 @@ import { ApiClient } from '../../core/api/api-client';
 import { AgendaItemView, EventView, GameView } from '../../core/api/models';
 import { I18n } from '../../core/i18n/i18n';
 import { TimeOfDayPipe, TranslatePipe } from '../../core/i18n/pipes';
-import { gameMode, minutes } from '../../shared/event-texts';
+import { gameMode, itemLength } from '../../shared/event-texts';
 import { QrCode } from '../qr-code';
 import { nextMatch } from '../screen-state';
 import { ScreenMember } from '../screen-member';
@@ -136,7 +136,7 @@ export class EventStart {
       detail: game
         ? `${this.i18n.t('screen.match', { number: item.number })} · ${this.mode(game)}`
         : '',
-      length: minutes(game ? game.matchSeconds : item.breakSeconds!, this.i18n),
+      length: itemLength(item, this.i18n),
       isBreak: !game,
     };
   }

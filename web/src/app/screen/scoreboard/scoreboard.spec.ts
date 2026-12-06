@@ -1,5 +1,12 @@
 import { agendaBreak, agendaMatch } from '../../../testing/referee';
-import { at, ScreenBed, screenMatch, screenView } from '../../../testing/screen';
+import {
+  at,
+  members,
+  ScreenBed,
+  screenMatch,
+  screenTeams,
+  screenView,
+} from '../../../testing/screen';
 import { role, rule, ruleScore } from '../../../testing/team';
 import { MatchView, TeamMatchView } from '../../core/api/models';
 
@@ -167,6 +174,64 @@ describe('Scoreboard', () => {
     await bed.open(screenView());
     // Two members: 2 × 6.5 + 1 + 7
     expect(bed.get('main').style.getPropertyValue('--needed')).toBe('21rem');
+    expect(bed.get('.members').style.zoom).toBe('1');
+  });
+
+  /** A match of `rows` actions (one breakdown row each) between two teams of `count` members. */
+  const large = (count: number, rows: number, hotSeat = true) => {
+    const rules = Array.from({ length: rows }, (_, i) => rule({ id: `r${i}`, name: `Rule ${i}` }));
+    const lines = rules.map((r) => ruleScore(r.id));
+    const match = screenMatch({
+      game: { ...screenMatch().game, rules, hotSeatSeconds: hotSeat ? 60 : 0 },
+      round: hotSeat ? screenMatch().round : null,
+    });
+    const [orange, blue] = screenTeams();
+    return screenView({
+      teams: [
+        { ...orange, members: members(count, 'Orange') },
+        { ...blue, members: members(count, 'Blue') },
+      ],
+      match: { ...match, teams: match.teams.map((line) => ({ ...line, rules: lines })) },
+    });
+  };
+  const layout = () => ({
+    zoom: bed.get('.members').style.zoom,
+    rows: panel(0).querySelector('.rows')!.className,
+    needed: bed.get('main').style.getPropertyValue('--needed'),
+  });
+
+  it('makes the members of large teams smaller, so they fit below the breakdown', async () => {
+    // 16:9: eight members do not fit a row at full size, and two rows leave no room for the breakdown
+    bed.screen(1920, 1080);
+    await bed.open(large(8, 8));
+    expect(layout()).toEqual({ zoom: '0.8', rows: 'rows compact', needed: '54.2rem' });
+    expect(bed.texts('.panel:last-child .name')[0]).toBe('Blue 1');
+  });
+
+  it('keeps the members large where the screen has the room', async () => {
+    // 4:3: the extra height takes the second row of members
+    bed.screen(1600, 1200);
+    await bed.open(large(8, 8));
+    expect(layout()).toEqual({ zoom: '1', rows: 'rows compact', needed: '58.5rem' });
+  });
+
+  it('makes the rows smaller first, when that is enough for the members', async () => {
+    bed.screen(1920, 1080);
+    await bed.open(large(7, 10));
+    expect(layout()).toEqual({ zoom: '1', rows: 'rows tiny', needed: '58.5rem' });
+  });
+
+  it('has more room for the members without the hot seat round', async () => {
+    bed.screen(1920, 1080);
+    await bed.open(large(8, 8, false));
+    expect(layout()).toEqual({ zoom: '1', rows: 'rows compact', needed: '58.5rem' });
+  });
+
+  it('takes the smallest sizes when nothing else fits', async () => {
+    bed.screen(1920, 1080);
+    await bed.open(large(40, 20));
+    expect(layout().zoom).toBe('0.5');
+    expect(layout().rows).toBe('rows tiny');
   });
 
   it('counts down the hot seat round, filling the bar from both sides', async () => {
@@ -206,6 +271,23 @@ describe('Scoreboard', () => {
     expect(bed.audio!.oscillators.map((o) => o.frequency.value)).toEqual([1800, 1800]);
     await bed.later(1000);
     expect(bed.audio!.oscillators.length).toBe(2 + 5);
+  });
+
+  it('gongs when a queued break starts at the end of the round, before the countdown reached zero', async () => {
+    bed.audio!.state = 'running';
+    await bed.open(
+      screenView({ match: screenMatch({ round: { number: 3, seconds: 60, endsAt: at(0.6) } }) }),
+    );
+    expect(bed.audio!.oscillators.length).toBe(1);
+    const pause = { startAt: at(0), endAt: at(300), seconds: 300 };
+    await bed.push(
+      screenView({
+        phase: 'matchPaused',
+        match: screenMatch({ status: 'paused', pause, endsAt: null, timeLeftSeconds: 540 }),
+      }),
+    );
+    expect(bed.element.querySelector('app-scoreboard')).toBeNull();
+    expect(bed.audio!.oscillators.length).toBe(1 + 5);
   });
 
   it('puts the teams on their sides in the order of the event, whatever the order of the match', async () => {

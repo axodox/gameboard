@@ -3,10 +3,10 @@ import { EventView, MemberView, TeamView } from '../../core/api/models';
 import { withAlpha } from '../../core/color/color';
 import { I18n } from '../../core/i18n/i18n';
 import { NumberPipe, SignedPipe, TranslatePipe } from '../../core/i18n/pipes';
-import { itemTitle, minutes } from '../../shared/event-texts';
+import { itemLength, itemTitle } from '../../shared/event-texts';
 import { breakdown, BreakdownRow } from '../breakdown';
 import { RowIcon } from '../row-icon';
-import { comingItems, leaders, matchCount, sides } from '../screen-state';
+import { comingItems, headlineSize, leaders, matchCount, sides } from '../screen-state';
 import { ScreenMember } from '../screen-member';
 
 /** A team's side of the match end. */
@@ -89,6 +89,14 @@ export class MatchEnd {
     };
   });
 
+  /** "Match 2 of 5 complete", or "… abandoned". */
+  protected readonly progress = computed(() =>
+    this.i18n.t(this.abandoned() ? 'screen.abandonedOf' : 'screen.complete', {
+      number: this.match().number,
+      total: this.total(),
+    }),
+  );
+
   protected readonly hero = computed(() => {
     if (this.abandoned())
       return { text: this.i18n.t('screen.abandoned'), color: 'var(--red)', glow: 'transparent' };
@@ -109,6 +117,9 @@ export class MatchEnd {
     };
   });
 
+  /** The result stays on one line, also with a long team name. */
+  protected readonly headline = computed(() => headlineSize(this.hero().text, 4));
+
   /** Who leads the event after the match, and whether that changed. */
   protected readonly totalsNote = computed(() => {
     if (this.abandoned()) return this.i18n.t('screen.notCounted', { number: this.match().number });
@@ -124,11 +135,18 @@ export class MatchEnd {
     });
   });
 
-  /** "Break · 10 min", then the item after it; the final results when nothing is left. */
+  /**
+   * "Break · 10 min", then the item after it; the final results when nothing is left. The break which started with
+   * the certification says when it ends ("Break · until 18:30"), as it is already counting down.
+   */
   protected readonly upNext = computed(() => {
-    const [next, then] = comingItems(this.view(), this.match().itemId);
+    const view = this.view();
+    const [next, then] = comingItems(view, this.match().itemId);
     if (!next) return { title: this.i18n.t('screen.finalResults'), then: null };
-    const length = minutes(next.game ? next.game.matchSeconds : next.breakSeconds!, this.i18n);
+    const length =
+      next.status === 'running'
+        ? this.i18n.t('screen.until', { time: this.i18n.timeOfDay(view.break!.endsAt) })
+        : itemLength(next, this.i18n);
     return {
       title: `${itemTitle(next, this.i18n)} · ${length}`,
       then: then ? this.i18n.t('screen.then', { item: itemTitle(then, this.i18n) }) : null,

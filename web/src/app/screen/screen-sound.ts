@@ -19,9 +19,15 @@ const gongHz = 110;
 const gongSeconds = 4;
 
 /**
+ * The events which let a page start audio: a mouse button pressed, a finger lifted (a touch only counts when it ends,
+ * as it may be a scroll), a key.
+ */
+const activations = ['pointerdown', 'pointerup', 'keydown'] as const;
+
+/**
  * The sounds of the big screen: the gong of a hot seat switch and the ticks of the clock before it, synthesized with
  * Web Audio (no files to load). Browsers keep a new audio context suspended until the page gets a tap or a click:
- * `blocked` tells the screen to ask for one ("Tap to enable sound"), and any tap or key on the page enables it.
+ * `blocked` tells the screen to ask for one ("Tap to enable sound"), and any tap, click or key on the page enables it.
  */
 @Injectable()
 export class ScreenSound {
@@ -39,11 +45,9 @@ export class ScreenSound {
     context.addEventListener('statechange', update);
     const document = inject(DOCUMENT);
     const enable = () => this.enable();
-    document.addEventListener('pointerdown', enable);
-    document.addEventListener('keydown', enable);
+    for (const type of activations) document.addEventListener(type, enable);
     inject(DestroyRef).onDestroy(() => {
-      document.removeEventListener('pointerdown', enable);
-      document.removeEventListener('keydown', enable);
+      for (const type of activations) document.removeEventListener(type, enable);
       context.removeEventListener('statechange', update);
       void context.close().catch(() => undefined);
     });
@@ -108,12 +112,20 @@ export interface CueSounds {
 export const tickSeconds = 10;
 
 /**
+ * A round whose scoreboard closes (a break in the match starts, the time is up) with at most this many seconds left
+ * on the screen's countdown ended with it, as the screen's clock is never exactly the server's.
+ */
+const leaveSeconds = 1;
+
+/**
  * Plays the cues of the hot seat rounds from the countdown of the scoreboard: a tick each second of the last ten,
- * getting louder, and the gong when the round is over (the countdown reaches zero, or the next round arrives first,
- * as the clocks of the screen and the server are never exactly the same). Each cue plays once.
+ * getting louder, and the gong when the round is over (the countdown reaches zero, the next round arrives first, as
+ * the clocks of the screen and the server are never exactly the same, or the scoreboard closes at the end of the
+ * round). Each cue plays once.
  */
 export class RoundCues {
   private round: number | null = null;
+  private secondsLeft = 0;
   private lastTick: number | null = null;
   /** The round was seen counting down here, so its end deserves a gong (not a round which was over on load). */
   private running = false;
@@ -130,6 +142,7 @@ export class RoundCues {
       this.running = false;
       this.gonged = false;
     }
+    this.secondsLeft = secondsLeft;
     if (round === null) return;
     if (secondsLeft > 0) {
       this.running = true;
@@ -139,6 +152,14 @@ export class RoundCues {
         this.sounds.tick((tickSeconds + 1 - second) / tickSeconds);
       }
     } else if (this.running && !this.gonged) {
+      this.gonged = true;
+      this.sounds.gong();
+    }
+  }
+
+  /** The scoreboard closes: the gong of a round which was ending (not of one stopped in the middle). */
+  leave(): void {
+    if (this.running && !this.gonged && this.secondsLeft <= leaveSeconds) {
       this.gonged = true;
       this.sounds.gong();
     }

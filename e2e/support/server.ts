@@ -44,16 +44,22 @@ export interface EventOptions {
   teams?: boolean;
   /** Adds counted actions to the games: "Coins" (+10, per member) and "Fell off" (−20, at most 2). */
   actions?: boolean;
+  /** Adds this many more actions ("Action 1", … +5 each), for a long breakdown. */
+  moreActions?: number;
+  /** The number of members of Team Orange and Team Blue ("Orange 1", …), instead of the usual five and four. */
+  sizes?: [number, number];
+  /** Plays "Free for all" first and "Quick race" second. */
+  freePlayFirst?: boolean;
 }
 
 /**
  * Starts a new event from a new template: Match 1 "Quick race" (hot seat, spies), a 10 minute break, Match 2 "Free
- * for all" (free play, no spies). With `teams`, Team Orange (PIN 111111, five members) and Team Blue (PIN 222222,
+ * for all" (free play, no spies), or the other way round (`freePlayFirst`). With `teams`, Team Orange (PIN 111111, five members) and Team Blue (PIN 222222,
  * four members) are registered. Each test gets its own event, so tests do not see each other's changes.
  */
 export async function createEvent(
   baseURL: string,
-  { teams = true, actions = false }: EventOptions = {},
+  { teams = true, actions = false, moreActions = 0, sizes, freePlayFirst }: EventOptions = {},
 ): Promise<TestEvent> {
   const client = await api(baseURL);
   const token = await adminToken(client);
@@ -84,6 +90,12 @@ export async function createEvent(
           },
         ]
       : []),
+    ...Array.from({ length: moreActions }, (_, i) => ({
+      id: randomUUID(),
+      name: `Action ${i + 1}`,
+      type: "positive",
+      points: 5,
+    })),
   ];
   const game = {
     id: randomUUID(),
@@ -117,9 +129,9 @@ export async function createEvent(
         plannedStartTime: "17:30:00",
         maxTeams: 2,
         agenda: [
-          { id: randomUUID(), game },
+          { id: randomUUID(), game: freePlayFirst ? freePlay : game },
           { id: randomUUID(), breakDuration: "00:10:00" },
-          { id: randomUUID(), game: freePlay },
+          { id: randomUUID(), game: freePlayFirst ? game : freePlay },
         ],
       },
     }),
@@ -138,13 +150,15 @@ export async function createEvent(
     blue: null!,
   };
   if (teams) {
+    const named = (team: string, count: number) =>
+      Array.from({ length: count }, (_, i) => `${team} ${i + 1}`);
     event.orange = await createTeam(
       client,
       eventId,
       "Team Orange",
       "#FF8A3D",
       "111111",
-      ["Anna", "Bence", "Csilla", "Dóra", "Ede"],
+      sizes ? named("Orange", sizes[0]) : ["Anna", "Bence", "Csilla", "Dóra", "Ede"],
     );
     event.blue = await createTeam(
       client,
@@ -152,7 +166,7 @@ export async function createEvent(
       "Team Blue",
       "#3DA5FF",
       "222222",
-      ["Gergő", "Hanna", "István", "Júlia"],
+      sizes ? named("Blue", sizes[1]) : ["Gergő", "Hanna", "István", "Júlia"],
     );
   }
   await client.dispose();
@@ -262,15 +276,16 @@ export class TeamPhone {
     await this.report("claims", matchId, ruleId);
   }
 
-  /** Counts the action `ruleId` once in the match `matchId`. */
-  async score(matchId: string, ruleId: string): Promise<void> {
-    await this.report("scores", matchId, ruleId);
+  /** Counts the action `ruleId` once in the match `matchId` (for `memberId`, or the hot seat player). */
+  async score(matchId: string, ruleId: string, memberId?: string): Promise<void> {
+    await this.report("scores", matchId, ruleId, memberId);
   }
 
   private async report(
     kind: "claims" | "scores",
     matchId: string,
     ruleId: string,
+    memberId?: string,
   ): Promise<void> {
     await ok(
       this.client.post(
@@ -280,7 +295,7 @@ export class TeamPhone {
             Authorization: `Bearer ${this.team.token}`,
             "X-Request-Id": randomUUID(),
           },
-          data: { entryId: randomUUID(), ruleId },
+          data: { entryId: randomUUID(), ruleId, memberId },
         },
       ),
     );

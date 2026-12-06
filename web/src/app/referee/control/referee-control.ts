@@ -6,7 +6,7 @@ import { I18n, TranslationParams } from '../../core/i18n/i18n';
 import { ClockPipe, TranslatePipe } from '../../core/i18n/pipes';
 import { TranslationKey } from '../../core/i18n/translations/en';
 import { secondsUntil, serverClock } from '../../core/live/server-clock';
-import { gameMode, itemTitle, minutes } from '../../shared/event-texts';
+import { gameMode, itemLength, itemTitle, minutes } from '../../shared/event-texts';
 import { PhoneLayout } from '../../shared/phone-layout/phone-layout';
 import { editAgenda, storedAgendaDraft } from '../agenda/agenda-draft';
 import { MatchActions, overtimeMinutes, resumeMinutes } from '../match-actions';
@@ -209,7 +209,7 @@ export class RefereeControl {
       sub: item.game
         ? gameMode(item.game, this.i18n)
         : this.t('control.nextBreak', { time: this.i18n.timeOfDay(item.end) }),
-      length: minutes(item.game?.matchSeconds ?? item.breakSeconds!, this.i18n),
+      length: itemLength(item, this.i18n),
       time: this.startTime(item),
       startable: false,
     };
@@ -366,7 +366,7 @@ export class RefereeControl {
 
   private agendaRow(item: AgendaItemView): AgendaRow {
     const isMatch = item.kind === 'match';
-    const length = minutes(isMatch ? item.game!.matchSeconds : item.breakSeconds!, this.i18n);
+    const length = itemLength(item, this.i18n);
     let status: string;
     let statusClass = '';
     let dot: string | null = null;

@@ -20,6 +20,11 @@ export function itemTitle(item: AgendaItemView, i18n: I18n): string {
     : i18n.t('agenda.break');
 }
 
+/** The length of an agenda item: "20 min" for a match, "10 min" for a break. */
+export function itemLength(item: AgendaItemView, i18n: I18n): string {
+  return minutes(item.game ? item.game.matchSeconds : item.breakSeconds!, i18n);
+}
+
 /** "20 min" (rounded up to whole minutes). */
 export function minutes(seconds: number, i18n: I18n): string {
   return i18n.t('agenda.minutes', { count: Math.ceil(seconds / 60) });

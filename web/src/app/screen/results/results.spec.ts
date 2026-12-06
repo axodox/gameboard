@@ -1,6 +1,6 @@
 import { TestBed } from '@angular/core/testing';
 import { agendaBreak, agendaMatch, matchResult } from '../../../testing/referee';
-import { ScreenBed, screenTeams, screenView } from '../../../testing/screen';
+import { members, ScreenBed, screenTeams, screenView } from '../../../testing/screen';
 import { blueId, orangeId } from '../../../testing/team';
 import { AgendaItemView, EventView } from '../../core/api/models';
 import { I18n } from '../../core/i18n/i18n';
@@ -37,6 +37,39 @@ describe('Results', () => {
     expect(bed.text('.hero-text')).toBe('Matches won 1 : 0 · the referee reveals the event totals');
     expect(bed.get('.hero-text').classList.contains('muted')).toBe(true);
     expect(bed.texts('.roster > .label')).toEqual(['Team Orange', 'Team Blue']);
+    expect(bed.element.querySelector('.roster .tag')).toBeNull();
+    expect(bed.get('.roster .members').style.zoom).toBe('1');
+  });
+
+  /** Teams of 12 and 17 members. */
+  const largeTeams = () => {
+    const [orange, blue] = screenTeams();
+    return [
+      { ...orange, members: members(12, 'Orange') },
+      { ...blue, members: members(17, 'Blue') },
+    ];
+  };
+  const zooms = () =>
+    [...bed.element.querySelectorAll<HTMLElement>('.roster .members')].map((m) => m.style.zoom);
+
+  it('makes the members of large teams smaller, so the results fit the screen', async () => {
+    bed.screen(1920, 1080);
+    await bed.open(results({ teams: largeTeams() }));
+    // Three rows of six at 80 %
+    expect(zooms()).toEqual(['0.8', '0.8']);
+  });
+
+  it('gives the members less room once the winner and the trophy are revealed', async () => {
+    bed.screen(1920, 1080);
+    await bed.open(results({ teams: largeTeams(), phase: 'revealed', winners: [orangeId] }));
+    // Three rows of eight at 65 %
+    expect(zooms()).toEqual(['0.65', '0.65']);
+  });
+
+  it('keeps the members large on a taller screen', async () => {
+    bed.screen(1600, 1200);
+    await bed.open(results({ teams: largeTeams(), phase: 'revealed', winners: [orangeId] }));
+    expect(zooms()).toEqual(['1', '1']);
   });
 
   it('shows every match which counts, and the abandoned ones', async () => {
@@ -65,6 +98,7 @@ describe('Results', () => {
     expect(bed.text('.hero-text')).toBe('by 40 points · matches won 1 : 0');
     expect(bed.get('.hero-text').classList.contains('muted')).toBe(false);
     expect(bed.texts('.roster > .label')).toEqual(['Team Orange · winners', 'Team Blue']);
+    expect(bed.get('h2').style.fontSize).toBe('4.5rem');
     // The losers' rings are pale
     const rings = [...bed.element.querySelectorAll<HTMLElement>('.roster .ring')].map(
       (ring) => ring.style.boxShadow,
@@ -85,6 +119,19 @@ describe('Results', () => {
     expect(bed.text('h2')).toBe('Team Blue wins the event!');
   });
 
+  it('keeps the winner on one line with a long team name', async () => {
+    const [orange, blue] = screenTeams();
+    const name = 'Wonderful Wizards of the Western Wing WW';
+    const teams = [{ ...orange, name }, blue];
+    await bed.open(results({ phase: 'revealed', teams, winners: [orangeId] }));
+    const headline = `${name} wins the event!`;
+    expect(bed.text('h2')).toBe(headline);
+    expect(bed.get('h2').style.fontSize).toBe(`${200 / headline.length}rem`);
+    // The name ends with "…" if it has to, "· winners" stays
+    expect(bed.text('.roster .team-label .ellipsis')).toBe(name);
+    expect(bed.text('.roster .team-label .tag')).toBe('· winners');
+  });
+
   it('calls a tie when both teams have the same total', async () => {
     await bed.open(
       results({ phase: 'revealed', teams: screenTeams(100, 100), winners: [orangeId, blueId] }),
@@ -92,6 +139,7 @@ describe('Results', () => {
     expect(bed.text('h2')).toBe('It’s a tie! Both teams win');
     expect(bed.get('h2').style.color).toBe('var(--yellow)');
     expect(bed.text('.hero-text')).toBe('Equal event totals · matches won 1 : 0');
+    expect(bed.get('h2').style.fontSize).toBe('4.5rem');
     expect(bed.texts('.roster > .label')).toEqual(['Team Orange · winners', 'Team Blue · winners']);
   });
 
@@ -112,13 +160,29 @@ describe('Results', () => {
     ]);
   });
 
-  it('puts the cards of many matches on two rows', async () => {
-    const many = Array.from({ length: 7 }, (_, i) =>
-      agendaMatch(`i${i}`, i + 1, 'done', { result: matchResult(10, 20) }),
-    );
-    await bed.open(results({ agenda: many }));
+  it('puts the cards of six matches on a row, smaller, and of more on two rows', async () => {
+    const many = (count: number) =>
+      Array.from({ length: count }, (_, i) =>
+        agendaMatch(`i${i}`, i + 1, 'done', { result: matchResult(10, 20) }),
+      );
+    await bed.open(results({ agenda: many(5) }));
+    expect(bed.get('.matches').classList.contains('compact')).toBe(false);
+    await bed.push(results({ agenda: many(6) }));
+    expect(bed.get('.matches').style.gridTemplateColumns).toBe('repeat(6, minmax(0, 22rem))');
+    expect(bed.get('.matches').classList.contains('compact')).toBe(true);
+    await bed.push(results({ agenda: many(7) }));
     expect(bed.get('.matches').style.gridTemplateColumns).toBe('repeat(4, minmax(0, 22rem))');
     expect(bed.text('header .label')).toBe('Final results · 7 matches');
+  });
+
+  it('keeps room for the members below two rows of cards', async () => {
+    bed.screen(1920, 1080);
+    const many = Array.from({ length: 8 }, (_, i) =>
+      agendaMatch(`i${i}`, i + 1, 'done', { result: matchResult(10, 20) }),
+    );
+    await bed.open(results({ agenda: many, teams: largeTeams() }));
+    // Two rows of ten at half size
+    expect(zooms()).toEqual(['0.5', '0.5']);
   });
 
   it('thanks everyone, with the times and the size of the event', async () => {

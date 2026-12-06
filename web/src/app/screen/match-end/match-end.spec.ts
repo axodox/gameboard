@@ -1,7 +1,9 @@
 import { agendaBreak, agendaMatch } from '../../../testing/referee';
-import { ScreenBed, screenMatch, screenView } from '../../../testing/screen';
+import { TestBed } from '@angular/core/testing';
+import { at, ScreenBed, screenMatch, screenTeams, screenView } from '../../../testing/screen';
 import { role, ruleScore } from '../../../testing/team';
 import { MatchView, TeamMatchView } from '../../core/api/models';
+import { I18n } from '../../core/i18n/i18n';
 
 describe('MatchEnd', () => {
   let bed: ScreenBed;
@@ -75,7 +77,8 @@ describe('MatchEnd', () => {
     expect(bed.texts('.breakdown .note')).toEqual(['referee +1']);
     expect(bed.get('.breakdown .rows').classList.contains('compact')).toBe(false);
 
-    expect(bed.texts('.totals .total-name')).toEqual(['Team Orange', 'Team Blue']);
+    // The name ends with "…" when it is long (the dot stays outside of it)
+    expect(bed.texts('.totals .total-name .ellipsis')).toEqual(['Team Orange', 'Team Blue']);
     expect(bed.texts('.totals .after')).toEqual(['350', '100']);
     expect(bed.texts('.totals .delta')).toEqual(['120 +230', '80 +20']);
     expect(bed.text('.totals-note')).toBe('Team Orange keeps the overall lead by 250');
@@ -90,6 +93,23 @@ describe('MatchEnd', () => {
     expect(bed.text('.totals-note')).toBe('Level: both teams have 120 points');
   });
 
+  it('keeps the result on one line with a long team name', async () => {
+    const [orange, blue] = screenTeams();
+    const name = 'The Incredibly Fantastic Office Rockets!';
+    await bed.open({
+      ...ended({ status: 'certified' }),
+      teams: [{ ...orange, name }, blue],
+    });
+    const headline = `${name} wins the match!`;
+    expect(bed.text('h2')).toBe(headline);
+    expect(bed.get('h2').style.fontSize).toBe(`${200 / headline.length}rem`);
+    expect(bed.text('.stars .team-label .ellipsis')).toBe(name);
+    expect(bed.text('.stars .team-label .tag')).toBe('· stars of the match');
+
+    await bed.push(ended({ status: 'certified' }));
+    expect(bed.get('h2').style.fontSize).toBe('4rem');
+  });
+
   it('calls a draw', async () => {
     await bed.open(ended({ status: 'certified' }, {}, { total: 30 }));
     expect(bed.text('h2')).toBe('It’s a draw!');
@@ -99,6 +119,7 @@ describe('MatchEnd', () => {
 
   it('strikes through the scores of an abandoned match, which does not count', async () => {
     await bed.open(ended({ status: 'abandoned' }));
+    expect(bed.text('header .label')).toBe('Friday team building · Match 2 of 3 abandoned');
     expect(bed.text('.chip')).toBe('Abandoned by the referee');
     expect(bed.get('.chip').style.color).toBe('var(--red)');
     expect(bed.text('h2')).toBe('Match abandoned');
@@ -159,5 +180,22 @@ describe('MatchEnd', () => {
 
     await bed.push({ ...view, phase: 'allPlayed', agenda: [agendaMatch('i2', 1, 'done')] });
     expect(bed.text('.next-title')).toBe('Final results');
+  });
+
+  it('says when the break which started with the certification ends', async () => {
+    const view = ended({ status: 'certified', completedAt: at(-10) });
+    await bed.open({
+      ...view,
+      phase: 'break',
+      break: { itemId: 'b2', startedAt: at(-10), endsAt: at(590), seconds: 600 },
+      agenda: [
+        agendaMatch('i2', 1, 'done'),
+        agendaBreak('b2', 'running'),
+        agendaMatch('i3', 2, 'next'),
+      ],
+    });
+    const time = TestBed.inject(I18n).timeOfDay(at(590));
+    expect(bed.text('.next-title')).toBe(`Break · until ${time}`);
+    expect(bed.text('.then')).toBe('then Match 2 · Quick race');
   });
 });

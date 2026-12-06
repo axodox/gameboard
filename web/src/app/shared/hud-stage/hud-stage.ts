@@ -32,8 +32,8 @@ export function hudScale(width: number, height: number): number {
   host: {
     '(window:resize)': 'measure()',
     '[style.--hud-scale]': 'scale()',
-    '[style.--hud-width]': 'remSize().width',
-    '[style.--hud-height]': 'remSize().height',
+    '[style.--hud-width]': 'rem().width + "rem"',
+    '[style.--hud-height]': 'rem().height + "rem"',
   },
   template: '<ng-content />',
   styles: `
@@ -60,9 +60,10 @@ export class HudStage {
     height: this.viewport().height / this.scale(),
   }));
 
-  protected readonly remSize = computed(() => ({
-    width: `${this.size().width / remPx}rem`,
-    height: `${this.size().height / remPx}rem`,
+  /** The window in reference rem (at least 120 × 67.5): the room the pages lay out their content in. */
+  readonly rem = computed(() => ({
+    width: this.size().width / remPx,
+    height: this.size().height / remPx,
   }));
 
   constructor() {

@@ -178,6 +178,8 @@ h2 {
   align-self: flex-start;
   max-width: 100%;
   min-height: 0;
+  /* Rows which do not fit (a game with very many rules and very large teams) are cut, not drawn over the members */
+  overflow: hidden;
   display: flex;
   flex-direction: column;
   gap: 0.25rem;
@@ -279,8 +281,9 @@ h2 {
   flex-wrap: wrap;
   gap: 1rem;
 }
+/* The members keep the hot seat order from left to right, at the team's own edge (also when they wrap) */
 .mirrored .members {
-  flex-direction: row-reverse;
+  justify-content: flex-end;
 }
 
 /* The hot seat round: the countdown, and a bar filling from both sides towards the middle */

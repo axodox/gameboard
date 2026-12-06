@@ -22,10 +22,7 @@
     @case ('overlay') {
       <div class="sound-backdrop" role="dialog" [attr.aria-label]="'screen.sound.title' | t">
         <button type="button" class="sound-panel" (click)="sound.enable()">
-          <svg viewBox="0 0 24 24" aria-hidden="true">
-            <path d="M4 9v6h4l5 4V5L8 9z" />
-            <path d="M16 9a4 4 0 0 1 0 6M18.5 6.5a8 8 0 0 1 0 11" />
-          </svg>
+          <ng-container [ngTemplateOutlet]="speaker" />
           <span class="num sound-title">{{ 'screen.sound.title' | t }}</span>
           <span class="sound-text">{{ 'screen.sound.text' | t }}</span>
         </button>
@@ -33,13 +30,17 @@
     }
     @case ('button') {
       <button type="button" class="sound-button" (click)="sound.enable()">
-        <svg viewBox="0 0 24 24" aria-hidden="true">
-          <path d="M4 9v6h4l5 4V5L8 9z" />
-          <path d="M16 9a4 4 0 0 1 0 6M18.5 6.5a8 8 0 0 1 0 11" />
-        </svg>
+        <ng-container [ngTemplateOutlet]="speaker" />
         {{ 'screen.sound.title' | t }}
       </button>
     }
   }
 </app-hud-stage>
 <app-connection-overlay audience="screen" />
+
+<ng-template #speaker>
+  <svg viewBox="0 0 24 24" aria-hidden="true">
+    <path d="M4 9v6h4l5 4V5L8 9z" />
+    <path d="M16 9a4 4 0 0 1 0 6M18.5 6.5a8 8 0 0 1 0 11" />
+  </svg>
+</ng-template>

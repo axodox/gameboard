@@ -3,7 +3,9 @@ import { EventView, TeamView } from '../../core/api/models';
 import { withAlpha } from '../../core/color/color';
 import { I18n } from '../../core/i18n/i18n';
 import { NumberPipe, TranslatePipe } from '../../core/i18n/pipes';
-import { sides } from '../screen-state';
+import { HudStage } from '../../shared/hud-stage/hud-stage';
+import { fitZoom, MemberRows } from '../member-fit';
+import { headlineSize, sides, winnerOf } from '../screen-state';
 import { ScreenMember } from '../screen-member';
 
 /** A match card of the results. */
@@ -21,11 +23,28 @@ interface MatchCard {
 /** A side of the final results. */
 interface Side {
   readonly team: TeamView;
-  readonly title: string;
   readonly won: boolean;
 }
 
 const grey = 'var(--text-3)';
+
+/** Match cards in one row at most; more go on two rows. Cards are smaller from six on. */
+const cardsInRow = 6;
+const compactCards = 5;
+
+/** The members of the rosters: no role tags, 1.25rem apart. */
+const roster: MemberRows = { height: 7.35, gap: 1.25 };
+
+/**
+ * The heights (rem) the members of the rosters do not get: the page's padding, the header, the gaps, the roster's
+ * heading and half a rem to spare; the hero before and after the reveal (with the trophy), a row of match cards.
+ */
+const fixedHeight = 17.4;
+const heroHeight = { hidden: 18.75, revealed: 21.75 };
+const cardHeight = { normal: 11.5, compact: 8.75 };
+const cardGap = 1.25;
+/** The width (rem) the rosters do not get: the page's padding, the footer's gaps and the thanks in the middle. */
+const fixedWidth = 40;
 
 /**
  * The final results: once the referee finishes the event, "And the winner is…" with the event totals hidden and the
@@ -43,6 +62,7 @@ export class Results {
   readonly view = input.required<EventView>();
 
   private readonly i18n = inject(I18n);
+  private readonly hud = inject(HudStage);
 
   protected readonly teams = computed(() => sides(this.view()));
   protected readonly revealed = computed(() => this.view().winners !== null);
@@ -56,14 +76,7 @@ export class Results {
   );
 
   protected readonly sides = computed<Side[]>(() =>
-    this.teams().map((team) => {
-      const won = this.winners().includes(team.id);
-      return {
-        team,
-        won,
-        title: won ? this.i18n.t('screen.winners', { team: team.name }) : team.name,
-      };
-    }),
+    this.teams().map((team) => ({ team, won: this.winners().includes(team.id) })),
   );
 
   /** The played matches which count, and the abandoned ones (excluded matches are left out). */
@@ -87,13 +100,14 @@ export class Results {
           };
         }
         const [a, b] = [result.scores[left.id], result.scores[right.id]];
-        const leader = a > b ? left : b > a ? right : null;
+        const won = winnerOf(a, b);
+        const leader = won === null ? null : [left, right][won];
         return {
           id: item.id,
           label,
           game,
           scores: [this.i18n.number(a), this.i18n.number(b)],
-          colors: [a > b ? left.color : grey, b > a ? right.color : grey],
+          colors: [won === 0 ? left.color : grey, won === 1 ? right.color : grey],
           accent: leader ? leader.color : 'var(--yellow)',
           winner: leader
             ? this.i18n.t('screen.winsBy', {
@@ -104,10 +118,29 @@ export class Results {
         };
       });
   });
-  /** The cards of five matches fit a row; more go on two rows. */
+  /** The cards of six matches fit a row; more go on two rows. */
   protected readonly columns = computed(() => {
     const count = this.matches().length;
-    return count <= 5 ? Math.max(1, count) : Math.ceil(count / 2);
+    return count <= cardsInRow ? Math.max(1, count) : Math.ceil(count / 2);
+  });
+  /** Smaller cards for many matches, so the rosters keep their room. */
+  protected readonly compact = computed(() => this.matches().length > compactCards);
+
+  /**
+   * The zoom of the rosters' members: as large as the height left below the hero and the match cards allows, so
+   * large teams still fit the screen (with a smaller zoom more members fit a row).
+   */
+  protected readonly memberZoom = computed(() => {
+    const screen = this.hud.rem();
+    const count = Math.max(...this.teams().map((team) => team.members.length));
+    const rows = Math.ceil(this.matches().length / this.columns());
+    const card = this.compact() ? cardHeight.compact : cardHeight.normal;
+    const height =
+      screen.height -
+      fixedHeight -
+      (this.revealed() ? heroHeight.revealed : heroHeight.hidden) -
+      (rows * card + (rows - 1) * cardGap);
+    return fitZoom(roster, count, (screen.width - fixedWidth) / 2, height);
   });
 
   protected readonly hero = computed(() => {
@@ -115,6 +148,7 @@ export class Results {
     if (this.tie()) {
       return {
         title: this.i18n.t('screen.tie'),
+        size: '4.5rem',
         color: 'var(--yellow)',
         glow: 'rgba(255, 210, 122, 0.5)',
         text: `${this.i18n.t('screen.equalTotals')} · ${this.i18n.t('screen.matchesWon', { won: this.won() })}`,
@@ -127,8 +161,10 @@ export class Results {
       loser.matchesWon > winner.matchesWon
         ? this.i18n.t('screen.moreMatches', { team: loser.name, won: this.won() })
         : this.i18n.t('screen.matchesWon', { won: this.won() });
+    const title = this.i18n.t('screen.eventWinner', { team: winner.name });
     return {
-      title: this.i18n.t('screen.eventWinner', { team: winner.name }),
+      title,
+      size: headlineSize(title, 4.5),
       color: winner.color,
       glow: withAlpha(winner.color, 0.6),
       text: `${by} · ${matches}`,
