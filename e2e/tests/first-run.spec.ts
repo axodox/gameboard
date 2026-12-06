@@ -81,7 +81,7 @@ test('first run: the admin PIN, a game with every rule type, a template and its 
   await expect(page.getByRole('heading', { name: 'Spring party' })).toBeVisible();
   await expect(page.getByText('Waiting for a team to join…')).toHaveCount(2);
   await expect(page.getByText('Castle siege')).toHaveCount(2);
-  await expect(page.getByText('Match 1 · Free play')).toBeVisible();
+  await expect(page.getByText('Match 1 · Teams play together')).toBeVisible();
 
   // The games and events page lists them, the event waiting for its teams
   await page.goto('/admin');

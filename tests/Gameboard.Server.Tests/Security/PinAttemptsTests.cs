@@ -26,11 +26,15 @@ public sealed class PinAttemptsTests
         Assert.Equal([4, 3, 2, 1, 0], Enumerable.Range(0, PinAttempts.MaxAttempts).Select(_ => Fail()));
 
         Assert.Equal(Locked(PinAttempts.Lockout), attempts.Begin("team"));
+        Assert.Equal(PinAttempts.Lockout, attempts.LockedFor("team"));
         time.Advance(TimeSpan.FromSeconds(45));
         Assert.Equal(Locked(TimeSpan.FromSeconds(15)), attempts.Begin("team"));
+        Assert.Equal(TimeSpan.FromSeconds(15), attempts.LockedFor("team"));
+        Assert.Null(attempts.LockedFor("referee"));
 
         // After the lockout the count starts again
         time.Advance(TimeSpan.FromSeconds(15));
+        Assert.Null(attempts.LockedFor("team"));
         Assert.Equal(4, Fail());
     }
 

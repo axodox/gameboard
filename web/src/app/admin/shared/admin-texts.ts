@@ -16,7 +16,7 @@ export function adminGameMode(
   }
   return game.spySwapSeconds > 0
     ? i18n.t('admin.mode.freePlaySpies', { minutes: game.spySwapSeconds / 60 })
-    : i18n.t('admin.tag.together');
+    : i18n.t('mode.together');
 }
 
 /**
@@ -33,8 +33,8 @@ export function gameTags(game: GameDocument, i18n: I18n): string[] {
           ...(spies > 0 ? [i18n.t('admin.tag.spies')] : []),
         ]
       : spies > 0
-        ? [i18n.t('admin.tag.freePlay'), i18n.t('admin.tag.spiesEvery', { minutes: spies / 60 })]
-        : [i18n.t('admin.tag.together')];
+        ? [i18n.t('mode.freePlay'), i18n.t('admin.tag.spiesEvery', { minutes: spies / 60 })]
+        : [i18n.t('mode.together')];
   return [
     ...mode,
     i18n.t('agenda.minutes', { count: Math.ceil(parseTimeSpan(game.matchLength) / 60) }),

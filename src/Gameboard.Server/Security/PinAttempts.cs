@@ -57,6 +57,16 @@ public sealed class PinAttempts(TimeProvider time)
         }
     }
 
+    /// <summary>How long signing in to <paramref name="key"/> stays locked after too many wrong PINs, null when it is not.</summary>
+    public TimeSpan? LockedFor(string key)
+    {
+        lock (states)
+        {
+            var left = states.TryGetValue(key, out var state) ? state.LockedUntil - time.GetUtcNow() : TimeSpan.Zero;
+            return left > TimeSpan.Zero ? left : null;
+        }
+    }
+
     /// <summary>Forgets the failures and the lockout (a new PIN was set).</summary>
     public void Clear(string key)
     {

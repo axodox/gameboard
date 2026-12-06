@@ -178,13 +178,16 @@ export class Results {
     this.i18n.t('screen.hiddenTotals', { won: this.won() }),
   );
 
-  /** "17:30 – 19:48 · 5 matches · 9 players". */
+  /**
+   * "17:30 – 19:48 · 5 matches · 9 players": from the start of the first match to the finish, as the event's card on
+   * the games and events page says (the results are shown once the event is finished, after every match was played).
+   */
   protected readonly summary = computed(() => {
     const view = this.view();
-    const items = view.agenda.filter((item) => item.isActive);
+    const first = view.agenda.find((item) => item.kind === 'match')!;
     const players = view.teams.reduce((sum, team) => sum + team.members.length, 0);
     return [
-      `${this.i18n.timeOfDay(items[0].start)} – ${this.i18n.timeOfDay(items.at(-1)!.end)}`,
+      `${this.i18n.timeOfDay(first.start)} – ${this.i18n.timeOfDay(view.finishedAt!)}`,
       this.i18n.t('screen.matches', { count: this.matches().length }),
       this.i18n.t('screen.players', { count: players }),
     ].join(' · ');

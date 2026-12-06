@@ -62,7 +62,8 @@ import { AvatarEffect, AvatarLook, EffectAvatars } from './effects/effect-avatar
       align-items: center;
       gap: 0.3125rem;
     }
-    :host(.off) {
+    /* Its parts, not the member as a whole: that would hold the name below the flames in front */
+    :host(.off) > * {
       opacity: 0.35;
     }
     .picture {
@@ -109,6 +110,15 @@ import { AvatarEffect, AvatarLook, EffectAvatars } from './effects/effect-avatar
       font-size: 1.25rem;
       font-weight: 700;
       white-space: nowrap;
+    }
+    /* Above the flames in front, with a dark halo against the fire behind (where no panel holds them below) */
+    .name,
+    .tags {
+      position: relative;
+      z-index: 3;
+      text-shadow:
+        0 0 0.25rem rgba(5, 7, 10, 0.95),
+        0 0 0.75rem rgba(5, 7, 10, 0.85);
     }
     /* As wide as the member: a cut name ends with "…" before the next member's */
     .name {

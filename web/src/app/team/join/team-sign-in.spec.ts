@@ -149,6 +149,19 @@ describe('TeamSignIn', () => {
     expect(signIn).toHaveBeenCalledTimes(1);
   });
 
+  it('counts down a lockout which began before the page was opened (a reload)', async () => {
+    await bed.open(eventView());
+    await create();
+    bed.http
+      .expectOne(`/api/events/${eventId}/teams/${team().id}/pin`)
+      .flush({ isSet: true, retryAfterSeconds: 20 });
+    await stable();
+    expect(message()).toBe('Too many attempts · try again in 0:20');
+    await enter('123456');
+    expect(dots()).toBe(0);
+    expect(submit().disabled).toBe(true);
+  });
+
   it('sets a new PIN after a reset, entered twice', async () => {
     const setPin = vi.spyOn(context, 'setPin').mockResolvedValue();
     await bed.open(eventView({ teams: [team({ isPinSet: false })] }));

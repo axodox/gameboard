@@ -1,8 +1,8 @@
-import { AgendaItemView, GameView, TeamView } from '../core/api/models';
+import { AgendaItemView, GameView, RuleView, StreakView, TeamView } from '../core/api/models';
 import { I18n } from '../core/i18n/i18n';
 import { DraftItem } from './agenda-draft';
 
-/** How a game is played: "Hot seat · spies · 60 s rounds", "Free play · spies", … */
+/** How a game is played: "Hot seat · spies · 60 s rounds", "Free play · spies", "Teams play together", … */
 export function gameMode(
   game: Pick<GameView, 'hotSeatSeconds' | 'spySwapSeconds'>,
   i18n: I18n,
@@ -11,7 +11,21 @@ export function gameMode(
   if (game.hotSeatSeconds > 0) {
     return i18n.t(game.spySwapSeconds > 0 ? 'mode.hotSeatSpies' : 'mode.hotSeat', { seconds });
   }
-  return i18n.t(game.spySwapSeconds > 0 ? 'mode.freePlaySpies' : 'mode.freePlay');
+  return i18n.t(game.spySwapSeconds > 0 ? 'mode.freePlaySpies' : 'mode.together');
+}
+
+/** When a streak is earned: "5 × Enemies defeated within 10 s". */
+export function streakText(streak: StreakView, i18n: I18n): string {
+  return i18n.t('rule.streak', {
+    count: streak.count,
+    action: streak.action,
+    seconds: streak.windowSeconds,
+  });
+}
+
+/** `text` about a rule, with when it is earned for a streak: "+50 each · 5 × Enemies defeated within 10 s". */
+export function withStreak(text: string, rule: Pick<RuleView, 'streak'>, i18n: I18n): string {
+  return rule.streak ? `${text} · ${streakText(rule.streak, i18n)}` : text;
 }
 
 /** "Match 2 · Quick race", or "Break". */

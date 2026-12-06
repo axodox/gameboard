@@ -94,8 +94,13 @@
     </section>
   } @else {
     <section class="card free">
-      <span class="label">{{ 'scoring.freePlay' | t }}</span>
-      <span class="text">{{ 'scoring.freePlayText' | t }}</span>
+      <span class="label">{{ freePlayLabel() | t }}</span>
+      <span class="text"
+        >{{ 'scoring.freePlayText' | t }}
+        @if (picksWhoScored()) {
+          {{ 'scoring.pickWhoScored' | t }}
+        }
+      </span>
       @if (spy(); as spy) {
         <span class="spy">
           <svg aria-hidden="true" viewBox="0 0 24 24">

@@ -183,7 +183,7 @@ describe('GameEditor', () => {
       await chooseType('Negative action');
       expect(rule('r-coins').points).toBe(-10);
       expect(textOf(element, '.rule-editor .setting .field-label')).toBe('Points lost each time');
-      expect(textOf(element, '.rule-editor .affix')).toBe('−');
+      expect(textOf(element, '.rule-editor .sign')).toBe('−');
       expect(element.querySelector('.rule-list .rule-points.negative')).not.toBeNull();
       await press('More points');
       expect(rule('r-coins').points).toBe(-15);

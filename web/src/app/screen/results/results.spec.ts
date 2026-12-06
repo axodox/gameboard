@@ -21,7 +21,14 @@ describe('Results', () => {
     agendaMatch('i3', 4, 'done', { result: matchResult(30, 40), end: '2026-12-06T19:10:00Z' }),
   ];
   const results = (overrides: Partial<EventView> = {}) =>
-    screenView({ phase: 'finished', agenda: agenda(), match: null, winners: null, ...overrides });
+    screenView({
+      phase: 'finished',
+      agenda: agenda(),
+      match: null,
+      winners: null,
+      finishedAt: '2026-12-06T19:12:00Z',
+      ...overrides,
+    });
   const time = (at: string) => TestBed.inject(I18n).timeOfDay(at);
 
   it('keeps the event totals secret until the referee reveals them', async () => {
@@ -208,10 +215,12 @@ describe('Results', () => {
   });
 
   it('thanks everyone, with the times and the size of the event', async () => {
-    await bed.open(results());
+    // From the start of the first match (a break before it does not count) to the finish, as on the event's card
+    const opening = agendaBreak('b0', 'done', { start: '2026-12-06T17:20:00Z', end: '2026-12-06T17:30:00Z' });
+    await bed.open(results({ agenda: [opening, ...agenda()] }));
     expect(bed.text('.thanks-title')).toBe('Thank you for playing!');
     expect(bed.text('.summary')).toBe(
-      `${time('2026-12-06T17:30:00Z')} – ${time('2026-12-06T19:10:00Z')} · 3 matches · 4 players`,
+      `${time('2026-12-06T17:30:00Z')} – ${time('2026-12-06T19:12:00Z')} · 3 matches · 4 players`,
     );
     expect(bed.texts('.roster .name')).toEqual(['Anna', 'Bence', 'Csaba', 'Dóra']);
   });

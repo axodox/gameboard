@@ -35,7 +35,15 @@ describe('RefereeCertify', () => {
   const draftKey = `gameboard.referee.certify.${eventId}`;
 
   const coins = rule();
-  const laps = rule({ id: 'r6', name: 'Laps', points: 20, limit: 3 });
+  // A streak (with a limit): the referee sees when it is earned
+  const laps = rule({
+    id: 'r6',
+    name: 'Laps',
+    type: 'streak',
+    points: 20,
+    limit: 3,
+    streak: { action: 'Coins collected', count: 3, windowSeconds: 30 },
+  });
   const flag = rule({ id: 'r2', name: 'Flag captured', type: 'objective', points: 50 });
   const summit = rule({
     id: 'r3',
@@ -168,7 +176,7 @@ describe('RefereeCertify', () => {
       expect(textsOf(element, '.action-name')).toEqual(['Coins collected', 'Laps']);
       expect(textsOf(element, '.action-sub')).toEqual([
         'Reported ×3 · +10 each',
-        'Reported ×3 · +20 each · max 3',
+        'Reported ×3 · +20 each · max 3 · 3 × Coins collected within 30 s',
       ]);
       expect(textsOf(element, '.final')).toEqual(['×3', '×3']);
       expect(button('One more Laps').disabled).toBe(true);

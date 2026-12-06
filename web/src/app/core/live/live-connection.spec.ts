@@ -197,6 +197,24 @@ describe('LiveConnection', () => {
     expect(live.retryIn()).toBe(1);
   });
 
+  it('back online during the first connection, gives up the attempt made while offline', async () => {
+    live.start(eventId, 'screen');
+    const doomed = hubs.last;
+    expect(live.state()).toBe('connecting');
+
+    window.dispatchEvent(new Event('online'));
+    expect(doomed.stopped).toBe(true);
+    expect(hubs.made.length).toBe(2);
+    expect(live.state()).toBe('connecting');
+    doomed.started.reject(new Error('offline'));
+    await flush();
+    expect(live.state()).toBe('connecting');
+
+    hubs.last.connect(eventView());
+    await flush();
+    expect(live.state()).toBe('connected');
+  });
+
   it('online while connected or ended changes nothing', async () => {
     await connected();
     window.dispatchEvent(new Event('online'));

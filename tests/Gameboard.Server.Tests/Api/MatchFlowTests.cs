@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Json;
 using Gameboard.Domain;
 using Gameboard.Domain.Events;
+using Gameboard.Domain.Games;
 using Gameboard.Domain.Logic;
 using Gameboard.Server.Api;
 using Gameboard.Server.Live;
@@ -47,6 +48,9 @@ public sealed class MatchFlowTests : EventTest
         Assert.Equal(new RoundView(1, 60, T0.AddMinutes(1)), match.Round);
         Assert.Equal("Platformer race", match.Game.Name);
         Assert.Equal(6, match.Game.Rules.Count); // the switched off rule is left out
+        // A streak says when it is earned, the other rules have none
+        Assert.Equal(new StreakView("Enemies defeated", 5, 10), match.Game.Rules.Single(r => r.Type == RuleType.Streak).Streak);
+        Assert.All(match.Game.Rules.Where(r => r.Type != RuleType.Streak), r => Assert.Null(r.Streak));
         Assert.Equal([ItemStatus.Running, ItemStatus.Next, ItemStatus.Upcoming], running.Agenda.Select(i => i.Status));
 
         // Hot seat: István (last) spies while Gergő, then Hanna play

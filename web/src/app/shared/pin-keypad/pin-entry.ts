@@ -1,4 +1,4 @@
-import { computed, effect, inject, Signal, signal, untracked } from '@angular/core';
+import { afterNextRender, computed, effect, inject, Signal, signal, untracked } from '@angular/core';
 import { ApiError } from '../../core/api/api-error';
 import { formatClock } from '../../core/i18n/format';
 import { I18n } from '../../core/i18n/i18n';
@@ -18,7 +18,8 @@ export interface PinEntryTexts {
  * The state of a PIN sign in screen (the keypad, the dots and the message below them): signing in with the PIN, or
  * setting a new one, entered twice (on a mismatch it starts over). A wrong PIN starts over with the server's
  * message; without a connection the PIN stays, to try again; after too many wrong PINs the lockout counts down and
- * nothing is sent until it is over. Create it in the injection context of the screen.
+ * nothing is sent until it is over, also on a page opened (or reloaded) during the lockout. Create it in the
+ * injection context of the screen.
  */
 export class PinEntry {
   private readonly i18n = inject(I18n);
@@ -65,12 +66,19 @@ export class PinEntry {
   /**
    * @param setting The PIN is not set (first phone, or the organizer reset it): the entry sets a new one.
    * @param send Signs in with the PIN, or sets it (`setting`); rejects with the server's refusal.
+   * @param lockout The seconds left of a lockout which began before the screen opened (null for none), asked once it
+   *   shows: the server refuses every PIN until it is over.
    */
   constructor(
     private readonly setting: Signal<boolean>,
     private readonly texts: PinEntryTexts,
     private readonly send: (pin: string, setting: boolean) => Promise<void>,
+    lockout: () => Promise<number | null>,
   ) {
+    afterNextRender(async () => {
+      const seconds = await lockout();
+      if (seconds) this.lockFor(seconds);
+    });
     // The PIN was reset (or set on another phone) meanwhile: the entry starts over in the other mode
     effect(() => {
       this.setting();
@@ -126,7 +134,11 @@ export class PinEntry {
 
   private lockOut(error: ApiError): void {
     // The server always says how long the lockout lasts
-    this.lockedUntil.set(this.now() + error.problem!.retryAfterSeconds! * 1000);
+    this.lockFor(error.problem!.retryAfterSeconds!);
     this.startOver(null);
+  }
+
+  private lockFor(seconds: number): void {
+    this.lockedUntil.set(this.now() + seconds * 1000);
   }
 }

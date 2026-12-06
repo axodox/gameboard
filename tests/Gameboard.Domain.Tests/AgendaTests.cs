@@ -396,6 +396,24 @@ public sealed class AgendaTests
     }
 
     [Fact]
+    public void A_break_after_an_abandoned_last_match_does_not_hold_up_the_finish()
+    {
+        var (ev, _, _, _) = data.Started();
+        ev.RemoveItem(SecondMatch(ev).Id);
+        ev.EndMatch(EndReason.Referee, At(20));
+        ev.AbandonMatch(At(21));
+
+        // The break after the last match starts at once; no match comes after it
+        Assert.Equal(At(21), FirstBreak(ev).StartedAt);
+        Assert.Equal(EventPhase.Break, ev.Phase(At(22)));
+        Assert.Null(ev.NextMatch);
+
+        ev.Finish(At(22));
+        Assert.Equal(At(22), FirstBreak(ev).EndedAt);
+        Assert.Equal(EventPhase.Finished, ev.Phase(At(22)));
+    }
+
+    [Fact]
     public void A_match_right_after_another_is_scheduled_for_its_certification()
     {
         var (ev, _, _, _) = data.Started();

@@ -126,7 +126,8 @@ describe('TeamWaiting', () => {
     await create(teamEventView({ phase: 'break', break: breakView, agenda, teams: [orange(), blueTeam({ total: 1400 })] }));
     expect(hero('.label')).toBe('Break');
     expect(element.querySelector<HTMLElement>('.hero .label')!.style.color).toBe('var(--yellow)');
-    expect(hero('.title')).toBe(`Match 2 starts at ${time(firstMatch.start)}`);
+    // Not set to start at schedule: the match waits for the referee, so no start time
+    expect(hero('.title')).toBe('Match 2 after the break');
     expect(hero('.big')).toBe('5:00');
     expect(hero('.text')).toContain('Stretch, grab a drink.');
     expect(element.querySelector('.next')).not.toBeNull();
@@ -143,6 +144,11 @@ describe('TeamWaiting', () => {
     await show(teamEventView({ phase: 'break', break: { ...breakView, endsAt: '2026-12-06T16:59:00Z' }, agenda: [agenda[0]] }));
     expect(hero('.title')).toBe('Enjoy the break');
     expect(hero('.big')).toBe('0:00');
+    // No match comes after it: the referee finishes the event
+    expect(hero('.text')).toBe(
+      'The referee finishes the event soon. Then the winner is revealed on the big screen.',
+    );
+    expect(element.querySelector('.next')).toBeNull();
     await show(
       teamEventView({ phase: 'break', break: breakView, agenda: [upcoming(2, { scheduledStart: '2026-12-06T17:20:00Z' })] }),
     );

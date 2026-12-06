@@ -31,11 +31,12 @@ export function qrShape(text: string): QrShape {
 
 /**
  * A QR code of a link, drawn as SVG (sharp at any scale of the HUD), dark on a light card with the quiet zone
- * phones need around it.
+ * phones need around it. The link is also in its `data-link` attribute, for the end to end tests which open it on
+ * their phones (a test cannot scan the code).
  */
 @Component({
   selector: 'app-qr-code',
-  host: { role: 'img', '[attr.aria-label]': 'label()' },
+  host: { role: 'img', '[attr.aria-label]': 'label()', '[attr.data-link]': 'text()' },
   template: `
     <svg [attr.viewBox]="viewBox()" shape-rendering="crispEdges" aria-hidden="true">
       <path [attr.d]="shape().path" />

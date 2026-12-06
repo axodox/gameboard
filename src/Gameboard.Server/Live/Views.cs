@@ -110,6 +110,7 @@ public sealed record GameView(
     double SpySwapSeconds,
     IReadOnlyList<RuleView> Rules);
 
+/// <param name="Streak">Streak rules: when the team earns it, so the phones and the referee can say it.</param>
 public sealed record RuleView(
     Guid Id,
     string Name,
@@ -119,7 +120,12 @@ public sealed record RuleView(
     int Points,
     bool IsPerMember,
     int? Limit,
-    int? FirstTeamBonus);
+    int? FirstTeamBonus,
+    StreakView? Streak);
+
+/// <summary>A streak: <paramref name="Count"/> × the positive action <paramref name="Action"/> within <paramref name="WindowSeconds"/>.</summary>
+/// <param name="Action">The name of the action counted (it may be switched off meanwhile, so it is not looked up in the active rules).</param>
+public sealed record StreakView(string Action, int Count, int WindowSeconds);
 
 /// <param name="Scores">Team → match score (an abandoned match counts for nobody, its scores are kept for history).</param>
 /// <param name="Winners">The winner, or several teams on a draw.</param>

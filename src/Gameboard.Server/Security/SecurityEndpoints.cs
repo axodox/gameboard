@@ -11,7 +11,12 @@ namespace Gameboard.Server.Security;
 /// </param>
 public sealed record PinRequest(string? Pin = null, Guid? DeviceId = null);
 
-public sealed record PinStatus(bool IsSet);
+/// <summary>Whether a PIN is set, and how long signing in stays locked after too many wrong PINs.</summary>
+/// <param name="RetryAfterSeconds">
+/// The seconds of a lockout left (as <c>pin.locked</c> says them), so a page opened or reloaded meanwhile counts down
+/// too; null when signing in is not locked (always for the admin, whose page shows no countdown).
+/// </param>
+public sealed record PinStatus(bool IsSet, int? RetryAfterSeconds = null);
 
 /// <summary>The session token of a sign in, which the device sends with its requests (<c>Authorization: Bearer token</c>).</summary>
 public sealed record TokenResponse(string Token);
@@ -51,7 +56,7 @@ public static class SecurityEndpoints
         });
 
         var ev = app.MapGroup("/api/events/{eventId:guid}");
-        ev.MapGet("/referee/pin", (Guid eventId, SessionService sessions) => new PinStatus(sessions.IsRefereePinSet(eventId)));
+        ev.MapGet("/referee/pin", (Guid eventId, SessionService sessions) => sessions.RefereePinStatus(eventId));
         ev.MapPost("/referee/pin", async (Guid eventId, PinRequest request, SessionService sessions) =>
             new TokenResponse(await sessions.SetRefereePinAsync(eventId, request.Pin, request.DeviceId)));
         ev.MapPost("/referee/sign-in", async (Guid eventId, PinRequest request, SessionService sessions, HttpContext http) =>
@@ -59,7 +64,7 @@ public static class SecurityEndpoints
         ev.MapGet("/referee/session", () => Results.NoContent()).RequireAuthorization(SessionPolicies.Referee);
 
         ev.MapGet("/teams/{teamId:guid}/pin", (Guid eventId, Guid teamId, SessionService sessions) =>
-            new PinStatus(sessions.IsTeamPinSet(eventId, teamId)));
+            sessions.TeamPinStatus(eventId, teamId));
         ev.MapPost("/teams/{teamId:guid}/pin", async (Guid eventId, Guid teamId, PinRequest request, SessionService sessions) =>
             new TokenResponse(await sessions.SetTeamPinAsync(eventId, teamId, request.Pin, request.DeviceId)));
         ev.MapPost("/teams/{teamId:guid}/sign-in", async (Guid eventId, Guid teamId, PinRequest request, SessionService sessions, HttpContext http) =>
@@ -68,13 +73,16 @@ public static class SecurityEndpoints
             .RequireAuthorization(SessionPolicies.Team);
     }
 
+    /// <summary>A wait in whole seconds, rounded up (a client waiting that long is never early).</summary>
+    public static int Seconds(TimeSpan wait) => (int)Math.Ceiling(wait.TotalSeconds);
+
     private static IResult SignedIn(SignInResult result, HttpContext http)
     {
         if (result.Token is { } token) return Results.Ok(new TokenResponse(token));
         if (result.Wait is not { } wait)
             return ApiProblem.Create(StatusCodes.Status400BadRequest, "pin.wrong", "Wrong PIN.", new Dictionary<string, object?> { ["attemptsLeft"] = result.AttemptsLeft });
 
-        var seconds = (int)Math.Ceiling(wait.RetryAfter.TotalSeconds);
+        var seconds = Seconds(wait.RetryAfter);
         http.Response.Headers.RetryAfter = seconds.ToString(CultureInfo.InvariantCulture);
         var extensions = new Dictionary<string, object?> { ["retryAfterSeconds"] = seconds };
         return wait.Busy

@@ -160,6 +160,8 @@ export class RefereeControl {
             number: next.number,
           })
         : null,
+      /** A break after the last match: the event can be finished without waiting for its end. */
+      last: !next,
     };
   });
 

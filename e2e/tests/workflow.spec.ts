@@ -1,8 +1,8 @@
 import { Browser, expect, Locator, Page, test, TestInfo } from '@playwright/test';
 import { randomUUID } from 'node:crypto';
-import { adminPin, adminToken, api, ok, testPhoto, touchDrag } from '../support/server';
-import { enterPin, newPhone, openSheet, phoneSizes, slideSheet, tapUntil } from '../support/phone';
-import { expectNoScrolling, screenSizes } from '../support/screen';
+import { adminPin, adminToken, api, ok, testPhoto } from '../support/server';
+import { enterPin, newPhone, openSheet, phoneSizes, slideForm, slideSheet, tapUntil } from '../support/phone';
+import { expectNoScrolling, screenSizes, skipMinute } from '../support/screen';
 
 /**
  * A whole event as it happens on the day, every device in a browser context of its own: the organizer's laptop
@@ -12,7 +12,8 @@ import { expectNoScrolling, screenSizes } from '../support/screen';
  *
  * Teams: "Rockets" (orange, PIN 135790: Zoé with a photo, Ádám, Bori) and "Villámok" (blue, PIN 246802: Gergő,
  * Hanna). Agenda: Match 1 hot seat with spies (10 s rounds, 5 minutes like every match), a 2 minute break, Match 2
- * free play, Match 3 hot seat (abandoned, and replayed as Match 4). Screenshots of every step are kept with the test
+ * free play, Match 3 hot seat (abandoned, and replayed as Match 4) and a closing break, which starts when Match 3 is
+ * abandoned with no match after it (the referee may finish the event from it). Screenshots of every step are kept with the test
  * results (`e2e/test-results/workflow-*`), to look at.
  */
 
@@ -25,13 +26,6 @@ interface BigScreen {
   page: Page;
   width: number;
   height: number;
-}
-
-/** Slides the slider of a team form (the only one on its screen) to its end. */
-async function slideForm(page: Page): Promise<void> {
-  const slider = page.locator('app-slide-to-confirm');
-  const width = (await slider.boundingBox())!.width;
-  await touchDrag(page, slider.getByRole('slider'), width);
 }
 
 /** The games and the template of the event, made the way the game and template editors save them. */
@@ -79,6 +73,7 @@ async function createTemplate(baseURL: string, name: string): Promise<void> {
           { id: randomUUID(), breakDuration: '00:02:00' },
           { id: randomUUID(), game: free },
           { id: randomUUID(), game: race },
+          { id: randomUUID(), breakDuration: '00:02:00' },
         ],
       },
     }),
@@ -123,15 +118,9 @@ async function shootPhone(page: Page, info: TestInfo, name: string): Promise<voi
   await page.screenshot({ path: info.outputPath(`${name}.png`) });
 }
 
-/**
- * Moves the screens' clocks a minute ahead, so the result of a certified match gives way to the break or "Starting
- * soon" (it stays for a minute on the big screen).
- */
-async function skipMinute(screens: BigScreen[]): Promise<void> {
-  for (const { page } of screens) {
-    const now = await page.evaluate(() => Date.now());
-    await page.clock.setFixedTime(now + 61_000);
-  }
+/** Moves every screen's clock a minute ahead, until it shows `next` (see `skipMinute`). */
+async function skipScreensMinute(screens: BigScreen[], next: string | RegExp): Promise<void> {
+  for (const { page } of screens) await skipMinute(page, page.locator('app-hud-stage').getByText(next).first());
 }
 
 /** A team phone's action row ("Coins", …). */
@@ -171,12 +160,21 @@ test('a whole event: teams join, matches with claims, a tie with overtime, an ab
   // The organizer taps each screen once, so the browser lets it play the hot seat gong
   for (const { page } of screens) await page.mouse.click(5, 5);
 
+  // The phones open the links of the QR codes: the machine's address on the network (localhost without one)
+  const welcome = screens[0].page;
+  const teamLink = (await welcome.getByRole('img', { name: 'QR code of the team page' }).getAttribute('data-link'))!;
+  const refereeLink = (await welcome.getByRole('img', { name: 'QR code of the referee page' }).getAttribute('data-link'))!;
+  const site = teamLink.replace(`/team/${eventId}`, '');
+  expect(site).toMatch(/^https:\/\/[^/]+:7190$/);
+  expect(refereeLink).toBe(`${site}/referee/${eventId}`);
+  await expect(welcome.locator('.join .address')).toHaveText(`${site.replace('https://', '')}/team/…`);
+
   const orange = await newPhone(browser, phoneSizes.large);
   const blue = await newPhone(browser, phoneSizes.small);
   const referee = await newPhone(browser, phoneSizes.large);
 
   await test.step('two phones create their teams (one in Hungarian), with a photo', async () => {
-    await orange.goto(`/team/${eventId}`);
+    await orange.goto(teamLink);
     await expect(orange.getByRole('heading', { name: 'Which team are you?' })).toBeVisible();
     await orange.getByRole('link', { name: 'Create a new team' }).tap();
     await orange.getByLabel('Team name').fill('Rockets');
@@ -204,7 +202,7 @@ test('a whole event: teams join, matches with claims, a tie with overtime, an ab
     await expect(orange.getByText('Waiting for approval')).toBeVisible();
 
     // The second phone switches to Hungarian first; Orange is taken
-    await blue.goto(`/team/${eventId}`);
+    await blue.goto(teamLink);
     await blue.getByRole('button', { name: 'HU', exact: true }).tap();
     await expect(blue.getByRole('heading', { name: 'Melyik csapatban vagy?' })).toBeVisible();
     await expect(blue.locator('.team .name')).toHaveText(['Rockets']);
@@ -230,7 +228,7 @@ test('a whole event: teams join, matches with claims, a tie with overtime, an ab
   for (const { page } of screens) await expect(page.locator('app-hud-stage img')).toHaveCount(1);
 
   await test.step('the referee sets the PIN, approves the teams and starts Match 1', async () => {
-    await referee.goto(`/referee/${eventId}`);
+    await referee.goto(refereeLink);
     await expect(referee.getByRole('heading', { name: 'Set the referee PIN' })).toBeVisible();
     for (const step of ['Next', 'Set PIN']) {
       await enterPin(referee, refereePin);
@@ -346,7 +344,7 @@ test('a whole event: teams join, matches with claims, a tie with overtime, an ab
 
   await test.step('in the break another phone signs in to Rockets, and the first one signs in again', async () => {
     const second = await newPhone(browser);
-    await second.goto(`/team/${eventId}`);
+    await second.goto(teamLink);
     await second.getByRole('link', { name: /Rockets/ }).tap();
     await enterPin(second, orangePin);
     await second.getByRole('button', { name: 'Sign in', exact: true }).tap();
@@ -376,7 +374,7 @@ test('a whole event: teams join, matches with claims, a tie with overtime, an ab
     await referee.context().setOffline(false);
     await expect(referee.getByRole('alertdialog')).toBeHidden();
     await expect(referee.getByText(/^Starts automatically at/)).toBeVisible();
-    await skipMinute(screens);
+    await skipScreensMinute(screens, /^Match 2 starts automatically at/);
     await expectScreens(screens, info, '08-break', 'Break', /^Match 2 starts automatically at/);
     for (let i = 0; i < 2; i++) {
       await openSheet(referee, '−1 min');
@@ -432,7 +430,7 @@ test('a whole event: teams join, matches with claims, a tie with overtime, an ab
   await test.step('no break before Match 3: Starting soon, then an abandoned match', async () => {
     await expect(orange.locator('.hero .label')).toHaveText('Starting soon');
     await expect(blue.locator('.hero .label')).toHaveText('Hamarosan kezdődik');
-    await skipMinute(screens);
+    await skipScreensMinute(screens, 'Starting soon');
     await expectScreens(screens, info, '13-starting-soon', 'Starting soon');
     await tapUntil(
       referee.getByRole('button', { name: 'Back to event control' }),
@@ -466,7 +464,15 @@ test('a whole event: teams join, matches with claims, a tie with overtime, an ab
     );
     await openSheet(referee, 'Abandon match…');
     await slideSheet(referee, 'Slide to abandon the match');
-    await expect(referee.getByRole('heading', { name: 'All matches played' })).toBeVisible();
+    // The closing break starts: no match is left, so the referee may finish the event at once, and the teams are
+    // not promised another match
+    await expect(referee.getByRole('heading', { name: 'Break', exact: true })).toBeVisible();
+    await expect(referee.getByRole('button', { name: 'Finish event' })).toBeVisible();
+    await expect(referee.getByText(/^No match is left: finish the event now/)).toBeVisible();
+    await expect(orange.locator('.hero .title')).toHaveText('Enjoy the break');
+    await expect(orange.locator('.hero .text')).toHaveText(/^The referee finishes the event soon/);
+    await shootPhone(referee, info, '14-referee-closing-break');
+    await shootPhone(orange, info, '14-orange-closing-break');
   });
 
   await expectScreens(screens, info, '14-abandoned', 'Match abandoned');
@@ -480,8 +486,10 @@ test('a whole event: teams join, matches with claims, a tie with overtime, an ab
     await expect(referee.locator('.upcoming .title')).toHaveText(['Match 4 · Summit race (replay)']);
     await slideSheet(referee, 'Slide to save changes');
     await expect(referee.getByText('Agenda saved · the big screen is updated')).toBeVisible();
-    await tapUntil(referee.getByRole('button', { name: 'Done' }), referee.getByRole('heading', { name: 'Starting soon' }));
-    await expect(orange.locator('.hero .label')).toHaveText('Starting soon');
+    // The replay comes after the running break: the referee starts it without waiting for the break's end
+    await tapUntil(referee.getByRole('button', { name: 'Done' }), referee.getByRole('heading', { name: 'Break', exact: true }));
+    await expect(referee.getByRole('button', { name: 'Finish event' })).toBeHidden();
+    await expect(orange.locator('.hero .title')).toHaveText('Match 4 after the break');
     await openSheet(referee, 'Start now');
     await slideSheet(referee, 'Slide to start Match 4');
     await expect(orange.locator('.clock-label')).toHaveText('Match 4 · time left');

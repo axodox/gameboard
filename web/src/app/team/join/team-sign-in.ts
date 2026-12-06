@@ -207,6 +207,7 @@ export class TeamSignIn {
       await (setting ? this.context.setPin(team, pin) : this.context.signIn(team, pin));
       this.signedIn.set(team);
     },
+    () => this.context.pinLockout(`/teams/${this.team()}/pin`),
   );
 
   protected home(): void {

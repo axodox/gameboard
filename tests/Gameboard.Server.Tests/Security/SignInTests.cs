@@ -355,7 +355,21 @@ public sealed class SignInTests : IAsyncLifetime
         await server.Client().PostAsJsonAsync($"{TeamUrl(Orange)}/sign-in", new { pin = OrangePin }).ProblemAsync(HttpStatusCode.TooManyRequests, "pin.locked");
         await server.Client().TokenAsync($"{TeamUrl(Blue)}/sign-in", "222222");
         await server.Client().TokenAsync($"{Referee}/sign-in", "999999");
+
+        // The PIN status says how long the lockout lasts, so a reloaded page counts it down too
+        Assert.Equal(60, await RetryAfterAsync($"{TeamUrl(Orange)}/pin"));
+        Assert.Null(await RetryAfterAsync($"{TeamUrl(Blue)}/pin"));
+        Assert.Null(await RetryAfterAsync($"{Referee}/pin"));
+        for (var i = 0; i < PinAttempts.MaxAttempts; i++) await server.Client().PostAsJsonAsync($"{Referee}/sign-in", new { pin = "000000" });
+        server.Time.Advance(TimeSpan.FromSeconds(30.5));
+        Assert.Equal(30, await RetryAfterAsync($"{TeamUrl(Orange)}/pin"));
+        Assert.Equal(30, await RetryAfterAsync($"{Referee}/pin"));
+        server.Time.Advance(TimeSpan.FromSeconds(30));
+        Assert.Null(await RetryAfterAsync($"{TeamUrl(Orange)}/pin"));
     }
+
+    private async Task<int?> RetryAfterAsync(string url) =>
+        (await server.Client().GetFromJsonAsync<PinStatus>(url))!.RetryAfterSeconds;
 
     [Fact]
     public async Task A_session_only_works_for_its_own_role_and_event()

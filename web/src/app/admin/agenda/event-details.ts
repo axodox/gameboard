@@ -5,8 +5,8 @@ import { maxNameLength } from '../game/game-rules';
 
 /**
  * The "Event" panel of the event editors: name, description, the start time (`HH:MM`) and the number of teams (two
- * in this version). A started event's panel shows when it started instead, and its teams and referee below
- * (projected content).
+ * in this version). A started event's panel shows when it started instead (as text: it cannot change any more), and its
+ * teams and referee below (projected content).
  */
 @Component({
   selector: 'app-event-details',
@@ -35,16 +35,24 @@ import { maxNameLength } from '../game/game-rules';
       ></textarea>
     </label>
     <div class="pair">
-      <label class="field">
-        <span class="field-label">{{ timeLabel() | t }}</span>
-        <input
-          class="input num"
-          type="time"
-          [value]="time()"
-          [disabled]="readonly() || timeLocked()"
-          (change)="changeTime($event)"
-        />
-      </label>
+      @if (timeLocked()) {
+        <!-- History, in the 24 hour time of the page: a time field writes it the browser's way (05:30 PM) -->
+        <div class="field">
+          <span class="field-label">{{ timeLabel() | t }}</span>
+          <span class="input num static started">{{ time() }}</span>
+        </div>
+      } @else {
+        <label class="field">
+          <span class="field-label">{{ timeLabel() | t }}</span>
+          <input
+            class="input num"
+            type="time"
+            [value]="time()"
+            [disabled]="readonly()"
+            (change)="changeTime($event)"
+          />
+        </label>
+      }
       <div class="field">
         <span class="field-label">{{ 'agendaEditor.teams' | t }}</span>
         <span class="input num static">2</span>

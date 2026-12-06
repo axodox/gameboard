@@ -428,13 +428,29 @@ describe('RefereeControl', () => {
       bed.confirmation.cancel();
     });
 
-    it('has no note and nothing up next without a match left', async () => {
-      await create(inBreak({ agenda: [agenda[0], agenda[1]] }));
-      expect(element.querySelector('.card .note')).toBeNull();
+    it('finishes the event in a break after the last match, without waiting for its end', async () => {
+      const abandoned = agendaMatch('i1', 1, 'abandoned', {
+        result: { ...matchResult(485, 300), isAbandoned: true, winners: [] },
+      });
+      await create(inBreak({ agenda: [abandoned, agenda[1]] }));
+      expect(textsOf(element, '.card .note')).toEqual([
+        'No match is left: finish the event now (this ends the break), or add a match in the agenda first to keep playing.',
+      ]);
       expect(element.querySelector('.up-next')).toBeNull();
       clickButton(element, '+1 min');
       expect(bed.sheet.detail).toContain('The break ends at');
       bed.confirmation.cancel();
+
+      clickButton(element, 'Finish event');
+      expect(bed.sheet.title).toBe('Finish the event?');
+      void bed.confirmation.confirm();
+      await bed.run(
+        'POST',
+        '/finish',
+        refereeView({ phase: 'finished', agenda: [abandoned, agenda[1]], finishedAt: '2026-12-06T17:00:00Z' }),
+        fixture,
+      );
+      expect(textOf(element, 'h1')).toBe('Event finished');
     });
   });
 

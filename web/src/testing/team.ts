@@ -48,6 +48,7 @@ export function rule(overrides: Partial<RuleView> = {}): RuleView {
     isPerMember: false,
     limit: null,
     firstTeamBonus: null,
+    streak: null,
     ...overrides,
   };
 }

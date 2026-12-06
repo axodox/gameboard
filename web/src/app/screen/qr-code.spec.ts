@@ -25,6 +25,7 @@ describe('QrCode', () => {
     const host = fixture.nativeElement as HTMLElement;
     expect(host.getAttribute('role')).toBe('img');
     expect(host.getAttribute('aria-label')).toBe('QR code of the team page');
+    expect(host.dataset['link']).toBe('https://a.b/team/1');
     expect(host.querySelector('svg')!.getAttribute('viewBox')).toBe('-2 -2 29 29');
     expect(host.querySelector('path')!.getAttribute('d')).toBe(qrShape('https://a.b/team/1').path);
   });

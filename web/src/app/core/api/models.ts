@@ -122,6 +122,15 @@ export interface RuleView {
   isPerMember: boolean;
   limit: number | null;
   firstTeamBonus: number | null;
+  /** Streak rules: when the team earns it. */
+  streak: StreakView | null;
+}
+
+/** A streak: `count` × the positive action `action` within `windowSeconds`. */
+export interface StreakView {
+  action: string;
+  count: number;
+  windowSeconds: number;
 }
 
 export interface MatchResultView {
@@ -277,4 +286,10 @@ export interface ClientSettings {
 
 export interface TokenResponse {
   token: string;
+}
+
+/** Whether a PIN is set, and the seconds left of a lockout of its sign in (after too many wrong PINs). */
+export interface PinStatus {
+  isSet: boolean;
+  retryAfterSeconds: number | null;
 }

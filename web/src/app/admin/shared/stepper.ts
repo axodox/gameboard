@@ -17,9 +17,9 @@ import { ChangeDetectionStrategy, Component, input, output } from '@angular/core
     >
       −
     </button>
-    <span class="value">
+    <span class="value" [class.signed]="prefix()" [class.negative]="prefix() === '−'">
       @if (prefix()) {
-        <span class="affix num" aria-hidden="true">{{ prefix() }}</span>
+        <span class="sign num" aria-hidden="true">{{ prefix() }}</span>
       }
       <input
         type="number"
@@ -104,6 +104,25 @@ import { ChangeDetectionStrategy, Component, input, output } from '@angular/core
       font-weight: 600;
       color: var(--text-2);
     }
+    /* A signed number reads as one, "+10" or "−20" (in the penalty color), like the points of the rule list: the sign
+       has the number's type, and the field is as wide as its digits */
+    .signed {
+      gap: 0;
+    }
+    .sign {
+      font-size: 20px;
+      font-weight: 700;
+    }
+    .signed input {
+      field-sizing: content;
+      width: auto;
+      min-width: 2ch;
+      padding: 0 2px;
+    }
+    .negative .sign,
+    .negative input {
+      color: var(--pink);
+    }
   `,
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
@@ -116,7 +135,7 @@ export class Stepper {
   readonly label = input.required<string>();
   readonly lessLabel = input.required<string>();
   readonly moreLabel = input.required<string>();
-  /** A sign before the number ("+", "−"). */
+  /** A sign before the number ("+", "−"); a minus shows the number in the penalty color. */
   readonly prefix = input('');
   /** The unit after the number ("min", "s"). */
   readonly unit = input('');

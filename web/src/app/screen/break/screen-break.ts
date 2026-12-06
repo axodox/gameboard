@@ -181,7 +181,7 @@ export class ScreenBreak {
     const mode =
       game.hotSeatSeconds > 0
         ? this.i18n.t('mode.hotSeat', { seconds: Math.round(game.hotSeatSeconds) })
-        : this.i18n.t('mode.freePlay');
+        : this.i18n.t(game.spySwapSeconds > 0 ? 'mode.freePlay' : 'mode.together');
     return game.spySwapSeconds > 0 ? [length, mode, this.i18n.t('screen.spies')] : [length, mode];
   });
 

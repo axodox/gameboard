@@ -59,10 +59,17 @@ public sealed class SessionService(DataStore store, EventService events, Session
 
     // ----- Referee and teams -----
 
-    public bool IsRefereePinSet(Guid eventId) => events.Get(eventId).RefereePinHash is not null;
+    /// <summary>Whether the referee PIN is set, and the lockout of its sign in.</summary>
+    /// <exception cref="DomainException"><c>event.notFound</c>.</exception>
+    public PinStatus RefereePinStatus(Guid eventId) => PinStatus(eventId, teamId: null);
 
+    /// <summary>Whether the team's PIN is set, and the lockout of its sign in.</summary>
     /// <exception cref="DomainException"><c>event.notFound</c>, <c>team.notFound</c>.</exception>
-    public bool IsTeamPinSet(Guid eventId, Guid teamId) => events.Get(eventId).Team(teamId).PinHash is not null;
+    public PinStatus TeamPinStatus(Guid eventId, Guid teamId) => PinStatus(eventId, teamId);
+
+    private PinStatus PinStatus(Guid eventId, Guid? teamId) => new(
+        Seat.Of(events.Get(eventId), teamId).PinHash is not null,
+        attempts.LockedFor(AttemptKey(eventId, teamId)) is { } left ? SecurityEndpoints.Seconds(left) : null);
 
     /// <summary>The first phone opening the referee link (or the first after a reset) sets the PIN and becomes the referee.</summary>
     /// <param name="deviceId">See <see cref="StartSession"/>. The phone holding the session may send its PIN again (a double tap, a retry after a lost answer) and gets its session back.</param>

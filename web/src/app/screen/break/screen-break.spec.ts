@@ -207,7 +207,7 @@ describe('ScreenBreak', () => {
       }),
     );
     expect(bed.text('.header-right')).toBe('Match 2 of 2 next');
-    expect(bed.texts('.game-chip')).toEqual(['20 min', 'Free play']);
+    expect(bed.texts('.game-chip')).toEqual(['20 min', 'Teams play together']);
     expect(bed.element.querySelector('.description')).toBeNull();
     expect(bed.element.querySelector('.scoring')).toBeNull();
     expect(bed.element.querySelector('.hint')).toBeNull();

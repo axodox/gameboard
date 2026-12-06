@@ -103,4 +103,37 @@ describe('RefereeSignIn', () => {
     clickButton(element, 'Continue to referee controls');
     expect(navigate).toHaveBeenLastCalledWith(['/referee', eventId]);
   });
+
+  it('counts down a lockout which began before the page was opened (a reload)', async () => {
+    const signIn = vi.spyOn(context, 'signIn');
+    await bed.open(eventView({ isRefereePinSet: true }));
+    await create();
+    expect(textOf(element, '.message')).toBe('');
+    bed.http
+      .expectOne(`/api/events/${eventId}/referee/pin`)
+      .flush({ isSet: true, retryAfterSeconds: 42 });
+    await settle(fixture);
+    expect(textOf(element, '.message')).toBe('Too many attempts · try again in 0:42');
+    await enter('999999');
+    expect(element.querySelector<HTMLButtonElement>('.submit')!.disabled).toBe(true);
+    expect(signIn).not.toHaveBeenCalled();
+  });
+
+  it('takes the PIN at once when signing in is not locked, or the server cannot say', async () => {
+    await bed.open(eventView({ isRefereePinSet: true }));
+    await create();
+    bed.http
+      .expectOne(`/api/events/${eventId}/referee/pin`)
+      .flush({ isSet: true, retryAfterSeconds: null });
+    await settle(fixture);
+    await enter('999999');
+    expect(element.querySelector<HTMLButtonElement>('.submit')!.disabled).toBe(false);
+
+    await create();
+    bed.http
+      .expectOne(`/api/events/${eventId}/referee/pin`)
+      .flush(null, { status: 404, statusText: 'Not Found' });
+    await settle(fixture);
+    expect(textOf(element, '.message')).toBe('');
+  });
 });

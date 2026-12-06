@@ -6,6 +6,7 @@ import { I18n, TranslationParams } from '../../core/i18n/i18n';
 import { NumberPipe, TranslatePipe } from '../../core/i18n/pipes';
 import { TranslationKey } from '../../core/i18n/translations/en';
 import { StoredValue } from '../../core/storage/stored-value';
+import { withStreak } from '../../shared/event-texts';
 import { PhoneLayout } from '../../shared/phone-layout/phone-layout';
 import { SlideToConfirm } from '../../shared/slide-to-confirm/slide-to-confirm';
 import { Claims } from '../live/claims';
@@ -104,10 +105,13 @@ export class RefereeCertify {
           rule,
           final,
           adjustment: adjustment ? this.i18n.signed(adjustment) : null,
-          sub:
+          sub: withStreak(
             rule.limit === null
               ? this.t('certify.reportedLine', { count: reported, points })
               : this.t('certify.reportedLineMax', { count: reported, points, limit: rule.limit }),
+            rule,
+            this.i18n,
+          ),
           canDecrease: final > 0,
           canIncrease: rule.limit === null || final < rule.limit,
         };

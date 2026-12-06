@@ -141,13 +141,14 @@ export class LiveConnection {
   }
 
   /**
-   * The browser says it is back online. While reconnecting, an attempt made while it was offline cannot succeed (or
-   * hangs until its timeout), so it is given up for a new one, and the waits start short again: the first attempts
-   * may still fail while the Wi-Fi finishes connecting, and a phone which was offline for a while would otherwise
-   * wait 10 s for the next one.
+   * The browser says it is back online. While connecting (the page's first connection) or reconnecting, an attempt
+   * made while it was offline cannot succeed (or hangs until its timeout), so it is given up for a new one, and the
+   * waits start short again: the first attempts may still fail while the Wi-Fi finishes connecting, and a phone which
+   * was offline for a while would otherwise wait 10 s for the next one.
    */
   private backOnline(): void {
-    if (this.currentState() !== 'reconnecting') {
+    const state = this.currentState();
+    if (state !== 'connecting' && state !== 'reconnecting') {
       this.retryNow();
       return;
     }

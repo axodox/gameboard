@@ -127,6 +127,12 @@
         @if (info.note) {
           <span class="note">{{ info.note }}</span>
         }
+        @if (info.last) {
+          <button type="button" class="btn btn-primary action" (click)="finish()">
+            {{ 'control.finish' | t }}
+          </button>
+          <span class="note">{{ 'control.finishInBreak' | t }}</span>
+        }
       </section>
     }
     @case ('waitingForMatch') {

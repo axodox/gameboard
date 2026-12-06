@@ -59,13 +59,12 @@ describe('EventDetails', () => {
   });
 
   it('locks the start time of a started event, and everything when read only', async () => {
-    await create({ timeLabel: 'agendaEditor.startedAt', timeLocked: true });
+    await create({ timeLabel: 'agendaEditor.startedAt', timeLocked: true, time: '18:02' });
     expect(textsOf(element, '.field-label')[2]).toBe('Started at');
-    expect([name().disabled, description().disabled, time().disabled]).toEqual([
-      false,
-      false,
-      true,
-    ]);
+    // As text in 24 hour time, not in a time field the browser writes its own way ("06:02 PM")
+    expect(time()).toBeNull();
+    expect(textsOf(element, '.started')).toEqual(['18:02']);
+    expect([name().disabled, description().disabled]).toEqual([false, false]);
     await create({ readonly: true });
     expect([name().disabled, description().disabled, time().disabled]).toEqual([true, true, true]);
   });

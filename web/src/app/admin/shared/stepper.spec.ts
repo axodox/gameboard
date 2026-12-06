@@ -43,9 +43,14 @@ describe('Stepper', () => {
 
   it('shows its sign and unit, and no limits by default', async () => {
     await create({ value: 3, prefix: '+', unit: 'min' });
-    expect([...element.querySelectorAll('.affix')].map((a) => a.textContent)).toEqual(['+', 'min']);
+    expect(element.querySelector('.sign')!.textContent).toBe('+');
+    expect([...element.querySelectorAll('.affix')].map((a) => a.textContent)).toEqual(['min']);
+    expect(element.querySelector('.value.signed:not(.negative)')).not.toBeNull();
+    // A minus: the number in the penalty color
+    await create({ value: 20, prefix: '−' });
+    expect(element.querySelector('.value.signed.negative .sign')!.textContent).toBe('−');
     await create({ value: 0 });
-    expect(element.querySelectorAll('.affix').length).toBe(0);
+    expect(element.querySelectorAll('.sign, .affix, .signed').length).toBe(0);
     expect(less().disabled).toBe(true);
     expect(more().disabled).toBe(false);
   });

@@ -123,14 +123,18 @@ export class TeamWaiting {
             : { text: 'waiting.notApproved', kind: 'wait' },
         };
       case 'break':
+        // A start time only when the referee set the match to start at schedule: otherwise it waits for the referee
         return {
           label: t('waiting.break'),
           labelColor: 'var(--yellow)',
-          title: next
-            ? t('waiting.startsAt', { number: next.number, time: this.i18n.timeOfDay(next.scheduledStart ?? next.start) })
-            : t('waiting.breakTitle'),
+          title: !next
+            ? t('waiting.breakTitle')
+            : next.scheduledStart
+              ? t('waiting.startsAt', { number: next.number, time: this.i18n.timeOfDay(next.scheduledStart) })
+              : t('waiting.afterBreak', { number: next.number }),
           countdown: Math.max(0, secondsUntil(view.break!.endsAt, this.now())),
-          text: t('waiting.breakText'),
+          // A break after the last match: no match is coming, the referee finishes the event
+          text: t(next ? 'waiting.breakText' : 'waiting.allPlayedText'),
         };
       case 'waitingForMatch': {
         // A match is waiting to start (else all matches are played)

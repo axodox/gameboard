@@ -171,6 +171,7 @@ export class RefereeSignIn {
       await (setting ? this.context.setPin(pin) : this.context.signIn(pin));
       this.signedInBySetting.set(setting);
     },
+    () => this.context.pinLockout('/referee/pin'),
   );
 
   /** "Continue to referee controls": the event control, or the screen the phone was signed out on. */

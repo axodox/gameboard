@@ -19,7 +19,7 @@ describe('event texts', () => {
       'Hot seat · 90 s rounds',
     );
     expect(gameMode({ ...game, hotSeatSeconds: 0 }, i18n)).toBe('Free play · spies');
-    expect(gameMode({ ...game, hotSeatSeconds: 0, spySwapSeconds: 0 }, i18n)).toBe('Free play');
+    expect(gameMode({ ...game, hotSeatSeconds: 0, spySwapSeconds: 0 }, i18n)).toBe('Teams play together');
   });
 
   it('names agenda items and lengths', () => {

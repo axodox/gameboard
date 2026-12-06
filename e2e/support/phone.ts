@@ -48,6 +48,13 @@ export async function tapUntil(target: Locator, done: Locator): Promise<void> {
   }).toPass();
 }
 
+/** Slides the slider of a form (the only one on its screen, as on the team form) to its end. */
+export async function slideForm(page: Page): Promise<void> {
+  const slider = page.locator('app-slide-to-confirm');
+  const width = (await slider.boundingBox())!.width;
+  await touchDrag(page, slider.getByRole('slider'), width);
+}
+
 /** Taps the button named `name`, which opens a sheet, until the sheet shows (see `tapUntil`). */
 export async function openSheet(page: Page, name: string | RegExp): Promise<void> {
   await expect(async () => {

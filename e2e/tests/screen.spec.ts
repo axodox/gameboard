@@ -1,6 +1,6 @@
 import { expect, Page, test, TestInfo } from '@playwright/test';
 import { api, createEvent, Referee, renameEvent, TeamPhone } from '../support/server';
-import { expectNoScrolling, screenSizes as screens } from '../support/screen';
+import { expectNoScrolling, screenSizes as screens, skipMinute } from '../support/screen';
 
 /** Keeps a screenshot of the screen with the test's results (to look at, not compared). */
 async function shoot(page: Page, info: TestInfo, name: string): Promise<void> {
@@ -49,15 +49,6 @@ async function expectSoundButtonClear(page: Page): Promise<void> {
     // The button's own icon and text
     .filter((other) => other.left < box.x || other.right > box.x + box.width);
   expect(covered).toEqual([]);
-}
-
-/**
- * Moves the page's clock a minute and a second past the server's time of the last view, so the result of a
- * certified match gives way to the break (the timers keep running, the connection stays).
- */
-async function skipMinute(page: Page): Promise<void> {
-  const now = await page.evaluate(() => Date.now());
-  await page.clock.setFixedTime(now + 61_000);
 }
 
 for (const { width, height, scale } of screens) {
@@ -111,7 +102,7 @@ for (const { width, height, scale } of screens) {
         await expect(page.getByText(name, { exact: true })).toBeVisible();
       }
       await expect(page.getByText('Match 1 · Hot seat · spies')).toBeVisible();
-      await expect(page.getByText('Match 2 · Free play')).toBeVisible();
+      await expect(page.getByText('Match 2 · Teams play together')).toBeVisible();
       await expect(page.getByText(/approx\.$/)).toBeVisible();
       // The QR code is square and large enough to scan from the room
       const code = (await page
@@ -196,7 +187,7 @@ for (const { width, height, scale } of screens) {
       await shoot(page, info, 'match-end');
 
       // A minute later the break takes over
-      await skipMinute(page);
+      await skipMinute(page, page.locator('.center-label', { hasText: 'Break' }));
       await expect(page.locator('.center-label')).toHaveText('Break');
       await expect(page.getByText('Match 2 of 2 next')).toBeVisible();
       await expect(page.getByText('Event standings')).toBeVisible();
@@ -209,8 +200,7 @@ for (const { width, height, scale } of screens) {
       await expect(
         page.getByRole('heading', { name: 'Team Orange wins the match!' }),
       ).toBeVisible();
-      await skipMinute(page);
-      await expect(page.getByText('Starting soon')).toBeVisible();
+      await skipMinute(page, page.getByText('Starting soon'));
       await expect(page.getByText('Break time is up · Match 2 of 2 next')).toBeVisible();
       await expectNoScrolling(page, width, height);
       await shoot(page, info, 'starting-soon');
@@ -355,7 +345,7 @@ for (const { width, height, scale } of screens) {
       await shoot(page, info, 'sound-match-end');
 
       // The break with its agenda
-      await skipMinute(page);
+      await skipMinute(page, page.locator('.center-label', { hasText: 'Break' }));
       await expect(page.locator('.center-label')).toHaveText('Break');
       await expectSoundButtonClear(page);
       await client.dispose();

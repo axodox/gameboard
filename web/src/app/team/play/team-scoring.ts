@@ -4,10 +4,12 @@ import { MemberView, RuleScoreView, RuleView } from '../../core/api/models';
 import { withAlpha } from '../../core/color/color';
 import { I18n } from '../../core/i18n/i18n';
 import { ClockPipe, NumberPipe, TranslatePipe } from '../../core/i18n/pipes';
+import { TranslationKey } from '../../core/i18n/translations/en';
 import { newId } from '../../core/ids';
 import { secondsUntil, serverClock } from '../../core/live/server-clock';
 import { Clock } from '../../core/time/clock';
 import { Avatar } from '../../shared/avatar/avatar';
+import { withStreak } from '../../shared/event-texts';
 import { PhoneLayout } from '../../shared/phone-layout/phone-layout';
 import { TeamContext } from '../team-context';
 import { ScoreQueue } from './score-queue';
@@ -82,6 +84,14 @@ export class TeamScoring {
   protected readonly glow = computed(() => withAlpha(this.team().color, 0.2));
   protected readonly game = computed(() => this.match().game);
   protected readonly hotSeat = computed(() => this.game().hotSeatSeconds > 0);
+  /** How a game without hot seat is played: "Free play" (with spies) or "Teams play together". */
+  protected readonly freePlayLabel = computed<TranslationKey>(() =>
+    this.game().spySwapSeconds > 0 ? 'mode.freePlay' : 'mode.together',
+  );
+  /** "+" opens "Who scored?" (without hot seat): the game has an action counted per member. */
+  protected readonly picksWhoScored = computed(() =>
+    this.game().rules.some((rule) => rule.isPerMember && countedTypes.has(rule.type)),
+  );
   protected readonly locked = computed(() => this.view().phase !== 'matchRunning');
 
   /**
@@ -175,9 +185,9 @@ export class TeamScoring {
     return value === 0 ? '±0' : this.i18n.signed(value);
   }
 
-  /** "+10 each", "−20 each". */
+  /** "+10 each", "−20 each", "+50 each · 5 × Enemies defeated within 10 s". */
   protected points(rule: RuleView): string {
-    return this.i18n.t('scoring.each', { points: this.i18n.signed(rule.points) });
+    return withStreak(this.i18n.t('scoring.each', { points: this.i18n.signed(rule.points) }), rule, this.i18n);
   }
 
   /** "+200 · first team +100", "+300 · ends the game". */

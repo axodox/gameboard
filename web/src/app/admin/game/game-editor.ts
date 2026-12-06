@@ -16,6 +16,7 @@ import { TranslationKey } from '../../core/i18n/translations/en';
 import { formatSigned } from '../../core/i18n/format';
 import { gameIconNames, GameIcon, ruleTypeLooks } from '../shared/icons';
 import { Stepper } from '../shared/stepper';
+import { streakText } from '../../shared/event-texts';
 import {
   defaultRoundSeconds,
   defaultSpySeconds,
@@ -310,13 +311,10 @@ export class GameEditor {
   /** "5 × Enemies defeated within 10 s". */
   private streakText(streak: NonNullable<RuleDocument['streak']>): string {
     const base = this.game().rules.find((rule) => rule.id === streak.baseRuleId);
-    return this.i18n.t('gameEditor.streakText', {
-      count: streak.count,
-      action: base
-        ? base.name || this.i18n.t('gameEditor.newRule')
-        : this.i18n.t('gameEditor.pickAction'),
-      seconds: streak.windowSeconds,
-    });
+    const action = base
+      ? base.name || this.i18n.t('gameEditor.newRule')
+      : this.i18n.t('gameEditor.pickAction');
+    return streakText({ action, count: streak.count, windowSeconds: streak.windowSeconds }, this.i18n);
   }
 }
 

@@ -21,7 +21,13 @@ import { doubleTapMs, TeamScoring } from './team-scoring';
 
 const coins = rule({ id: 'r1', name: 'Coins', points: 10, isPerMember: true });
 const fell = rule({ id: 'r2', name: 'Fell off', type: 'negative', points: -20, limit: 2 });
-const streak = rule({ id: 'r3', name: 'Streak', type: 'streak', points: 5 });
+const streak = rule({
+  id: 'r3',
+  name: 'Streak',
+  type: 'streak',
+  points: 5,
+  streak: { action: 'Coins', count: 3, windowSeconds: 30 },
+});
 const castle = rule({ id: 'o1', name: 'Castle', type: 'objective', points: 200, firstTeamBonus: 100 });
 const finish = rule({ id: 'o2', name: 'Finish', type: 'finish', points: 300 });
 const flag = rule({ id: 'o3', name: 'Flag', type: 'objective', points: 50 });
@@ -166,6 +172,9 @@ describe('TeamScoring', () => {
     await create(free('2026-12-06T17:00:45Z'));
     expect(element.querySelector('.seat')).toBeNull();
     expect(textOf(element, '.free .label')).toBe('Free play');
+    expect(textOf(element, '.free .text')).toBe(
+      'Everyone plays at once. After tapping + on a player action, pick who scored.',
+    );
     expect(textOf(element, '.free .spy')).toBe('Bence is spying on Team Blue · swap in 0:45');
 
     // A break in the match holds the swap like the clock: the server pushes the swap back by the break
@@ -199,11 +208,24 @@ describe('TeamScoring', () => {
     expect(element.querySelector('.free .spy')).toBeNull();
   });
 
+  it('says the teams play together without spies, and asks who scored only for per member actions', async () => {
+    await create(
+      scoringView((match) => {
+        match.game = { ...match.game, hotSeatSeconds: 0, spySwapSeconds: 0, rules: [fell, castle] };
+        match.teams[0].rules = [ruleScore(fell.id), ruleScore(castle.id)];
+        match.teams[0].members = [];
+      }),
+    );
+    expect(textOf(element, '.free .label')).toBe('Teams play together');
+    expect(textOf(element, '.free .text')).toBe('Everyone plays at once.');
+  });
+
   it('counts the actions at once, with their limits', async () => {
     await create(scoringView());
     expect(textsOf(element, '.rule:not(.objective) .rule-name')).toEqual(['Coins', 'Fell off', 'Streak']);
     expect(textOf(row('Coins'), '.rule-points')).toBe('+10 each');
     expect(textOf(row('Fell off'), '.rule-points')).toBe('−20 each max 2');
+    expect(textOf(row('Streak'), '.rule-points')).toBe('+5 each · 3 × Coins within 30 s');
     expect(row('Fell off').querySelector('.rule-points.negative')).not.toBeNull();
     expect(plus('Fell off').classList.contains('negative')).toBe(true);
     expect(minus('Coins').disabled).toBe(true);

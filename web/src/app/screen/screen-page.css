@@ -1,15 +1,18 @@
-/* The screens lie between the canvases of the effects (behind: 0, in front: 2), the sound prompt above them all */
+/*
+ * The screens lie between the canvases of the effects (behind: 0, in front: 2), the sound prompt above them all. A
+ * screen makes no stacking context of its own, so the names and labels next to burning members can go above the
+ * flames in front (z-index 3, see ScreenMember); the frosted panels of the scoreboard keep their content below them.
+ */
 app-event-start,
 app-scoreboard,
 app-screen-break,
 app-match-end,
 app-results {
   position: relative;
-  z-index: 1;
 }
 .sound-backdrop,
 .sound-button {
-  z-index: 3;
+  z-index: 4;
 }
 
 /* "Tap to enable sound": the browser plays the hot seat sounds only after a tap or a click on the page */

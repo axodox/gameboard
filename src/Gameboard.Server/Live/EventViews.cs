@@ -85,7 +85,11 @@ public static class EventViews
         game.Id, game.Name, game.Description, game.Icon,
         game.MatchLength.TotalSeconds, game.HotSeatInterval.TotalSeconds, game.SpySwapInterval.TotalSeconds,
         game.ActiveRules.Select(rule => new RuleView(rule.Id, rule.Name, rule.Description, rule.Icon, rule.Type, rule.Points,
-            rule.IsPerMember, rule.Limit, rule.FirstTeamBonus)).ToList());
+            rule.IsPerMember, rule.Limit, rule.FirstTeamBonus, Streak(game, rule))).ToList());
+
+    /// <summary>The streak of a streak rule; its action is one of the game's rules (<see cref="Game.Validate"/>).</summary>
+    private static StreakView? Streak(Game game, ScoringRule rule) =>
+        rule.Streak is { } streak ? new StreakView(game.Rule(streak.BaseRuleId).Name, streak.Count, streak.WindowSeconds) : null;
 
     private static AgendaItemView Item(GameEvent ev, ScheduledItem scheduled, Dictionary<Guid, int> numbers, ViewRole role)
     {

@@ -1,6 +1,7 @@
 import { computed, effect, inject, signal, untracked } from '@angular/core';
 import { ApiClient, CommandMethod } from '../api/api-client';
 import { ApiError } from '../api/api-error';
+import { PinStatus } from '../api/models';
 import { SessionStore } from '../session/session-store';
 import { LiveConnection } from './live-connection';
 
@@ -98,6 +99,18 @@ export abstract class PhoneContext {
         resolve();
       }, shownTimeoutMs);
     });
+  }
+
+  /**
+   * The seconds left of a lockout of the PIN sign in whose status is at `path` (under the event's API) after too many
+   * wrong PINs; null when it is not locked, or the server cannot say (the sign in says so when it is tried).
+   */
+  async pinLockout(path: string): Promise<number | null> {
+    try {
+      return (await this.api.get<PinStatus>(this.url(path))).retryAfterSeconds;
+    } catch {
+      return null;
+    }
   }
 
   /** Keeps the token of a sign in: the phone follows the view of its role from now on. */

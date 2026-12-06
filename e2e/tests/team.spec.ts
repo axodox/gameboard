@@ -5,17 +5,9 @@ import {
   resetTeamPin,
   storeTeamSession,
   testPhoto,
-  touchDrag,
   touchMove,
 } from '../support/server';
-import { enterPin, newPhone as otherPhone } from '../support/phone';
-
-/** Slides the slider of the screen to its end. */
-async function slide(page: Page): Promise<void> {
-  const slider = page.locator('app-slide-to-confirm');
-  const width = (await slider.boundingBox())!.width;
-  await touchDrag(page, slider.getByRole('slider'), width);
-}
+import { enterPin, newPhone as otherPhone, slideForm } from '../support/phone';
 
 test.describe('team controller', () => {
   test('creates a team with members and a photo, and waits for the referee', async ({ page, baseURL }) => {
@@ -58,7 +50,7 @@ test.describe('team controller', () => {
     await touchMove(page, page.getByRole('button', { name: 'Move Ádám (arrow keys)' }), 0, -70);
     await expect(page.locator('app-member-list .name')).toHaveText(['Ádám', 'Zoé']);
 
-    await slide(page);
+    await slideForm(page);
     await expect(page.getByText('Team created · it is on the scoreboard now')).toBeVisible();
     await page.getByRole('button', { name: 'Continue to the team controller' }).click();
     await expect(page.getByRole('heading', { name: 'Green Machine' })).toBeVisible();
@@ -147,7 +139,7 @@ test.describe('team controller', () => {
     await page.reload();
     await expect(page.locator('.unsaved')).toContainText('hot seat order changed');
     await expect(page.locator('app-member-list .name').first()).toHaveText('Bence');
-    await slide(page);
+    await slideForm(page);
     await expect(page.getByText('Saved · the scoreboard and hot seat are updated')).toBeVisible();
     expect((await referee.view()).teams[0].members.map((m) => m.name)).toEqual([
       'Bence',
@@ -165,7 +157,7 @@ test.describe('team controller', () => {
     await expect(page.locator('app-member-list .note').first()).toHaveText('Playing now');
     await page.getByRole('switch', { name: 'Csilla active' }).uncheck();
     await expect(page.locator('.unsaved')).toContainText('Csilla switched off');
-    await slide(page);
+    await slideForm(page);
     await expect(page.getByText('Saved · the scoreboard and hot seat are updated')).toBeVisible();
     await expect(page.getByRole('switch', { name: 'Csilla active' })).not.toBeChecked();
     expect((await referee.view()).teams[0].members.find((m) => m.name === 'Csilla')!.isActive).toBe(false);
@@ -199,7 +191,7 @@ test.describe('team controller', () => {
     await other.getByRole('button', { name: 'Add member' }).tap();
     await other.getByLabel('Name', { exact: true }).fill('Fanni');
     await other.getByRole('button', { name: 'Add to team' }).tap();
-    await slide(other);
+    await slideForm(other);
     await expect(other.getByText('Saved · the scoreboard and hot seat are updated')).toBeVisible();
 
     // The first phone signs in again: its old draft is gone, Fanni stays
@@ -333,12 +325,12 @@ test.describe('team controller', () => {
     await expect(page.locator('.hero .label')).toHaveText('Break');
     await expect(page.locator('.hero .big')).toHaveText(/^(10:00|9:\d\d)$/);
     await expect(page.locator('.next-title')).toHaveText('Match 2 · Free for all');
-    await expect(page.locator('.next-mode')).toHaveText('Free play');
+    await expect(page.locator('.next-mode')).toHaveText('Teams play together');
     await expect(page.locator('.standing .total')).toHaveText(['10', '0']);
 
     // Free play: who scored?
     await referee.send('POST', '/match/start');
-    await expect(page.getByText('Free play', { exact: true })).toBeVisible();
+    await expect(page.getByText('Teams play together', { exact: true })).toBeVisible();
     await row('Coins').getByRole('button', { name: 'Add one Coins' }).tap();
     const sheet = page.getByRole('dialog', { name: 'Who scored?' });
     await expect(sheet).toBeVisible();
