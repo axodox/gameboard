@@ -124,6 +124,14 @@ public sealed class HostFixture : IAsyncDisposable
         return listener;
     }
 
+    /// <summary>Takes a port on IPv4 only (<c>0.0.0.0</c>), as many servers do (Python's http.server, Node).</summary>
+    public static TcpListener OccupyIPv4(int port)
+    {
+        var listener = new TcpListener(IPAddress.Any, port);
+        listener.Start();
+        return listener;
+    }
+
     /// <summary>
     /// Advances the fake time in steps until <paramref name="task"/> completes, so file operations retrying a locked
     /// file give up. The short real delay lets continuations run between the steps.
@@ -234,6 +242,22 @@ public sealed class FakeShell : IDesktopShell
     {
         Dialogs.Add(dialog);
         return Task.FromResult(Answer);
+    }
+
+    /// <summary>The certificates this PC trusts.</summary>
+    public List<byte[]> Trusted { get; } = [];
+
+    /// <summary>What the security warning of Windows answers ("Yes": true), or the error adding the certificate fails with.</summary>
+    public bool TrustAnswer { get; set; } = true;
+    public Exception? TrustError { get; set; }
+
+    public bool IsTrusted(byte[] certificate) => Trusted.Any(trusted => trusted.SequenceEqual(certificate));
+
+    public Task<bool> TrustAsync(byte[] certificate)
+    {
+        if (TrustError is not null) return Task.FromException<bool>(TrustError);
+        if (TrustAnswer) Trusted.Add(certificate);
+        return Task.FromResult(TrustAnswer);
     }
 }
 

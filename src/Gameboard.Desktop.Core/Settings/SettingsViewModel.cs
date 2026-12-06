@@ -37,6 +37,10 @@ public sealed class SettingsViewModel : ObservableObject, IDisposable
     private HostStatus status;
     private bool pinResetHere;
 
+    /// <summary>The root certificate <see cref="certificateTrusted"/> was read for (Windows is asked once per certificate).</summary>
+    private RootCertificate? checkedCertificate;
+    private bool certificateTrusted;
+
     private DesktopTexts texts = DesktopTexts.En;
     private string statusTitle = "";
     private string statusDetail = "";
@@ -59,18 +63,19 @@ public sealed class SettingsViewModel : ObservableObject, IDisposable
         this.time = time;
         Version = version;
         status = host.Status();
-        portText = PortString(status.Port);
+        portText = PortTextOf(status);
         CopyAddressCommand = new AsyncCommand(CopyAddressAsync, () => IsRunning);
         OpenScoreboardCommand = new AsyncCommand(OpenScoreboardAsync, () => IsRunning);
         RetryCommand = new AsyncCommand(host.StartAsync, () => IsFailed);
         ApplyPortCommand = new AsyncCommand(ApplyPortAsync, () => CanApplyPort);
         ExportCertificateCommand = new AsyncCommand(ExportCertificateAsync, () => IsRunning);
+        TrustCertificateCommand = new AsyncCommand(TrustCertificateAsync, () => IsTrustOffered);
         ResetAdminPinCommand = new AsyncCommand(ResetAdminPinAsync, () => IsRunning && status.AdminPinSet);
         ExportCommand = new AsyncCommand(ExportAsync, () => status.IsLoaded);
         ImportCommand = new AsyncCommand(ImportAsync, () => IsRunning || IsFailed);
         OpenDataFolderCommand = new AsyncCommand(OpenDataFolderAsync);
         ShowInFolderCommand = new AsyncCommand(ShowInFolderAsync, () => messageFile is not null);
-        commands = [CopyAddressCommand, OpenScoreboardCommand, RetryCommand, ApplyPortCommand, ExportCertificateCommand, ResetAdminPinCommand, ExportCommand, ImportCommand, ShowInFolderCommand];
+        commands = [CopyAddressCommand, OpenScoreboardCommand, RetryCommand, ApplyPortCommand, ExportCertificateCommand, TrustCertificateCommand, ResetAdminPinCommand, ExportCommand, ImportCommand, ShowInFolderCommand];
 
         Refresh();
         host.Changed += OnHostChanged;
@@ -152,6 +157,7 @@ public sealed class SettingsViewModel : ObservableObject, IDisposable
         {
             Set(ref portText, value);
             OnPropertyChanged(nameof(IsPortWarningShown));
+            OnPropertyChanged(nameof(IsPortInvalid));
             ApplyPortCommand.Refresh();
         }
     }
@@ -159,11 +165,17 @@ public sealed class SettingsViewModel : ObservableObject, IDisposable
     /// <summary>The text box holds another valid port than the website's: "Apply" restarts it.</summary>
     public bool IsPortWarningShown => NewPort is not null;
 
+    /// <summary>The text box holds no valid port: <see cref="PortHint"/> shows under it (why "Apply" is disabled).</summary>
+    public bool IsPortInvalid => status.IsLoaded && TypedPort is null;
+
+    public string PortHint => T.Format(T.PortInvalid, MinPort, MaxPort);
+
+    /// <summary>The port typed, if it is a valid one.</summary>
+    private int? TypedPort =>
+        int.TryParse(portText, NumberStyles.None, CultureInfo.InvariantCulture, out var port) && port is >= MinPort and <= MaxPort ? port : null;
+
     /// <summary>The port typed, if it is a valid one other than the website's.</summary>
-    private int? NewPort =>
-        int.TryParse(portText, NumberStyles.None, CultureInfo.InvariantCulture, out var port) && port is >= MinPort and <= MaxPort && port != status.Port
-            ? port
-            : null;
+    private int? NewPort => TypedPort is { } port && port != status.Port ? port : null;
 
     private bool CanApplyPort => status.IsLoaded && IsPortWarningShown;
 
@@ -178,6 +190,11 @@ public sealed class SettingsViewModel : ObservableObject, IDisposable
     }
 
     public AsyncCommand ExportCertificateCommand { get; }
+
+    /// <summary>The website runs and this PC does not trust its root certificate yet: "Trust on this PC" shows.</summary>
+    public bool IsTrustOffered => status.Certificate is not null && !certificateTrusted;
+
+    public AsyncCommand TrustCertificateCommand { get; }
 
     public string AdminPinDescription
     {
@@ -233,9 +250,17 @@ public sealed class SettingsViewModel : ObservableObject, IDisposable
     {
         var previous = status;
         status = host.Status();
-        // The port changed (applied here, or imported): the number box shows the new one
-        if (status.Port != previous.Port) PortText = PortString(status.Port);
+        // The port changed (applied here, or imported), or the data was loaded: the box shows the port of the data
+        if (status.Port != previous.Port || status.IsLoaded != previous.IsLoaded) PortText = PortTextOf(status);
         if (status.AdminPinSet) pinResetHere = false;
+        // A message is in the language it was written in: it would stay in the old one
+        if (status.Language != previous.Language) IsMessageOpen = false;
+        if (status.Certificate is { } current && !ReferenceEquals(current, checkedCertificate))
+        {
+            // A new start, or an import which brought another root
+            checkedCertificate = current;
+            certificateTrusted = shell.IsTrusted(current.Content);
+        }
 
         T = DesktopTexts.Of(status.Language);
         StatusTitle = status.State switch
@@ -259,12 +284,20 @@ public sealed class SettingsViewModel : ObservableObject, IDisposable
         };
         CopyLabel = time.GetUtcNow() < copiedUntil ? T.Copied : T.CopyAddress;
         CertificateDescription = status.Certificate is { } certificate
-            ? T.Format(T.CertificateDescription, certificate.Expires.Year)
+            ? $"{T.Format(T.CertificateDescription, certificate.Expires.Year)} {(certificateTrusted ? T.CertificateTrusted : T.CertificateNotTrusted)}"
             : T.CertificateNotLoaded;
-        AdminPinDescription = status.AdminPinSet ? T.AdminPinSet : pinResetHere ? T.AdminPinWasReset : T.AdminPinNotSet;
+        // Without the data the defaults would show, which may well be wrong
+        AdminPinDescription = !status.IsLoaded ? T.AdminPinUnknown
+            : status.AdminPinSet ? T.AdminPinSet
+            : pinResetHere ? T.AdminPinWasReset
+            : T.AdminPinNotSet;
         AboutTitle = T.Format(T.AboutTitle, Version);
 
-        foreach (var property in new[] { nameof(IsRunning), nameof(IsFailed), nameof(IsBusy), nameof(LanguageIndex), nameof(CanChangeSettings), nameof(IsPortWarningShown) })
+        foreach (var property in new[]
+                 {
+                     nameof(IsRunning), nameof(IsFailed), nameof(IsBusy), nameof(LanguageIndex), nameof(CanChangeSettings), nameof(IsPortWarningShown),
+                     nameof(IsPortInvalid), nameof(PortHint), nameof(IsTrustOffered)
+                 })
             OnPropertyChanged(property);
         foreach (var command in commands) command.Refresh();
     }
@@ -277,7 +310,8 @@ public sealed class SettingsViewModel : ObservableObject, IDisposable
 
     private void OnHostChanged(object? sender, EventArgs e) => shell.Post(Refresh);
 
-    private static string PortString(int port) => port.ToString(CultureInfo.InvariantCulture);
+    /// <summary>The port of the data, nothing while it is not loaded (the default port would show, not the one of the data).</summary>
+    private static string PortTextOf(HostStatus status) => status.IsLoaded ? status.Port.ToString(CultureInfo.InvariantCulture) : "";
 
     private string RunningDetail()
     {
@@ -329,8 +363,14 @@ public sealed class SettingsViewModel : ObservableObject, IDisposable
         var port = NewPort!.Value;
         await RunAsync(async () =>
         {
-            if (await host.ChangePortAsync(port)) ShowMessage(MessageSeverity.Success, T.Format(T.PortChanged, port));
-            else ShowMessage(MessageSeverity.Error, T.Format(T.PortRefused, port, host.Status().Port));
+            if (await host.ChangePortAsync(port) is not { } failure)
+            {
+                ShowMessage(MessageSeverity.Success, T.Format(T.PortChanged, port));
+                return;
+            }
+            // Blames the port only when it was the problem, and says where the website runs only if it runs
+            var text = failure.Kind == FailureKind.PortUnavailable ? T.Format(T.PortRefused, port) : T.Format(T.PortNotKept, port, FailureText(failure));
+            ShowMessage(MessageSeverity.Error, host.State == WebsiteState.Running ? $"{text} {T.Format(T.PortStays, host.Status().Port)}" : text);
         }, T.SaveFailed);
         Refresh();
     }
@@ -345,6 +385,19 @@ public sealed class SettingsViewModel : ObservableObject, IDisposable
             await File.WriteAllBytesAsync(path, certificate);
             ShowMessage(MessageSeverity.Success, T.Format(T.CertificateExported, path), path);
         }, T.CertificateFailed);
+    }
+
+    private async Task TrustCertificateAsync()
+    {
+        var certificate = status.Certificate!.Content;
+        await RunAsync(async () =>
+        {
+            // Declined in Windows' own dialog: nothing to say
+            if (await shell.TrustAsync(certificate)) ShowMessage(MessageSeverity.Success, T.CertificateTrustedNow);
+        }, T.TrustFailed);
+        // Asks Windows again, whatever happened
+        checkedCertificate = null;
+        Refresh();
     }
 
     private async Task ResetAdminPinAsync()
@@ -364,7 +417,7 @@ public sealed class SettingsViewModel : ObservableObject, IDisposable
         if (await shell.PickSaveFileAsync(name, T.ZipFileType, ".zip") is not { } path) return;
         await RunAsync(async () =>
         {
-            var size = await ExportToAsync(path);
+            var size = await SaveAsync(path, host.ExportAsync);
             ShowMessage(MessageSeverity.Success, T.Format(T.DataExported, path, T.Size(size)), path);
         }, T.ExportFailed);
     }
@@ -372,8 +425,8 @@ public sealed class SettingsViewModel : ObservableObject, IDisposable
     private async Task ImportAsync()
     {
         if (await shell.PickOpenFileAsync(".zip") is not { } path) return;
-        // Without loaded data there is nothing to back up
-        var dialog = new ConfirmDialog(T.ImportTitle, T.ImportText, T.ImportAction, T.Cancel, Path.GetFileName(path), status.IsLoaded ? T.ImportBackup : null);
+        // Also when the data could not be loaded: the backup then holds its files as they are
+        var dialog = new ConfirmDialog(T.ImportTitle, T.ImportText, T.ImportAction, T.Cancel, Path.GetFileName(path), T.ImportBackup);
         var choice = await shell.ConfirmAsync(dialog);
         if (!choice.Confirmed) return;
 
@@ -384,30 +437,35 @@ public sealed class SettingsViewModel : ObservableObject, IDisposable
             if (!await RunAsync(async () =>
             {
                 Directory.CreateDirectory(shell.DownloadsFolder);
-                await ExportToAsync(backup);
+                await SaveAsync(backup, host.BackupAsync);
             }, T.BackupFailed)) return;
         }
-        var saved = backup is null ? "" : T.Format(T.BackupSaved, backup);
         await RunAsync(async () =>
         {
-            await ImportFileAsync(path);
-            ShowMessage(MessageSeverity.Success, saved + T.DataImported, backup);
-        }, T.ImportFailed, backup, saved);
+            var started = await ImportFileAsync(path);
+            // In the language of the imported settings
+            Refresh();
+            // The imported settings may name a port in use on this PC: the status says what to do
+            ShowMessage(started ? MessageSeverity.Success : MessageSeverity.Error, Saved(backup) + (started ? T.DataImported : T.ImportedNotStarted), backup);
+        }, T.ImportFailed, backup, Saved(backup));
         Refresh();
     }
 
-    private async Task ImportFileAsync(string path)
+    /// <summary>"Backup saved to …" before the outcome of an import, if a backup was made.</summary>
+    private string Saved(string? backup) => backup is null ? "" : T.Format(T.BackupSaved, backup);
+
+    private async Task<bool> ImportFileAsync(string path)
     {
         await using var zip = File.OpenRead(path);
-        await host.ImportAsync(zip);
+        return await host.ImportAsync(zip);
     }
 
-    /// <summary>Exports the data to a file, which is deleted if the export fails (no half written zip). Returns its size.</summary>
-    private async Task<long> ExportToAsync(string path)
+    /// <summary>Writes a zip to a file, which is deleted if writing fails (no half written zip). Returns its size.</summary>
+    private static async Task<long> SaveAsync(string path, Func<Stream, Task> write)
     {
         try
         {
-            return await WriteExportAsync(path);
+            return await WriteAsync(path, write);
         }
         catch
         {
@@ -416,10 +474,10 @@ public sealed class SettingsViewModel : ObservableObject, IDisposable
         }
     }
 
-    private async Task<long> WriteExportAsync(string path)
+    private static async Task<long> WriteAsync(string path, Func<Stream, Task> write)
     {
         await using var file = File.Create(path);
-        await host.ExportAsync(file);
+        await write(file);
         return file.Length;
     }
 

@@ -3,7 +3,7 @@ import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { I18n } from '../../core/i18n/i18n';
 import { LiveConnection, LiveState } from '../../core/live/live-connection';
-import { Audience, ConnectionOverlay } from './connection-overlay';
+import { Audience, ConnectionOverlay, movedHintAttempt } from './connection-overlay';
 
 /** The signals of a live connection the popups read. */
 class FakeLive {
@@ -78,6 +78,26 @@ describe('ConnectionOverlay', () => {
 
     await show('reconnecting', { attempt: 3, retryIn: null });
     expect(text('.status')).toBe('Attempt 3 · connecting…');
+  });
+
+  it('says what to do if the website moved, after a few attempts', async () => {
+    await show('reconnecting', { attempt: movedHintAttempt - 1, retryIn: 8 });
+    expect(element.querySelector('.moved')).toBeNull();
+
+    await show('reconnecting', { attempt: movedHintAttempt, retryIn: 10 });
+    expect(text('.moved')).toBe(
+      "Still no connection? If the organizer changed the website's address, scan the QR code again.",
+    );
+    await show('reconnecting', { attempt: movedHintAttempt, retryIn: 10, audience: 'referee' });
+    expect(text('.moved')).toContain('scan the QR code again');
+    await show('reconnecting', { attempt: movedHintAttempt, retryIn: 10, audience: 'screen' });
+    expect(text('.moved')).toContain('open this page again at the new address');
+    await show('reconnecting', { attempt: movedHintAttempt, retryIn: 10, audience: 'admin' });
+    expect(text('.moved')).toContain('open this page again at the new address');
+
+    TestBed.inject(I18n).use('hu');
+    await fixture.whenStable();
+    expect(text('.moved')).toContain('nyisd meg újra az oldalt az új címen');
   });
 
   it('words Reconnecting for each screen', async () => {

@@ -14,8 +14,15 @@ interface EndedTexts {
 export type Audience = 'screen' | 'team' | 'referee' | 'admin';
 
 /**
+ * From this reconnect attempt on (about 15 s without the server) the popup also says what to do if the website
+ * moved: after a port change in the settings window the page keeps trying its old address for good.
+ */
+export const movedHintAttempt = 5;
+
+/**
  * The popups of the live connection (`LiveConnection` of the page), over a dimmed page:
  * - "Reconnecting…" with the attempt and the countdown, which goes away on its own once the connection is back;
+ *   after a few attempts also what to do if the website moved to another port;
  * - "Signed in on another phone" (or "Signed out" when the session ended or is not valid), with "Sign in again"
  *   (`signInAgain`);
  *   The page can add its own lines below the text (content projection), e.g. what it could not send.
@@ -40,6 +47,9 @@ export type Audience = 'screen' | 'team' | 'referee' | 'admin';
             <span class="spinner" aria-hidden="true"></span>
             <span id="live-title" class="title num">{{ 'live.reconnecting' | t }}</span>
             <span id="live-text" class="text">{{ reconnectingText() | t }}</span>
+            @if (live.attempt() >= movedHintAttempt) {
+              <span class="text moved">{{ movedText() | t }}</span>
+            }
             <span class="status num" aria-live="polite">
               @if (live.retryIn(); as seconds) {
                 {{ 'live.retryIn' | t: { attempt: live.attempt(), seconds } }}
@@ -218,6 +228,13 @@ export class ConnectionOverlay {
 
   protected readonly reconnectingText = computed(
     () => `live.reconnecting.${this.audience()}` as TranslationKey,
+  );
+  protected readonly movedHintAttempt = movedHintAttempt;
+  /** Phones scan the QR code of the new address; the big screen and the admin pages are opened at it. */
+  protected readonly movedText = computed<TranslationKey>(() =>
+    this.audience() === 'team' || this.audience() === 'referee'
+      ? 'live.moved.phone'
+      : 'live.moved.page',
   );
 
   /** The texts of an ended connection, and whether it ended because the event is gone (else: sign in again). */

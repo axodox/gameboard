@@ -53,13 +53,17 @@ public sealed class SettingsViewModelTests : IAsyncLifetime
         Assert.Equal("Gameboard 1.2.3", Model.AboutTitle);
         Assert.Equal("1.2.3", Model.Version);
         Assert.Equal(["English", "Magyar"], Model.LanguageNames);
-        Assert.Equal("7100", Model.PortText);
+        // Not the defaults: the data is not loaded yet
+        Assert.Equal("", Model.PortText);
+        Assert.False(Model.IsPortInvalid);
+        Assert.Equal("Unknown until the data is loaded.", Model.AdminPinDescription);
         Assert.Equal(Host.DataFolder, Model.DataFolder);
         Assert.Equal("Self-signed, created on first start. Install it on the event phones so they trust the website.", Model.CertificateDescription);
+        Assert.False(Model.IsTrustOffered);
         foreach (var command in new[]
                  {
-                     Model.CopyAddressCommand, Model.OpenScoreboardCommand, Model.RetryCommand, Model.ApplyPortCommand,
-                     Model.ExportCertificateCommand, Model.ResetAdminPinCommand, Model.ExportCommand, Model.ImportCommand, Model.ShowInFolderCommand
+                     Model.CopyAddressCommand, Model.OpenScoreboardCommand, Model.RetryCommand, Model.ApplyPortCommand, Model.ExportCertificateCommand,
+                     Model.TrustCertificateCommand, Model.ResetAdminPinCommand, Model.ExportCommand, Model.ImportCommand, Model.ShowInFolderCommand
                  })
             Assert.False(command.CanExecute(null));
         Assert.True(Model.OpenDataFolderCommand.CanExecute(null));
@@ -79,7 +83,9 @@ public sealed class SettingsViewModelTests : IAsyncLifetime
         Assert.True(Model.IsRunning);
         Assert.False(Model.IsBusy);
         Assert.True(Model.CanChangeSettings);
-        Assert.Equal($"Self-signed, created on first start, valid until {Host.Status().Certificate!.Expires.Year}. Install it on the event phones so they trust the website.", Model.CertificateDescription);
+        Assert.Equal($"Self-signed, created on first start, valid until {Host.Status().Certificate!.Expires.Year}. Install it on the event phones so they trust the website. Until this PC trusts it too, browsers here warn about the website.", Model.CertificateDescription);
+        Assert.True(Model.IsTrustOffered);
+        Assert.Equal(port.ToString(), Model.PortText);
         Assert.Equal("Not set yet. The games and events page asks for it when it is opened.", Model.AdminPinDescription);
         Assert.False(Model.ResetAdminPinCommand.CanExecute(null));
         Assert.True(Model.ExportCommand.CanExecute(null));
@@ -190,11 +196,15 @@ public sealed class SettingsViewModelTests : IAsyncLifetime
         var port = await StartAsync();
         Assert.Equal(port.ToString(), Model.PortText);
         Assert.False(Model.IsPortWarningShown);
+        Assert.False(Model.IsPortInvalid);
 
         Model.PortText = value;
 
         Assert.False(Model.IsPortWarningShown);
         Assert.False(Model.ApplyPortCommand.CanExecute(null));
+        // The hint says why
+        Assert.True(Model.IsPortInvalid);
+        Assert.Equal("Use a port between 1024 and 65535.", Model.PortHint);
     }
 
     [Fact]
@@ -238,6 +248,42 @@ public sealed class SettingsViewModelTests : IAsyncLifetime
         Assert.Equal(MessageSeverity.Error, Model.MessageSeverity);
         Assert.Equal($"Port {taken} cannot be used: another program uses it, or Windows reserves it. The website stays on port {old}.", Model.Message);
         Assert.Equal("Gameboard is running", Model.StatusTitle);
+    }
+
+    [Fact]
+    public async Task A_port_which_cannot_be_used_while_the_website_is_not_running_does_not_say_it_stays()
+    {
+        _ = Model;
+        var taken = await fixture.PrepareAsync();
+        using var other = HostFixture.Occupy(taken);
+        await Host.StartAsync();
+        var alsoTaken = HostFixture.FreePort();
+        using var another = HostFixture.Occupy(alsoTaken);
+
+        Model.PortText = alsoTaken.ToString();
+        await Model.ApplyPortCommand.ExecuteAsync();
+
+        Assert.Equal(MessageSeverity.Error, Model.MessageSeverity);
+        Assert.Equal($"Port {alsoTaken} cannot be used: another program uses it, or Windows reserves it.", Model.Message);
+        Assert.Equal(taken.ToString(), Model.PortText);
+    }
+
+    [Fact]
+    public async Task A_new_port_does_not_help_a_website_which_cannot_start_for_another_reason()
+    {
+        _ = Model;
+        await fixture.PrepareAsync();
+        Directory.CreateDirectory(Path.Combine(fixture.Data, "certificates"));
+        await File.WriteAllTextAsync(Path.Combine(fixture.Data, "certificates", "root.pfx"), "broken");
+        await Host.StartAsync();
+        var port = HostFixture.FreePort();
+
+        Model.PortText = port.ToString();
+        await Model.ApplyPortCommand.ExecuteAsync();
+
+        Assert.Equal(MessageSeverity.Error, Model.MessageSeverity);
+        Assert.StartsWith($"Port {port} was not kept. A data file cannot be read. The root certificate ", Model.Message);
+        Assert.DoesNotContain("stays", Model.Message);
     }
 
     [Fact]
@@ -293,6 +339,9 @@ public sealed class SettingsViewModelTests : IAsyncLifetime
             Assert.False(Model.CanChangeSettings);
             Assert.False(Model.ExportCommand.CanExecute(null));
             Assert.True(Model.ImportCommand.CanExecute(null));
+            // The settings are not known: no defaults which may well be wrong
+            Assert.Equal("", Model.PortText);
+            Assert.Equal("Unknown until the data is loaded.", Model.AdminPinDescription);
         }
 
         await File.WriteAllTextAsync(Path.Combine(fixture.Data, "settings.json"), "{ broken");
@@ -400,8 +449,8 @@ public sealed class SettingsViewModelTests : IAsyncLifetime
         using (var zip = ZipFile.OpenRead(shell.SavePath))
             Assert.Contains(zip.Entries, entry => entry.FullName == "settings.json");
         var size = new FileInfo(shell.SavePath).Length;
-        Assert.Equal($"Data exported to {shell.SavePath} ({DesktopTexts.En.Size(size)})", Model.Message);
-        Assert.EndsWith(" kB)", Model.Message);
+        Assert.Equal($"Data exported to {shell.SavePath} ({DesktopTexts.En.Size(size)}). Keep it private: it holds the keys of the website.", Model.Message);
+        Assert.Contains(" kB)", Model.Message);
         Assert.True(Model.HasMessageFile);
     }
 
@@ -511,20 +560,145 @@ public sealed class SettingsViewModelTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task An_import_repairs_data_which_could_not_be_loaded_without_offering_a_backup()
+    public async Task An_import_repairing_data_which_could_not_be_loaded_backs_up_its_files_as_they_are()
     {
         _ = Model;
-        var port = await fixture.PrepareAsync();
+        var running = Sample.RunningEvent("Friday team building");
+        var port = await fixture.PrepareAsync(async store => await store.Events.SaveAsync(running));
         var export = await ExportFileAsync(port, Sample.Game());
         await File.WriteAllTextAsync(Path.Combine(fixture.Data, "settings.json"), "{ broken");
         await Host.StartAsync();
         shell.OpenPath = export;
+        shell.DownloadsFolder = FileOf("Downloads");
+
+        await Model.ImportCommand.ExecuteAsync();
+
+        Assert.Equal("Export the current data first, as a backup", shell.Dialogs.Single().Checkbox);
+        Assert.True(Model.IsRunning);
+        var backup = Path.Combine(shell.DownloadsFolder, "gameboard-backup-2026-12-04-173000.zip");
+        Assert.Equal($"Backup saved to {backup} · Data imported, the website restarted", Model.Message);
+        // The running event was readable, only the settings were not: both are in the backup
+        using var zip = ZipFile.OpenRead(backup);
+        Assert.Contains(zip.Entries, entry => entry.FullName.Replace('\\', '/') == $"events/{running.Id}.json");
+        using var settings = new StreamReader(zip.Entries.Single(entry => entry.FullName == "settings.json").Open());
+        Assert.Equal("{ broken", await settings.ReadToEndAsync());
+    }
+
+    [Fact]
+    public async Task An_import_whose_website_cannot_start_says_so()
+    {
+        var taken = HostFixture.FreePort();
+        using var other = HostFixture.Occupy(taken);
+        await StartAsync();
+        shell.OpenPath = FileOf("import.zip");
+        await File.WriteAllBytesAsync(shell.OpenPath, (await ExportWithAsync(taken, Sample.Game())).ToArray());
         shell.Answer = new DialogResult(true, false);
 
         await Model.ImportCommand.ExecuteAsync();
 
-        Assert.Null(shell.Dialogs.Single().Checkbox);
+        Assert.Equal(MessageSeverity.Error, Model.MessageSeverity);
+        Assert.Equal("Data imported, but the website could not start: see the status at the top.", Model.Message);
+        Assert.True(Model.IsFailed);
+        Assert.StartsWith($"Port {taken} cannot be used", Model.StatusDetail);
+    }
+
+    [Fact]
+    public async Task An_import_of_hungarian_settings_says_so_in_hungarian()
+    {
+        var port = await StartAsync();
+        shell.OpenPath = FileOf("import.zip");
+        var zip = await ExportWithAsync(port, async store => await store.UpdateSettingsAsync(settings => settings with { DefaultLanguage = Language.Hu }));
+        await File.WriteAllBytesAsync(shell.OpenPath, zip.ToArray());
+        shell.Answer = new DialogResult(true, false);
+
+        await Model.ImportCommand.ExecuteAsync();
+
+        Assert.Equal(DesktopTexts.Hu, Model.T);
+        Assert.True(Model.IsMessageOpen);
+        Assert.Equal("Adatok importálva, a weboldal újraindult", Model.Message);
+    }
+
+    [Fact]
+    public async Task A_message_closes_when_the_language_changes()
+    {
+        await StartAsync();
+        shell.SavePath = FileOf("root.cer");
+        await Model.ExportCertificateCommand.ExecuteAsync();
+        Assert.True(Model.IsMessageOpen);
+
+        Model.LanguageIndex = 1;
+        await fixture.UntilAsync(() => Model.T == DesktopTexts.Hu);
+
+        Assert.False(Model.IsMessageOpen);
+    }
+
+    [Fact]
+    public async Task This_pc_can_trust_the_certificate_so_its_browsers_open_the_website_without_a_warning()
+    {
+        await StartAsync();
+        var certificate = Host.Status().Certificate!;
+        Assert.True(Model.TrustCertificateCommand.CanExecute(null));
+
+        // "No" in the warning of Windows: nothing changes
+        shell.TrustAnswer = false;
+        await Model.TrustCertificateCommand.ExecuteAsync();
+        Assert.False(Model.IsMessageOpen);
+        Assert.True(Model.IsTrustOffered);
+
+        shell.TrustError = new System.Security.Cryptography.CryptographicException("Access denied.");
+        await Model.TrustCertificateCommand.ExecuteAsync();
+        Assert.Equal(MessageSeverity.Error, Model.MessageSeverity);
+        Assert.Equal("The certificate could not be installed on this PC: Access denied.", Model.Message);
+
+        shell.TrustError = null;
+        shell.TrustAnswer = true;
+        await Model.TrustCertificateCommand.ExecuteAsync();
+        Assert.Equal([certificate.Content], shell.Trusted);
+        Assert.Equal(MessageSeverity.Success, Model.MessageSeverity);
+        Assert.Equal("This PC trusts the certificate now: the scoreboard opens without a warning.", Model.Message);
+        Assert.False(Model.IsTrustOffered);
+        Assert.False(Model.TrustCertificateCommand.CanExecute(null));
+        Assert.EndsWith(" Install it on the event phones so they trust the website. This PC trusts it.", Model.CertificateDescription);
+
+        // Restarted on another port: the same root, still trusted
+        Model.PortText = HostFixture.FreePort().ToString();
+        await Model.ApplyPortCommand.ExecuteAsync();
+        Assert.False(Model.IsTrustOffered);
+    }
+
+    [Fact]
+    public async Task An_import_bringing_another_root_asks_to_trust_it_again()
+    {
+        var port = await StartAsync();
+        await Model.TrustCertificateCommand.ExecuteAsync();
+        Assert.False(Model.IsTrustOffered);
+        shell.OpenPath = await ExportFileAsync(port, Sample.Game());
+        shell.Answer = new DialogResult(true, false);
+
+        // Data of another PC: another root
+        await Model.ImportCommand.ExecuteAsync();
+
         Assert.True(Model.IsRunning);
+        Assert.True(Model.IsTrustOffered);
+    }
+
+    [Fact]
+    public async Task A_dialog_closed_with_the_window_leaves_its_button_working()
+    {
+        var port = await StartAsync();
+        using var client = fixture.Client(port);
+        await client.PostAsync("/api/admin/pin", new StringContent("""{"pin":"123456"}""", System.Text.Encoding.UTF8, "application/json"));
+        var answer = new TaskCompletionSource<DialogResult>();
+        using var model = new SettingsViewModel(Host, new SlowShell(Task.FromResult<string?>(null), answer.Task), fixture.Time, "1.2.3");
+
+        var reset = model.ResetAdminPinCommand.ExecuteAsync();
+        Assert.False(model.ResetAdminPinCommand.CanExecute(null));
+        // The window closed over the dialog: the shell answers it as cancelled
+        answer.SetResult(new DialogResult(false, false));
+        await reset;
+
+        Assert.True(model.ResetAdminPinCommand.CanExecute(null));
+        Assert.True(Host.Status().AdminPinSet);
     }
 
     [Fact]
@@ -546,7 +720,7 @@ public sealed class SettingsViewModelTests : IAsyncLifetime
     {
         await StartAsync();
         var picking = new TaskCompletionSource<string?>();
-        var slowShell = new SlowShell(picking.Task);
+        var slowShell = new SlowShell(picking.Task, Task.FromResult(new DialogResult(false, false)));
         using var model = new SettingsViewModel(Host, slowShell, fixture.Time, "1.2.3");
         var changes = 0;
         model.ExportCommand.CanExecuteChanged += (_, _) => changes++;
@@ -620,25 +794,31 @@ public sealed class SettingsViewModelTests : IAsyncLifetime
     }
 
     /// <summary>An export of other data on the same port, holding <paramref name="items"/>.</summary>
-    private async Task<MemoryStream> ExportWithAsync(int port, params object[] items)
+    private Task<MemoryStream> ExportWithAsync(int port, params object[] items) => ExportWithAsync(port, async store =>
     {
-        var folder = fixture.PathOf($"other-{Guid.NewGuid():N}");
-        using var store = new DataStore(folder, TimeProvider.System);
-        await store.LoadAsync();
-        await store.UpdateSettingsAsync(settings => settings with { Port = port });
         foreach (var item in items)
         {
             if (item is Domain.Games.Game game) await store.Games.SaveAsync(game);
             else await store.Events.SaveAsync((Domain.Events.GameEvent)item);
         }
+    });
+
+    /// <summary>An export of other data on the same port, made by <paramref name="setup"/>.</summary>
+    private async Task<MemoryStream> ExportWithAsync(int port, Func<DataStore, Task> setup)
+    {
+        var folder = fixture.PathOf($"other-{Guid.NewGuid():N}");
+        using var store = new DataStore(folder, TimeProvider.System);
+        await store.LoadAsync();
+        await store.UpdateSettingsAsync(settings => settings with { Port = port });
+        await setup(store);
         var zip = new MemoryStream();
         await store.ExportAsync(zip);
         zip.Position = 0;
         return zip;
     }
 
-    /// <summary>A shell whose save file dialog stays open until the test closes it.</summary>
-    private sealed class SlowShell(Task<string?> picked) : IDesktopShell
+    /// <summary>A shell whose save file dialog and confirmations stay open until the test answers them.</summary>
+    private sealed class SlowShell(Task<string?> picked, Task<DialogResult> confirmed) : IDesktopShell
     {
         public int Pickers { get; private set; }
         public string DownloadsFolder => "";
@@ -655,6 +835,8 @@ public sealed class SettingsViewModelTests : IAsyncLifetime
         }
 
         public Task<string?> PickOpenFileAsync(string extension) => Task.FromResult<string?>(null);
-        public Task<DialogResult> ConfirmAsync(ConfirmDialog dialog) => Task.FromResult(new DialogResult(false, false));
+        public Task<DialogResult> ConfirmAsync(ConfirmDialog dialog) => confirmed;
+        public bool IsTrusted(byte[] certificate) => false;
+        public Task<bool> TrustAsync(byte[] certificate) => Task.FromResult(false);
     }
 }

@@ -130,7 +130,7 @@ public sealed class ServerHostTests : IAsyncLifetime
         var states = new List<WebsiteState>();
         Host.Changed += (_, _) => states.Add(Host.State);
 
-        Assert.True(await Host.ChangePortAsync(port));
+        Assert.Null(await Host.ChangePortAsync(port));
 
         Assert.Equal([WebsiteState.Restarting, WebsiteState.Restarting, WebsiteState.Running], states);
         Assert.Equal(port, Host.Status().Port);
@@ -146,11 +146,67 @@ public sealed class ServerHostTests : IAsyncLifetime
         var taken = HostFixture.FreePort();
         using var other = HostFixture.Occupy(taken);
 
-        Assert.False(await Host.ChangePortAsync(taken));
+        var failure = await Host.ChangePortAsync(taken);
 
+        Assert.Equal(new HostFailure(FailureKind.PortUnavailable, taken, failure!.Detail), failure);
         Assert.Equal(WebsiteState.Running, Host.State);
         Assert.Equal(old, Host.Status().Port);
         Assert.True(await fixture.AnswersAsync(old));
+    }
+
+    [Fact]
+    public async Task A_port_another_program_holds_on_ipv4_only_cannot_be_used()
+    {
+        // Phones connect with IPv4: Gameboard listening on IPv6 only would leave them to the other program
+        var old = await fixture.StartAsync();
+        var taken = HostFixture.FreePort();
+        using var other = HostFixture.OccupyIPv4(taken);
+
+        Assert.Equal(FailureKind.PortUnavailable, (await Host.ChangePortAsync(taken))!.Kind);
+        Assert.Equal(old, Host.Status().Port);
+        Assert.True(await fixture.AnswersAsync(old));
+
+        // Also at the start
+        await Host.DisposeAsync();
+        await using var host = new ServerHost(new ServerHostOptions { DataFolder = fixture.Data, ContentRoot = fixture.Root, Time = fixture.Time });
+        await fixture.PrepareAsync(port: taken);
+        await host.StartAsync();
+        Assert.Equal(FailureKind.PortUnavailable, host.Status().Failure!.Kind);
+    }
+
+    [Fact]
+    public async Task A_port_bound_but_not_listened_on_yet_stops_the_start_when_the_website_binds_it()
+    {
+        // No listener shows it (as a port Windows reserves): Kestrel finds out when it binds
+        var taken = await fixture.PrepareAsync();
+        using var other = new System.Net.Sockets.Socket(System.Net.Sockets.SocketType.Stream, System.Net.Sockets.ProtocolType.Tcp);
+        other.Bind(new IPEndPoint(IPAddress.IPv6Any, taken));
+
+        await Host.StartAsync();
+
+        Assert.Equal(WebsiteState.Failed, Host.State);
+        Assert.Equal(FailureKind.PortUnavailable, Host.Status().Failure!.Kind);
+    }
+
+    [Fact]
+    public async Task Try_again_while_a_port_change_starts_the_website_keeps_it_running()
+    {
+        var taken = await fixture.PrepareAsync();
+        using var other = HostFixture.Occupy(taken);
+        await Host.StartAsync();
+        Assert.Equal(WebsiteState.Failed, Host.State);
+        var port = HostFixture.FreePort();
+
+        // Enter in the port box, then "Try again" at once: the second waits for the first
+        var change = Host.ChangePortAsync(port);
+        var retry = Host.StartAsync();
+        Assert.Null(await change);
+        await retry;
+
+        Assert.Equal(WebsiteState.Running, Host.State);
+        Assert.Null(Host.Status().Failure);
+        Assert.Equal(port, Host.Status().Port);
+        Assert.True(await fixture.AnswersAsync(port));
     }
 
     [Fact]
@@ -174,7 +230,7 @@ public sealed class ServerHostTests : IAsyncLifetime
         var alsoTaken = HostFixture.FreePort();
         using (HostFixture.Occupy(alsoTaken))
         {
-            Assert.False(await Host.ChangePortAsync(alsoTaken));
+            Assert.Equal(alsoTaken, (await Host.ChangePortAsync(alsoTaken))!.Port);
             Assert.Equal(WebsiteState.Failed, Host.State);
             Assert.Equal(alsoTaken, Host.Status().Failure!.Port);
             Assert.Equal(taken, Host.Status().Port);
@@ -187,7 +243,7 @@ public sealed class ServerHostTests : IAsyncLifetime
         Assert.True(await fixture.AnswersAsync(taken));
 
         var port = HostFixture.FreePort();
-        Assert.True(await Host.ChangePortAsync(port));
+        Assert.Null(await Host.ChangePortAsync(port));
         Assert.True(await fixture.AnswersAsync(port));
     }
 
@@ -315,7 +371,7 @@ public sealed class ServerHostTests : IAsyncLifetime
         var states = new List<WebsiteState>();
         Host.Changed += (_, _) => states.Add(Host.State);
 
-        await Host.ImportAsync(new MemoryStream(export));
+        Assert.True(await Host.ImportAsync(new MemoryStream(export)));
 
         Assert.Equal([WebsiteState.Restarting, WebsiteState.Restarting, WebsiteState.Running], states);
         // The settings are imported too, the port with them
@@ -344,15 +400,73 @@ public sealed class ServerHostTests : IAsyncLifetime
     [Fact]
     public async Task An_import_repairs_data_which_could_not_be_loaded()
     {
-        var export = await ExportOfAsync(_ => Task.CompletedTask);
+        // On a free port: the default one may be used by a Gameboard running on this PC
+        var export = await ExportOfAsync(store => store.UpdateSettingsAsync(settings => settings with { Port = HostFixture.FreePort() }));
         await fixture.PrepareAsync();
         await File.WriteAllTextAsync(Path.Combine(fixture.Data, "settings.json"), "{ broken");
         await Host.StartAsync();
         Assert.Equal(FailureKind.DataDamaged, Host.Status().Failure!.Kind);
 
-        await Host.ImportAsync(new MemoryStream(export));
+        Assert.True(await Host.ImportAsync(new MemoryStream(export)));
 
         Assert.Equal(WebsiteState.Running, Host.State);
+    }
+
+    [Fact]
+    public async Task An_import_whose_port_is_used_here_replaces_the_data_but_the_website_cannot_start()
+    {
+        var taken = HostFixture.FreePort();
+        using var other = HostFixture.Occupy(taken);
+        var game = Sample.Game();
+        var export = await ExportOfAsync(async store =>
+        {
+            await store.Games.SaveAsync(game);
+            await store.UpdateSettingsAsync(settings => settings with { Port = taken });
+        });
+        await fixture.StartAsync();
+
+        Assert.False(await Host.ImportAsync(new MemoryStream(export)));
+
+        Assert.Equal(WebsiteState.Failed, Host.State);
+        Assert.Equal(new HostFailure(FailureKind.PortUnavailable, taken, Host.Status().Failure!.Detail), Host.Status().Failure);
+        Assert.True(File.Exists(Path.Combine(fixture.Data, "games", $"{game.Id}.json")));
+    }
+
+    [Fact]
+    public async Task The_backup_before_an_import_is_an_export_of_loaded_data()
+    {
+        var game = Sample.Game();
+        await fixture.StartAsync(async store => await store.Games.SaveAsync(game));
+        using var zip = new MemoryStream();
+
+        await Host.BackupAsync(zip);
+
+        zip.Position = 0;
+        using var archive = new ZipArchive(zip);
+        Assert.Equal(["certificates/root.pfx", $"games/{game.Id}.json", "settings.json"], archive.Entries.Select(e => e.FullName).Order());
+    }
+
+    [Fact]
+    public async Task The_backup_of_data_which_could_not_be_loaded_holds_its_files_as_they_are()
+    {
+        // A damaged file, next to the readable ones: those would be lost with the import otherwise
+        var running = Sample.RunningEvent("Friday team building");
+        await fixture.PrepareAsync(async store => await store.Events.SaveAsync(running));
+        Directory.CreateDirectory(Path.Combine(fixture.Data, "games"));
+        await File.WriteAllTextAsync(Path.Combine(fixture.Data, "games", $"{Guid.NewGuid()}.json"), "{ broken");
+        await Host.StartAsync();
+        Assert.Equal(FailureKind.DataDamaged, Host.Status().Failure!.Kind);
+        using var zip = new MemoryStream();
+
+        await Host.BackupAsync(zip);
+
+        zip.Position = 0;
+        using var archive = new ZipArchive(zip);
+        var entries = archive.Entries.Select(e => e.FullName.Replace('\\', '/')).ToList();
+        Assert.Contains($"events/{running.Id}.json", entries);
+        Assert.Contains("settings.json", entries);
+        using var broken = new StreamReader(archive.Entries.Single(e => e.FullName.StartsWith("games")).Open());
+        Assert.Equal("{ broken", await broken.ReadToEndAsync());
     }
 
     [Fact]

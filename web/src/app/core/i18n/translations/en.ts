@@ -27,6 +27,10 @@ export const en = {
     'This phone lost its connection to the Gameboard server. Nothing you confirmed is lost. Check that the phone is on the event Wi-Fi.',
   'live.reconnecting.admin':
     'This page lost its connection to the Gameboard server. It catches up as soon as it is back.',
+  'live.moved.phone':
+    "Still no connection? If the organizer changed the website's address, scan the QR code again.",
+  'live.moved.page':
+    "Still no connection? If the website's port was changed in the Gameboard settings, open this page again at the new address.",
   'live.retryIn': 'Attempt {attempt} · retrying in {seconds} s',
   'live.connecting': 'Attempt {attempt} · connecting…',
   'live.signedOut.title': 'Signed in on another phone',

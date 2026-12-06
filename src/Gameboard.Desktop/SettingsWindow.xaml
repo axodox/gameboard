@@ -80,11 +80,17 @@
                         </StackPanel>
                     </local:SettingsCard.Actions>
                     <local:SettingsCard.Extra>
-                        <!-- Collapsed too when closed, so its margin goes with it -->
-                        <InfoBar Severity="Warning" IsClosable="False" Margin="0,10,0,0"
-                                 IsOpen="{x:Bind ViewModel.IsPortWarningShown, Mode=OneWay}"
-                                 Visibility="{x:Bind ViewModel.IsPortWarningShown, Mode=OneWay}"
-                                 Message="{x:Bind ViewModel.T.PortWarning, Mode=OneWay}" />
+                        <StackPanel>
+                            <!-- Why Apply is disabled -->
+                            <TextBlock Text="{x:Bind ViewModel.PortHint, Mode=OneWay}" Style="{StaticResource CaptionTextBlockStyle}" Margin="0,8,0,0"
+                                       Foreground="{ThemeResource SystemFillColorCriticalBrush}" TextWrapping="Wrap"
+                                       Visibility="{x:Bind ViewModel.IsPortInvalid, Mode=OneWay}" />
+                            <!-- Collapsed too when closed, so its margin goes with it -->
+                            <InfoBar Severity="Warning" IsClosable="False" Margin="0,10,0,0"
+                                     IsOpen="{x:Bind ViewModel.IsPortWarningShown, Mode=OneWay}"
+                                     Visibility="{x:Bind ViewModel.IsPortWarningShown, Mode=OneWay}"
+                                     Message="{x:Bind ViewModel.T.PortWarning, Mode=OneWay}" />
+                        </StackPanel>
                     </local:SettingsCard.Extra>
                 </local:SettingsCard>
 
@@ -95,7 +101,10 @@
                         <FontIcon Glyph="&#xEB95;" FontSize="20" />
                     </local:SettingsCard.Icon>
                     <local:SettingsCard.Actions>
-                        <Button Content="{x:Bind ViewModel.T.ExportCertificate, Mode=OneWay}" Command="{x:Bind ViewModel.ExportCertificateCommand}" />
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                            <Button Content="{x:Bind ViewModel.T.TrustCertificate, Mode=OneWay}" Command="{x:Bind ViewModel.TrustCertificateCommand}" Visibility="{x:Bind ViewModel.IsTrustOffered, Mode=OneWay}" />
+                            <Button Content="{x:Bind ViewModel.T.ExportCertificate, Mode=OneWay}" Command="{x:Bind ViewModel.ExportCertificateCommand}" />
+                        </StackPanel>
                     </local:SettingsCard.Actions>
                 </local:SettingsCard>
                 <local:SettingsCard Header="{x:Bind ViewModel.T.AdminPin, Mode=OneWay}" Description="{x:Bind ViewModel.AdminPinDescription, Mode=OneWay}">

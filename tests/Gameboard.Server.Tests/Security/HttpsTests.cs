@@ -91,6 +91,19 @@ public sealed class HttpsTests : IDisposable
     }
 
     [Fact]
+    public void A_port_another_program_listens_on_is_refused_whatever_the_address()
+    {
+        var listeners = new[] { new IPEndPoint(IPAddress.Any, 7101), new IPEndPoint(IPAddress.Loopback, 7102), new IPEndPoint(IPAddress.IPv6Any, 7103) };
+
+        SecurityServices.ThrowIfListenedOn(7100, listeners);
+        foreach (var listener in listeners)
+        {
+            var error = Assert.Throws<PortInUseException>(() => SecurityServices.ThrowIfListenedOn(listener.Port, listeners));
+            Assert.Equal($"Port {listener.Port} is used by another program (it listens on {listener}).", error.Message);
+        }
+    }
+
+    [Fact]
     public async Task Other_exceptions_are_left_to_the_default_error_handling()
     {
         var handled = await new ApiExceptionHandler().TryHandleAsync(new DefaultHttpContext(), new IOException("disk full"), CancellationToken.None);

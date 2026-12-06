@@ -1,3 +1,5 @@
+using System.Net;
+using System.Net.NetworkInformation;
 using Gameboard.Server.Api;
 using Gameboard.Server.Storage;
 using Microsoft.AspNetCore.Authentication;
@@ -47,8 +49,23 @@ public static class SecurityServices
         await app.Services.GetRequiredService<CertificateAuthority>().InitializeAsync();
 
         // Replaces the addresses of the launch profile or the command line: the port is a setting of the app
+        var port = app.Services.GetRequiredService<DataStore>().Settings.Port;
+        ThrowIfListenedOn(port, IPGlobalProperties.GetIPGlobalProperties().GetActiveTcpListeners());
         app.Urls.Clear();
-        app.Urls.Add($"https://*:{app.Services.GetRequiredService<DataStore>().Settings.Port}");
+        app.Urls.Add($"https://*:{port}");
+    }
+
+    /// <summary>
+    /// Refuses a port another program listens on, on any address. Kestrel's socket (IPv6 and IPv4 in one) cannot
+    /// bind while another one of its kind holds the port, but Windows lets it bind next to a program which listens on
+    /// IPv4 only (<c>0.0.0.0</c>, as Python's or Node's servers do), on IPv6 only or on a single address; that program
+    /// would then get the connections of the phones (or of the browser on this machine).
+    /// </summary>
+    /// <param name="listeners">The addresses and ports programs listen on (the website is not running).</param>
+    /// <exception cref="PortInUseException">A program listens on <paramref name="port"/>.</exception>
+    internal static void ThrowIfListenedOn(int port, IEnumerable<IPEndPoint> listeners)
+    {
+        if (listeners.FirstOrDefault(listener => listener.Port == port) is { } taken) throw new PortInUseException(port, taken);
     }
 
     /// <summary>

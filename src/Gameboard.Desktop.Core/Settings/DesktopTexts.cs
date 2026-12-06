@@ -44,17 +44,25 @@ public sealed class DesktopTexts
         Apply = "Apply",
         PortWarning = "The website restarts on the new port. The QR codes change, so phones that are signed in need to scan them again.",
         PortChanged = "The website runs on port {0} now.",
-        PortRefused = "Port {0} cannot be used: another program uses it, or Windows reserves it. The website stays on port {1}.",
+        PortRefused = "Port {0} cannot be used: another program uses it, or Windows reserves it.",
+        PortNotKept = "Port {0} was not kept. {1}",
+        PortStays = "The website stays on port {0}.",
+        PortInvalid = "Use a port between {0} and {1}.",
         Security = "Security",
         Certificate = "HTTPS certificate",
         CertificateDescription = "Self-signed, created on first start, valid until {0}. Install it on the event phones so they trust the website.",
         CertificateNotLoaded = "Self-signed, created on first start. Install it on the event phones so they trust the website.",
+        CertificateTrusted = "This PC trusts it.",
+        CertificateNotTrusted = "Until this PC trusts it too, browsers here warn about the website.",
+        TrustCertificate = "Trust on this PC",
+        CertificateTrustedNow = "This PC trusts the certificate now: the scoreboard opens without a warning.",
         ExportCertificate = "Export certificate…",
         CertificateFileType = "Certificate",
         CertificateExported = "Certificate exported to {0}",
         AdminPin = "Admin PIN",
         AdminPinSet = "Unlocks editing games and events on the website",
         AdminPinNotSet = "Not set yet. The games and events page asks for it when it is opened.",
+        AdminPinUnknown = "Unknown until the data is loaded.",
         AdminPinWasReset = "Reset. A new PIN is asked for on the games and events page.",
         ResetAdminPin = "Reset admin PIN…",
         ResetTitle = "Reset the admin PIN?",
@@ -66,7 +74,7 @@ public sealed class DesktopTexts
         ExportDescription = "Games, events, settings, photos and the certificate, as a zip of JSON and media files",
         Export = "Export…",
         ZipFileType = "Zip archive",
-        DataExported = "Data exported to {0} ({1})",
+        DataExported = "Data exported to {0} ({1}). Keep it private: it holds the keys of the website.",
         ImportData = "Import data",
         ImportDescription = "Replaces everything on this PC with the content of an exported zip, e.g. to move to another machine",
         Import = "Import…",
@@ -76,6 +84,7 @@ public sealed class DesktopTexts
         ImportAction = "Import",
         BackupSaved = "Backup saved to {0} · ",
         DataImported = "Data imported, the website restarted",
+        ImportedNotStarted = "Data imported, but the website could not start: see the status at the top.",
         DataFolder = "Data folder",
         OpenFolder = "Open folder",
         About = "About",
@@ -85,6 +94,7 @@ public sealed class DesktopTexts
         Close = "Close",
         SaveFailed = "The change could not be saved: {0}",
         CertificateFailed = "The certificate could not be exported: {0}",
+        TrustFailed = "The certificate could not be installed on this PC: {0}",
         ExportFailed = "The data could not be exported: {0}",
         BackupFailed = "The backup could not be saved, so nothing was imported: {0}",
         ImportFailed = "The data was not imported, nothing changed: {0}",
@@ -125,17 +135,25 @@ public sealed class DesktopTexts
         Apply = "Alkalmaz",
         PortWarning = "A weboldal újraindul az új porton. A QR-kódok megváltoznak, ezért a bejelentkezett telefonoknak újra be kell olvasniuk őket.",
         PortChanged = "A weboldal mostantól a(z) {0} porton fut.",
-        PortRefused = "A(z) {0} port nem használható: egy másik program használja, vagy a Windows lefoglalta. A weboldal a(z) {1} porton marad.",
+        PortRefused = "A(z) {0} port nem használható: egy másik program használja, vagy a Windows lefoglalta.",
+        PortNotKept = "A(z) {0} port nem lett megtartva. {1}",
+        PortStays = "A weboldal a(z) {0} porton marad.",
+        PortInvalid = "{0} és {1} közötti portot adj meg.",
         Security = "Biztonság",
         Certificate = "HTTPS-tanúsítvány",
         CertificateDescription = "Saját aláírású, az első indításkor készült, {0}-ig érvényes. Telepítsd az esemény telefonjaira, hogy megbízzanak a weboldalban.",
         CertificateNotLoaded = "Saját aláírású, az első indításkor készült. Telepítsd az esemény telefonjaira, hogy megbízzanak a weboldalban.",
+        CertificateTrusted = "Ez a gép megbízik benne.",
+        CertificateNotTrusted = "Amíg ez a gép nem bízik meg benne, az itteni böngészők figyelmeztetnek a weboldalra.",
+        TrustCertificate = "Telepítés erre a gépre",
+        CertificateTrustedNow = "Ez a gép mostantól megbízik a tanúsítványban: az eredményjelző figyelmeztetés nélkül nyílik meg.",
         ExportCertificate = "Tanúsítvány exportálása…",
         CertificateFileType = "Tanúsítvány",
         CertificateExported = "Tanúsítvány exportálva: {0}",
         AdminPin = "Admin PIN-kód",
         AdminPinSet = "Ezzel oldható fel a játékok és események szerkesztése a weboldalon",
         AdminPinNotSet = "Még nincs beállítva. A játékok és események oldala kéri, amikor megnyitják.",
+        AdminPinUnknown = "Ismeretlen, amíg az adatok nincsenek betöltve.",
         AdminPinWasReset = "Visszaállítva. A játékok és események oldala új PIN-kódot kér.",
         ResetAdminPin = "Admin PIN-kód visszaállítása…",
         ResetTitle = "Visszaállítod az admin PIN-kódot?",
@@ -147,7 +165,7 @@ public sealed class DesktopTexts
         ExportDescription = "Játékok, események, beállítások, fényképek és a tanúsítvány, JSON- és médiafájlokat tartalmazó zip-fájlban",
         Export = "Exportálás…",
         ZipFileType = "Zip-fájl",
-        DataExported = "Adatok exportálva: {0} ({1})",
+        DataExported = "Adatok exportálva: {0} ({1}). Kezeld bizalmasan: a weboldal kulcsait is tartalmazza.",
         ImportData = "Adatok importálása",
         ImportDescription = "A gépen lévő összes adatot lecseréli egy exportált zip tartalmára, például egy másik gépre költözéskor",
         Import = "Importálás…",
@@ -157,6 +175,7 @@ public sealed class DesktopTexts
         ImportAction = "Importálás",
         BackupSaved = "Biztonsági mentés: {0} · ",
         DataImported = "Adatok importálva, a weboldal újraindult",
+        ImportedNotStarted = "Adatok importálva, de a weboldal nem tudott elindulni: lásd fent az állapotot.",
         DataFolder = "Adatmappa",
         OpenFolder = "Mappa megnyitása",
         About = "Névjegy",
@@ -166,6 +185,7 @@ public sealed class DesktopTexts
         Close = "Bezárás",
         SaveFailed = "A módosítás mentése nem sikerült: {0}",
         CertificateFailed = "A tanúsítvány exportálása nem sikerült: {0}",
+        TrustFailed = "A tanúsítványt nem sikerült telepíteni erre a gépre: {0}",
         ExportFailed = "Az adatok exportálása nem sikerült: {0}",
         BackupFailed = "A biztonsági mentés nem sikerült, ezért semmi sem lett importálva: {0}",
         ImportFailed = "Az adatok importálása nem sikerült, semmi sem változott: {0}",
@@ -212,16 +232,24 @@ public sealed class DesktopTexts
     public required string PortWarning { get; init; }
     public required string PortChanged { get; init; }
     public required string PortRefused { get; init; }
+    public required string PortNotKept { get; init; }
+    public required string PortStays { get; init; }
+    public required string PortInvalid { get; init; }
     public required string Security { get; init; }
     public required string Certificate { get; init; }
     public required string CertificateDescription { get; init; }
     public required string CertificateNotLoaded { get; init; }
+    public required string CertificateTrusted { get; init; }
+    public required string CertificateNotTrusted { get; init; }
+    public required string TrustCertificate { get; init; }
+    public required string CertificateTrustedNow { get; init; }
     public required string ExportCertificate { get; init; }
     public required string CertificateFileType { get; init; }
     public required string CertificateExported { get; init; }
     public required string AdminPin { get; init; }
     public required string AdminPinSet { get; init; }
     public required string AdminPinNotSet { get; init; }
+    public required string AdminPinUnknown { get; init; }
     public required string AdminPinWasReset { get; init; }
     public required string ResetAdminPin { get; init; }
     public required string ResetTitle { get; init; }
@@ -243,6 +271,7 @@ public sealed class DesktopTexts
     public required string ImportAction { get; init; }
     public required string BackupSaved { get; init; }
     public required string DataImported { get; init; }
+    public required string ImportedNotStarted { get; init; }
     public required string DataFolder { get; init; }
     public required string OpenFolder { get; init; }
     public required string About { get; init; }
@@ -252,6 +281,7 @@ public sealed class DesktopTexts
     public required string Close { get; init; }
     public required string SaveFailed { get; init; }
     public required string CertificateFailed { get; init; }
+    public required string TrustFailed { get; init; }
     public required string ExportFailed { get; init; }
     public required string BackupFailed { get; init; }
     public required string ImportFailed { get; init; }

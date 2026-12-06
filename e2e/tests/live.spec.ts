@@ -121,8 +121,14 @@ test.describe('live connection of a phone', () => {
     const popup = page.getByRole('alertdialog');
     await expect(popup).toContainText('Event not found');
     const retry = popup.getByRole('button', { name: 'Try again' });
+    // The look of the tap is over once its connection closed: it must not find the event restored below (the
+    // button's disabled state can come and go between two checks of Playwright)
+    const look = page.waitForEvent('websocket');
     await retry.tap();
+    const socket = await look;
+    if (!socket.isClosed()) await socket.waitForEvent('close');
     await expect(popup).toContainText('Event not found');
+    await expect(retry).toBeEnabled();
 
     // Try again finds it at once
     await setEventRemoved(baseURL!, event, false);

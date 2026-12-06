@@ -1,3 +1,4 @@
+using System.IO.Compression;
 using System.Security.Cryptography;
 using System.Text;
 using Gameboard.Server;
@@ -165,27 +166,31 @@ public sealed class ServerHost(ServerHostOptions options) : IAsyncDisposable
             data is not null);
     }
 
-    /// <summary>Loads the data and starts the website; on failure the state is <see cref="WebsiteState.Failed"/>.</summary>
-    public Task StartAsync() => RunAsync(() => StartCoreAsync(WebsiteState.Starting));
+    /// <summary>
+    /// Loads the data and starts the website; on failure the state is <see cref="WebsiteState.Failed"/>. Nothing
+    /// happens if it runs already ("Try again" clicked while a port change which started it was saved).
+    /// </summary>
+    public Task StartAsync() => RunAsync(() => State == WebsiteState.Running ? Task.FromResult(true) : StartCoreAsync(WebsiteState.Starting));
 
     /// <summary>
     /// Saves the new port and restarts the website on it. A port which cannot be used is not kept: the old one is put
     /// back, and the website runs on it again if it ran before.
     /// </summary>
-    /// <returns>False if the port cannot be used.</returns>
-    public Task<bool> ChangePortAsync(int port) => RunAsync(async () =>
+    /// <returns>Null if the website runs on the new port, otherwise why it could not start on it.</returns>
+    public Task<HostFailure?> ChangePortAsync(int port) => RunAsync(async () =>
     {
         var data = store!;
         var old = data.Settings.Port;
         var wasRunning = State == WebsiteState.Running;
         await data.UpdateSettingsAsync(settings => settings with { Port = port });
         await StopWebsiteAsync(WebsiteState.Restarting);
-        if (await StartCoreAsync(WebsiteState.Restarting)) return true;
+        if (await StartCoreAsync(WebsiteState.Restarting)) return null;
 
+        var failure = phase.Failure;
         await data.UpdateSettingsAsync(settings => settings with { Port = old });
         // Otherwise it stays failed with the new port's problem; "Try again" starts it on the old port
         if (wasRunning) await StartCoreAsync(WebsiteState.Restarting);
-        return false;
+        return failure;
     });
 
     public Task SetLanguageAsync(Language language) => RunAsync(async () =>
@@ -205,12 +210,24 @@ public sealed class ServerHost(ServerHostOptions options) : IAsyncDisposable
     public Task ExportAsync(Stream destination) => RunAsync(() => store!.ExportAsync(destination));
 
     /// <summary>
+    /// Writes the backup made before an import: an export when the data is loaded, otherwise a zip of every file of the
+    /// data folder as it is, so data which could not be loaded (a damaged file) is not lost with the import.
+    /// </summary>
+    public Task BackupAsync(Stream destination) => RunAsync(() =>
+    {
+        if (store is { } data) return data.ExportAsync(destination);
+        ZipFile.CreateFromDirectory(DataFolder, destination);
+        return Task.CompletedTask;
+    });
+
+    /// <summary>
     /// Stops the website, replaces the data with the content of an export and starts the website again. An invalid
     /// export changes nothing (the website starts again on the old data) and is thrown.
     /// </summary>
+    /// <returns>Whether the website runs again (the imported settings may name a port in use on this PC).</returns>
     /// <exception cref="InvalidDataException">The zip is not a valid export.</exception>
     /// <exception cref="IOException">The files could not be written or swapped in; the data folder is unchanged.</exception>
-    public Task ImportAsync(Stream zip) => RunAsync(async () =>
+    public Task<bool> ImportAsync(Stream zip) => RunAsync(async () =>
     {
         await StopWebsiteAsync(WebsiteState.Restarting);
         store?.Dispose();
@@ -219,10 +236,12 @@ public sealed class ServerHost(ServerHostOptions options) : IAsyncDisposable
         {
             await DataStore.ImportAsync(zip, DataFolder, options.Time, options.Logging.CreateLogger<DataStore>());
         }
-        finally
+        catch
         {
             await StartCoreAsync(WebsiteState.Restarting);
+            throw;
         }
+        return await StartCoreAsync(WebsiteState.Restarting);
     });
 
     /// <summary>Stops the website and unlocks the data folder (the app quits).</summary>
@@ -298,6 +317,7 @@ public sealed class ServerHost(ServerHostOptions options) : IAsyncDisposable
 
     private static FailureKind KindOf(Exception exception) => exception switch
     {
+        PortInUseException => FailureKind.PortUnavailable,
         DataFolderInUseException => FailureKind.DataFolderInUse,
         InvalidDataException => FailureKind.DataDamaged,
         _ => FailureKind.Other

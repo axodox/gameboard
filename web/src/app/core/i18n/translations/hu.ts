@@ -20,6 +20,10 @@ export const hu: Translations = {
     'Ez a telefon elvesztette a kapcsolatot a Gameboard szerverrel. Semmi sem vész el, amit megerősítettél. Ellenőrizd, hogy a telefon az esemény Wi-Fi-hálózatán van-e.',
   'live.reconnecting.admin':
     'Ez az oldal elvesztette a kapcsolatot a Gameboard szerverrel. Amint visszajön a kapcsolat, minden frissül.',
+  'live.moved.phone':
+    'Még mindig nincs kapcsolat? Ha a szervező megváltoztatta a weboldal címét, olvasd be újra a QR-kódot.',
+  'live.moved.page':
+    'Még mindig nincs kapcsolat? Ha a Gameboard beállításaiban megváltozott a weboldal portja, nyisd meg újra az oldalt az új címen.',
   'live.retryIn': '{attempt}. próbálkozás · újra {seconds} mp múlva',
   'live.connecting': '{attempt}. próbálkozás · kapcsolódás…',
   'live.signedOut.title': 'Bejelentkeztek egy másik telefonon',

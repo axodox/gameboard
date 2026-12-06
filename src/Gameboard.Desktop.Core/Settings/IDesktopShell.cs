@@ -29,5 +29,14 @@ public interface IDesktopShell
     /// <returns>The path chosen, null if cancelled.</returns>
     Task<string?> PickOpenFileAsync(string extension);
 
+    /// <summary>Shows the dialog over the window; closing the window answers it as cancelled.</summary>
     Task<DialogResult> ConfirmAsync(ConfirmDialog dialog);
+
+    /// <summary>Whether Windows trusts the root certificate for the current user (browsers on this PC then open the website without a warning).</summary>
+    /// <param name="certificate">The certificate without its key (DER).</param>
+    bool IsTrusted(byte[] certificate);
+
+    /// <summary>Adds the root certificate to the trusted roots of the current user; Windows asks the user to confirm.</summary>
+    /// <returns>False if the user declined.</returns>
+    Task<bool> TrustAsync(byte[] certificate);
 }

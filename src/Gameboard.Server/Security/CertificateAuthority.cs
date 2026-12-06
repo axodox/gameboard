@@ -1,3 +1,4 @@
+using System.Formats.Asn1;
 using System.Net;
 using System.Net.NetworkInformation;
 using System.Security.Cryptography;
@@ -13,6 +14,11 @@ namespace Gameboard.Server.Security;
 /// machine, created when the first connection comes in and again whenever a connection comes in on an address it does
 /// not cover (an address the machine got later). The phones install (trust) the root once.
 /// </summary>
+/// <remarks>
+/// The root may only sign for the names the machine had when it was created and for private networks
+/// (<see cref="NameConstraints"/>): the server certificate leaves out the names and addresses it may not hold (those
+/// of another machine the data moved to, a public address), which a phone then cannot open the website at.
+/// </remarks>
 /// <remarks>
 /// The server certificate follows the rules of the phones (iOS, Android): RSA 2048, SHA-256, the names in the subject
 /// alternative names, the server authentication usage and at most 397 days of validity.
@@ -66,6 +72,7 @@ public sealed class CertificateAuthority(DataStore store, TimeProvider time, ILo
         NetworkInterface.GetAllNetworkInterfaces().Where(network => network.OperationalStatus == OperationalStatus.Up);
 
     private readonly Lock serverGate = new();
+    private NameConstraints? constraints;
     private X509Certificate2? server;
     private HashSet<IPAddress> serverAddresses = [];
 
@@ -90,6 +97,8 @@ public sealed class CertificateAuthority(DataStore store, TimeProvider time, ILo
     public X509Certificate2 ServerCertificateFor(IPAddress? localAddress)
     {
         var address = localAddress is null ? null : Normalize(localAddress);
+        // An address the root may not sign for (a public one) gets the current certificate, without it
+        if (address is not null && !Covers(address)) address = null;
         lock (serverGate)
         {
             if (server is not null && (address is null || serverAddresses.Contains(address))) return server;
@@ -101,7 +110,7 @@ public sealed class CertificateAuthority(DataStore store, TimeProvider time, ILo
 
             // The address of the connection is the machine's, even if the network list does not show it (yet)
             var addresses = address is null ? Addresses() : Addresses().Append(address);
-            serverAddresses = addresses.ToHashSet();
+            serverAddresses = addresses.Where(Covers).ToHashSet();
             return server = CreateServerCertificate(serverAddresses);
         }
     }
@@ -139,8 +148,9 @@ public sealed class CertificateAuthority(DataStore store, TimeProvider time, ILo
         {
             // The root only signs, so its key does not have to go to the key store of Windows
             root = X509CertificateLoader.LoadPkcs12(pfx, null, X509KeyStorageFlags.EphemeralKeySet);
+            constraints = NameConstraints.Of(root);
         }
-        catch (CryptographicException exception)
+        catch (Exception exception) when (exception is CryptographicException or AsnContentException)
         {
             throw Damaged(exception.Message, exception);
         }
@@ -148,6 +158,11 @@ public sealed class CertificateAuthority(DataStore store, TimeProvider time, ILo
         root.Dispose();
         throw Damaged("it has no private key", null);
     }
+
+    /// <summary>Whether the root may sign for the name or address (a root without constraints signs anything).</summary>
+    private bool Covers(string dnsName) => constraints?.Permits(dnsName) ?? true;
+
+    private bool Covers(IPAddress address) => constraints?.Permits(address) ?? true;
 
     private InvalidDataException Damaged(string reason, Exception? inner) =>
         new($"The root certificate {store.CertificatePath(RootFile)} cannot be read ({reason}). Restore it from an export, or delete it to create a new one (the phones then have to install the new one).", inner);
@@ -162,6 +177,7 @@ public sealed class CertificateAuthority(DataStore store, TimeProvider time, ILo
         request.CertificateExtensions.Add(new X509BasicConstraintsExtension(certificateAuthority: true, hasPathLengthConstraint: true, pathLengthConstraint: 0, critical: true));
         request.CertificateExtensions.Add(new X509KeyUsageExtension(X509KeyUsageFlags.KeyCertSign | X509KeyUsageFlags.CrlSign, critical: true));
         request.CertificateExtensions.Add(new X509SubjectKeyIdentifierExtension(request.PublicKey, critical: false));
+        request.CertificateExtensions.Add(NameConstraints.For(DnsNames()).ToExtension());
         var now = time.GetUtcNow();
         return request.CreateSelfSigned(now - ClockSkew, now + RootLifetime);
     }
@@ -169,9 +185,10 @@ public sealed class CertificateAuthority(DataStore store, TimeProvider time, ILo
     private X509Certificate2 CreateServerCertificate(IReadOnlyCollection<IPAddress> addresses)
     {
         using var key = RSA.Create(2048);
+        // No common name: browsers only read the names below, and a verifier which checked it against the name
+        // constraints would refuse the name of another machine the data moved to
         var name = new X500DistinguishedNameBuilder();
         name.AddOrganizationName("Gameboard");
-        name.AddCommonName(Environment.MachineName);
         var request = new CertificateRequest(name.Build(), key, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
         request.CertificateExtensions.Add(new X509BasicConstraintsExtension(certificateAuthority: false, hasPathLengthConstraint: false, pathLengthConstraint: 0, critical: true));
         request.CertificateExtensions.Add(new X509KeyUsageExtension(X509KeyUsageFlags.DigitalSignature | X509KeyUsageFlags.KeyEncipherment, critical: true));
@@ -180,7 +197,7 @@ public sealed class CertificateAuthority(DataStore store, TimeProvider time, ILo
         request.CertificateExtensions.Add(X509AuthorityKeyIdentifierExtension.CreateFromCertificate(Root, includeKeyIdentifier: true, includeIssuerAndSerial: false));
 
         var names = new SubjectAlternativeNameBuilder();
-        var dnsNames = DnsNames();
+        var dnsNames = DnsNames().Where(Covers).ToList();
         foreach (var dnsName in dnsNames) names.AddDnsName(dnsName);
         foreach (var address in addresses) names.AddIpAddress(address);
         request.CertificateExtensions.Add(names.Build());
