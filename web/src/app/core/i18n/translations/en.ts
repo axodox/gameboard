@@ -222,6 +222,13 @@ export const en = {
   'screen.sound.title': 'Tap to enable sound',
   'screen.sound.text':
     'The browser needs one tap or click before it plays the hot seat gong and countdown ticks.',
+  'screen.joinLinks.show': 'Show the join links',
+  'screen.joinLinks.title': 'Join links',
+  'screen.joinLinks.text':
+    'Scan with a phone camera, or open the link. Each one still asks for its PIN.',
+  'screen.joinLinks.qrTeam': 'QR code of the sign in of {team}',
+  'screen.joinLinks.teamHint': 'Opens the sign in of {team}.',
+  'screen.joinLinks.refereeHint': 'Opens the referee sign in.',
   'screen.complete': 'Match {number} of {total} complete',
   'screen.abandonedOf': 'Match {number} of {total} abandoned',
   'screen.certified': 'Certified by the referee',

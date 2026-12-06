@@ -1,0 +1,45 @@
+<div class="backdrop" (click)="outside($event)">
+  <section
+    class="dialog"
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="join-links-title"
+    aria-describedby="join-links-text"
+  >
+    <div class="head">
+      <h2 class="num" id="join-links-title">{{ 'screen.joinLinks.title' | t }}</h2>
+      <span class="text" id="join-links-text">{{ 'screen.joinLinks.text' | t }}</span>
+    </div>
+    <button
+      type="button"
+      class="close"
+      [attr.aria-label]="'common.close' | t"
+      (click)="closed.emit()"
+    >
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
+    </button>
+    <div class="cards">
+      @for (card of cards(); track card.key) {
+        <div class="card">
+          <div class="name">
+            <span
+              class="dot"
+              [style.background]="card.color"
+              [style.box-shadow]="'0 0 0.875rem ' + card.color"
+            ></span>
+            <span class="ellipsis">{{ card.name }}</span>
+          </div>
+          @if (card.link; as link) {
+            <app-qr-code class="code" [text]="link" [label]="card.label" />
+            <a class="link num" [href]="link" target="_blank" rel="noopener" [title]="link"
+              >{{ card.host }}<wbr />{{ card.page }}</a
+            >
+          } @else {
+            <div class="code placeholder">{{ 'screen.addressLoading' | t }}</div>
+          }
+          <span class="hint">{{ card.hint }}</span>
+        </div>
+      }
+    </div>
+  </section>
+</div>

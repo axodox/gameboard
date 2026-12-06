@@ -18,6 +18,9 @@
         <app-results [view]="view" />
       }
     }
+    @if (kind() !== 'start') {
+      <app-join-links [view]="view" />
+    }
   }
   @switch (soundPrompt()) {
     @case ('overlay') {

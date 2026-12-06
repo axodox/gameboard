@@ -1,4 +1,4 @@
-import { expect, Page, test, TestInfo } from '@playwright/test';
+import { expect, Locator, Page, test, TestInfo } from '@playwright/test';
 import { api, createEvent, Referee, renameEvent, TeamPhone } from '../support/server';
 import { expectNoScrolling, screenSizes as screens, skipMinute } from '../support/screen';
 
@@ -32,15 +32,14 @@ async function contentBoxes(page: Page, within = 'app-hud-stage') {
   );
 }
 
-/** "Tap to enable sound" is on the screen, without covering any of its content. */
-async function expectSoundButtonClear(page: Page): Promise<void> {
-  const button = page.getByRole('button', { name: 'Tap to enable sound' });
+/** `button` is on the screen, without covering any of its content (`own` matches the button's own icon and text). */
+async function expectButtonClear(page: Page, button: Locator, own: string): Promise<void> {
   await expect(button).toBeVisible();
   const box = (await button.boundingBox())!;
   const covered = (await contentBoxes(page))
     .filter(
       (other) =>
-        !other.what.startsWith('button.sound-button') &&
+        !other.what.startsWith(own) &&
         other.left < box.x + box.width &&
         other.right > box.x &&
         other.top < box.y + box.height &&
@@ -49,6 +48,26 @@ async function expectSoundButtonClear(page: Page): Promise<void> {
     // The button's own icon and text
     .filter((other) => other.left < box.x || other.right > box.x + box.width);
   expect(covered).toEqual([]);
+}
+
+/** "Tap to enable sound" is on the screen, without covering any of its content. */
+async function expectSoundButtonClear(page: Page): Promise<void> {
+  await expectButtonClear(
+    page,
+    page.getByRole('button', { name: 'Tap to enable sound' }),
+    'button.sound-button',
+  );
+}
+
+/** The join links button is in the top right corner of the screen (44 px, 8 px from the edges), covering nothing. */
+async function expectJoinButtonClear(page: Page, width: number, scale: number): Promise<void> {
+  const button = page.getByRole('button', { name: 'Show the join links' });
+  await expectButtonClear(page, button, 'button.show');
+  const box = (await button.boundingBox())!;
+  expect(box.width).toBeCloseTo(44 * scale, 0);
+  expect(box.height).toBeCloseTo(44 * scale, 0);
+  expect(box.y).toBeCloseTo(8 * scale, 0);
+  expect(box.x + box.width).toBeCloseTo(width - 8 * scale, 0);
 }
 
 /**
@@ -449,6 +468,165 @@ for (const { width, height, scale } of screens) {
       await skipMinute(page, page.locator('.center-label', { hasText: 'Break' }));
       await expect(page.locator('.center-label')).toHaveText('Break');
       await expectSoundButtonClear(page);
+      await client.dispose();
+      await referee.dispose();
+    });
+
+    test('the join links button keeps clear of every screen and opens the join links', async ({
+      page,
+      baseURL,
+    }, info) => {
+      test.setTimeout(120_000);
+      const event = await createEvent(baseURL!, { actions: true, freePlayFirst: true });
+      const referee = await Referee.signIn(baseURL!, event);
+      const client = await api(baseURL!);
+      const site = ((await (await client.get('/api/site-address')).json()) as { url: string }).url;
+      const button = page.getByRole('button', { name: 'Show the join links' });
+      const dialog = page.getByRole('dialog', { name: 'Join links' });
+      const close = dialog.getByRole('button', { name: 'Close' });
+
+      // The welcome screen shows the QR codes itself
+      await page.goto(`/screen/${event.eventId}`);
+      await expect(page.getByText('Waiting for the referee to start Match 1')).toBeVisible();
+      await expect(button).toHaveCount(0);
+
+      await referee.approveAndStart(event);
+      await expect(page.getByRole('heading', { name: 'Free for all' })).toBeVisible();
+      await expectJoinButtonClear(page, width, scale);
+      await shoot(page, info, 'join-scoreboard');
+
+      // A click opens the links of each team's sign in and of the referee page, at the address phones reach
+      await button.click();
+      await expect(dialog).toBeVisible();
+      await expect(button).toHaveAttribute('aria-expanded', 'true');
+      await expect(close).toBeFocused();
+      await expect(
+        dialog.getByText(
+          'Scan with a phone camera, or open the link. Each one still asks for its PIN.',
+        ),
+      ).toBeVisible();
+      const links = [
+        `${site}/team/${event.eventId}/sign-in/${event.orange.teamId}`,
+        `${site}/team/${event.eventId}/sign-in/${event.blue.teamId}`,
+        `${site}/referee/${event.eventId}`,
+      ];
+      const codes = [
+        'QR code of the sign in of Team Orange',
+        'QR code of the sign in of Team Blue',
+        'QR code of the referee page',
+      ];
+      const host = site.replace('https://', '');
+      await expect(dialog.getByRole('link')).toHaveText([
+        `${host}/team/…`,
+        `${host}/team/…`,
+        `${host}/referee/…`,
+      ]);
+      for (const [i, link] of links.entries()) {
+        await expect(dialog.getByRole('link').nth(i)).toHaveAttribute('href', link);
+        await expect(dialog.getByRole('img', { name: codes[i] })).toHaveAttribute(
+          'data-link',
+          link,
+        );
+      }
+      for (const hint of [
+        'Opens the sign in of Team Orange.',
+        'Opens the sign in of Team Blue.',
+        'Opens the referee sign in.',
+      ]) {
+        await expect(dialog.getByText(hint)).toBeVisible();
+      }
+      // The whole dialog is on the screen, with codes as large as on the welcome screen
+      const panel = (await dialog.boundingBox())!;
+      expect(panel.x).toBeGreaterThan(0);
+      expect(panel.y).toBeGreaterThan(0);
+      expect(panel.x + panel.width).toBeLessThan(width);
+      expect(panel.y + panel.height).toBeLessThan(height);
+      const code = (await dialog.getByRole('img', { name: codes[0] }).boundingBox())!;
+      expect(code.width).toBeCloseTo(252 * scale, 0);
+      expect(code.height).toBeCloseTo(252 * scale, 0);
+      await expectNoScrolling(page, width, height);
+      await shoot(page, info, 'join-dialog');
+
+      // ✕ closes it, and the focus goes back to the button
+      await close.click();
+      await expect(dialog).toBeHidden();
+      await expect(button).toBeFocused();
+      await expect(button).toHaveAttribute('aria-expanded', 'false');
+
+      // The keyboard: Enter opens it, Tab goes round its controls, Escape closes it
+      await page.keyboard.press('Enter');
+      await expect(close).toBeFocused();
+      // The dialog asks for the address each time it opens: the links follow
+      await expect(dialog.getByRole('link')).toHaveCount(3);
+      for (let i = 0; i < 3; i++) {
+        await page.keyboard.press('Tab');
+        await expect(dialog.getByRole('link').nth(i)).toBeFocused();
+      }
+      await page.keyboard.press('Tab');
+      await expect(close).toBeFocused();
+      await page.keyboard.press('Shift+Tab');
+      await expect(dialog.getByRole('link').nth(2)).toBeFocused();
+      await page.keyboard.press('Escape');
+      await expect(dialog).toBeHidden();
+      await expect(button).toBeFocused();
+
+      // A double click opens it (the second click lands on the dimmed screen, which now covers the button); a click
+      // inside keeps it, a click on the dimmed screen around it closes it
+      await button.dblclick();
+      await expect(dialog).toBeVisible();
+      await dialog.getByRole('heading', { name: 'Join links' }).click();
+      await expect(dialog).toBeVisible();
+      await expect(async () => {
+        await page.mouse.click(10 * scale, height - 10 * scale);
+        await expect(dialog).toBeHidden({ timeout: 500 });
+      }).toPass();
+
+      // In Hungarian
+      await page.evaluate(() => localStorage.setItem('gameboard.language', 'hu'));
+      await page.reload();
+      await page.getByRole('button', { name: 'Csatlakozási linkek megjelenítése' }).click();
+      const hungarian = page.getByRole('dialog', { name: 'Csatlakozási linkek' });
+      await expect(hungarian.getByText('A játékvezetői bejelentkezést nyitja meg.')).toBeVisible();
+      await expect(hungarian.getByRole('link')).toHaveCount(3);
+      await shoot(page, info, 'join-dialog-hu');
+      await page.keyboard.press('Escape');
+      await page.evaluate(() => localStorage.setItem('gameboard.language', 'en'));
+      await page.reload();
+      await expect(page.getByRole('heading', { name: 'Free for all' })).toBeVisible();
+
+      // The match end: Team Blue's star of the match is at the right
+      const view = await referee.view();
+      const match = view.match!;
+      const coins = match.game.rules.find((r) => r.name === 'Coins')!.id;
+      await new TeamPhone(client, event.eventId, event.blue).score(match.itemId, coins);
+      await referee.send('POST', '/match/end', { reason: 'referee' });
+      await referee.send('POST', '/match/certify', {});
+      await expect(page.getByRole('heading', { name: 'Team Blue wins the match!' })).toBeVisible();
+      await expectJoinButtonClear(page, width, scale);
+      await shoot(page, info, 'join-match-end');
+
+      // The break
+      await skipMinute(page, page.locator('.center-label', { hasText: 'Break' }));
+      await expectJoinButtonClear(page, width, scale);
+      await shoot(page, info, 'join-break');
+
+      // The hot seat scoreboard
+      await referee.send('POST', '/break/adjust', { seconds: -3600 });
+      await referee.send('POST', '/match/start');
+      await expect(page.getByRole('heading', { name: 'Quick race' })).toBeVisible();
+      await expectJoinButtonClear(page, width, scale);
+
+      // The final results, before and after the reveal
+      await referee.send('POST', '/match/end', { reason: 'referee' });
+      await referee.send('POST', '/match/abandon');
+      await referee.send('POST', '/finish');
+      await expect(page.getByRole('heading', { name: 'And the winner is…' })).toBeVisible();
+      await expectJoinButtonClear(page, width, scale);
+      await shoot(page, info, 'join-results');
+      await referee.send('POST', '/reveal');
+      await expect(page.getByRole('heading', { name: 'Team Blue wins the event!' })).toBeVisible();
+      await expectJoinButtonClear(page, width, scale);
+      await shoot(page, info, 'join-revealed');
       await client.dispose();
       await referee.dispose();
     });

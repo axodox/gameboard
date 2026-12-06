@@ -219,6 +219,13 @@ export const hu: Translations = {
   'screen.sound.title': 'Koppints a hang bekapcsolásához',
   'screen.sound.text':
     'A böngésző csak egy koppintás vagy kattintás után játssza le a hot seat gongot és a visszaszámlálás ketyegését.',
+  'screen.joinLinks.show': 'Csatlakozási linkek megjelenítése',
+  'screen.joinLinks.title': 'Csatlakozási linkek',
+  'screen.joinLinks.text':
+    'Olvasd be a telefon kamerájával, vagy nyisd meg a linket. Mindegyik kéri a saját PIN-kódját.',
+  'screen.joinLinks.qrTeam': 'A(z) {team} bejelentkezésének QR-kódja',
+  'screen.joinLinks.teamHint': 'A(z) {team} bejelentkezését nyitja meg.',
+  'screen.joinLinks.refereeHint': 'A játékvezetői bejelentkezést nyitja meg.',
   'screen.complete': 'Véget ért a(z) {number}. meccs ({total} közül)',
   'screen.abandonedOf': 'Félbeszakadt a(z) {number}. meccs ({total} közül)',
   'screen.certified': 'A játékvezető jóváhagyta',

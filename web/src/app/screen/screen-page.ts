@@ -18,6 +18,7 @@ import { ScreenBreak } from './break/screen-break';
 import { EffectAvatars } from './effects/effect-avatars';
 import { ScreenEffects } from './effects/screen-effects';
 import { EventStart } from './event-start/event-start';
+import { JoinLinks } from './join-links/join-links';
 import { MatchEnd } from './match-end/match-end';
 import { Results } from './results/results';
 import { Scoreboard } from './scoreboard/scoreboard';
@@ -39,10 +40,11 @@ function hotSeatAhead(view: EventView): boolean {
  * The big screen of an event (`/screen/:event`), following the event live in the screen view on the scaled HUD
  * stage: the event start before the first match, the scoreboard while a match runs, the break (also a break in the
  * match, and "Starting soon"), the match end and the final results (see `screenOf`), between the canvases of the
- * effects (`ScreenEffects`). The hot seat sounds need the
- * browser's permission: until the page gets a tap, the scoreboard of a hot seat match asks for one over the screen,
- * the other screens with a small button in the bottom right corner (in the margin below their content, which every
- * screen keeps) while a hot seat match is still to come.
+ * effects (`ScreenEffects`). Every screen but the event start (which shows the QR codes) has the join links button in
+ * its top right corner (`JoinLinks`). The hot seat sounds need the browser's permission: until the page gets a tap,
+ * the scoreboard of a hot seat match asks for one over the screen, the other screens with a small button in the
+ * bottom right corner (in the margin below their content, which every screen keeps) while a hot seat match is still
+ * to come.
  */
 @Component({
   selector: 'app-screen-page',
@@ -55,6 +57,7 @@ function hotSeatAhead(view: EventView): boolean {
     MatchEnd,
     Results,
     ScreenEffects,
+    JoinLinks,
     NgTemplateOutlet,
     TranslatePipe,
   ],

@@ -1,5 +1,7 @@
 /*
- * The screens lie between the canvases of the effects (behind: 0, in front: 2), the sound prompt above them all. A
+ * The screens lie between the canvases of the effects (behind: 0, in front: 2), the sound prompt and the join links
+ * button above them all (4, see JoinLinks: the sound prompt over the scoreboard covers the button, as it asks for
+ * the page's first tap), the join links dialog above those (5). A
  * screen makes no stacking context of its own, so the names and labels next to burning members can go above the
  * flames in front (z-index 3, see ScreenMember); the frosted panels of the scoreboard keep their content below them.
  */

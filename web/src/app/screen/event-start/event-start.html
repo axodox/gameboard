@@ -13,7 +13,7 @@
         <span class="label bright">{{ 'screen.joinTeam' | t }}</span>
         @if (teamLink(); as link) {
           <app-qr-code class="team-code" [text]="link" [label]="'screen.qrTeam' | t" />
-          <span class="address num">{{ host() }}/team/…</span>
+          <span class="address num">{{ shownLink(site()!, 'team') }}</span>
         } @else {
           <div class="team-code placeholder">{{ 'screen.addressLoading' | t }}</div>
         }
@@ -27,8 +27,8 @@
         }
         <div class="referee-text">
           <span class="referee-title">{{ 'screen.referee' | t }}</span>
-          @if (host(); as host) {
-            <span class="address num">{{ host }}/referee/…</span>
+          @if (site(); as site) {
+            <span class="address num">{{ shownLink(site, 'referee') }}</span>
           }
         </div>
       </div>

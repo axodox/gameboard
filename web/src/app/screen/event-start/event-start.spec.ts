@@ -6,7 +6,7 @@ import { eventId, eventView, team } from '../../../testing/views';
 import { MemberView } from '../../core/api/models';
 import { I18n } from '../../core/i18n/i18n';
 import { qrShape } from '../qr-code';
-import { addressRefreshMs } from './event-start';
+import { addressRefreshMs } from '../site-address';
 
 describe('EventStart', () => {
   let bed: ScreenBed;

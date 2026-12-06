@@ -1,13 +1,4 @@
-import {
-  ChangeDetectionStrategy,
-  Component,
-  computed,
-  DestroyRef,
-  inject,
-  input,
-  signal,
-} from '@angular/core';
-import { ApiClient } from '../../core/api/api-client';
+import { ChangeDetectionStrategy, Component, computed, inject, input } from '@angular/core';
 import { AgendaItemView, EventView, GameView } from '../../core/api/models';
 import { I18n } from '../../core/i18n/i18n';
 import { TimeOfDayPipe, TranslatePipe } from '../../core/i18n/pipes';
@@ -15,14 +6,7 @@ import { gameMode, itemLength } from '../../shared/event-texts';
 import { QrCode } from '../qr-code';
 import { nextMatch } from '../screen-state';
 import { ScreenMember } from '../screen-member';
-
-/** The answer of `GET /api/site-address`. */
-interface SiteAddressResponse {
-  url: string;
-}
-
-/** How often the address of the QR codes is asked again, in ms (the laptop may change networks before the event). */
-export const addressRefreshMs = 30_000;
+import { joinLink, shownLink, siteAddress } from '../site-address';
 
 /** A line of the agenda. */
 interface AgendaLine {
@@ -50,14 +34,11 @@ export class EventStart {
   readonly view = input.required<EventView>();
 
   private readonly i18n = inject(I18n);
-  private readonly api = inject(ApiClient);
   /** The address phones open the website at, null until the server said it. */
-  private readonly site = signal<string | null>(null);
+  protected readonly site = siteAddress();
 
   protected readonly teamLink = computed(() => this.link('team'));
   protected readonly refereeLink = computed(() => this.link('referee'));
-  /** The address as shown under the code: the host and the page, the rest of the link is in the code. */
-  protected readonly host = computed(() => this.site()?.replace(/^https:\/\//, '') ?? null);
 
   /** The team slots still free: each waits for its team. */
   protected readonly freeSlots = computed(() =>
@@ -102,23 +83,12 @@ export class EventStart {
       : this.i18n.t('screen.waitingStart', { number: next.number });
   });
 
-  constructor() {
-    void this.refresh();
-    const timer = setInterval(() => void this.refresh(), addressRefreshMs);
-    inject(DestroyRef).onDestroy(() => clearInterval(timer));
-  }
+  /** The address shown under a code. */
+  protected readonly shownLink = shownLink;
 
   private link(page: 'team' | 'referee'): string | null {
     const site = this.site();
-    return site ? `${site}/${page}/${this.view().id}` : null;
-  }
-
-  private async refresh(): Promise<void> {
-    try {
-      this.site.set((await this.api.get<SiteAddressResponse>('/api/site-address')).url);
-    } catch {
-      // The live connection shows that the server is gone; the next refresh tries again
-    }
+    return site ? joinLink(site, this.view().id, page) : null;
   }
 
   /** The game mode without the round length, which would not fit the agenda's line. */

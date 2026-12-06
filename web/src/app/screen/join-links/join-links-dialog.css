@@ -1,0 +1,132 @@
+:host {
+  display: contents;
+}
+/* Over the screen, its effects and the sound prompt; the connection popups stay above it */
+.backdrop {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  background: var(--dim);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.dialog {
+  position: relative;
+  max-width: calc(100% - 4rem);
+  max-height: calc(100% - 4rem);
+  overflow-y: auto;
+  padding: 2.5rem 3rem 2.75rem;
+  border-radius: 1.75rem;
+  border: 1px solid var(--surface-2);
+  background: var(--surface);
+  display: flex;
+  flex-direction: column;
+  gap: 1.75rem;
+}
+.head {
+  /* Clear of the close button */
+  padding-right: 4rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+h2 {
+  margin: 0;
+  font-size: 2.5rem;
+  font-weight: 700;
+}
+.text {
+  font-size: 1.25rem;
+  line-height: 1.4;
+  color: var(--text-2);
+}
+.close {
+  position: absolute;
+  top: 1.75rem;
+  right: 1.75rem;
+  width: 3rem;
+  height: 3rem;
+  padding: 0;
+  border-radius: 0.875rem;
+  border: 1px solid var(--line);
+  background: #0f131a;
+  color: var(--text-2);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.close:hover {
+  color: var(--text);
+}
+.close svg {
+  width: 1.375rem;
+  height: 1.375rem;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+}
+
+/* A card per team and the referee's, side by side (more teams than fit wrap to the next row) */
+.cards {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 1.75rem;
+}
+.card {
+  width: 18.75rem;
+  padding: 1.5rem;
+  border-radius: 1.375rem;
+  border: 1px solid var(--surface-2);
+  background: #0f131a;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1rem;
+}
+.name {
+  align-self: stretch;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  font-size: 1.5rem;
+  font-weight: 600;
+}
+.dot {
+  flex: none;
+  width: 1rem;
+  height: 1rem;
+  border-radius: 50%;
+}
+.code {
+  flex: none;
+  width: 15.75rem;
+  height: 15.75rem;
+  border-radius: 0.875rem;
+}
+.placeholder {
+  border: 2px dashed var(--line);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--text-4);
+  font-size: 1.125rem;
+}
+/* A long address goes on two lines, broken before the page */
+.link {
+  max-width: 100%;
+  font-size: 1.0625rem;
+  line-height: 1.35;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+.hint {
+  font-size: 0.9375rem;
+  line-height: 1.4;
+  color: var(--text-3);
+  text-align: center;
+  overflow-wrap: anywhere;
+}
