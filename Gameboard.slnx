@@ -2,8 +2,8 @@
   <Folder Name="/src/">
     <Project Path="src/Gameboard.Desktop.Core/Gameboard.Desktop.Core.csproj" />
     <Project Path="src/Gameboard.Desktop/Gameboard.Desktop.csproj">
-      <!-- The app has no "Any CPU" build: a package is made for a processor -->
-      <Platform Solution="*|Any CPU" Project="x64" />
+      <Platform Project="x64" />
+      <Deploy Solution="Debug|*" />
     </Project>
     <Project Path="src/Gameboard.Domain/Gameboard.Domain.csproj" />
     <Project Path="src/Gameboard.Server/Gameboard.Server.csproj" />

@@ -31,8 +31,7 @@ public sealed class PackageTests
     public void The_package_is_signed_by_the_certificate_of_package_ps1_with_the_apps_version()
     {
         var identity = manifest.Root!.Element(Foundation + "Identity")!;
-        var script = File.ReadAllText(Path.Combine(BuildFacts.DesktopProject, "..", "..", "package.ps1"));
-        Assert.Contains($"$subject = '{(string?)identity.Attribute("Publisher")}'", script);
+        Assert.Contains($"$subject = '{(string?)identity.Attribute("Publisher")}'", PackageScript());
         // The package is made with $(Version) (the StampPackageVersion target); the manifest keeps a computer's build
         var version = Property("Version").Replace("$(BuildNumber)", Property("BuildNumber"));
         Assert.Equal(version + ".0", (string?)identity.Attribute("Version"));
@@ -41,9 +40,25 @@ public sealed class PackageTests
     [Fact]
     public void Every_package_gets_the_version_of_its_build()
     {
-        var stamp = project.Descendants("Target").Single(target => (string?)target.Attribute("Name") == "StampPackageVersion");
+        var stamp = Target(project, "StampPackageVersion");
         Assert.Equal("$(Version).0", (string?)stamp.Descendants("XmlPoke").Single().Attribute("Value"));
-        Assert.Contains("-p:BuildNumber=$BuildNumber", File.ReadAllText(Path.Combine(BuildFacts.DesktopProject, "..", "..", "package.ps1")));
+        Assert.Contains("-p:BuildNumber=$BuildNumber", PackageScript());
+    }
+
+    [Fact]
+    public void The_package_brings_the_web_app_built_from_its_latest_sources()
+    {
+        // A package build (Visual Studio's F5 and Deploy, package.ps1) builds the web app first when a source changed
+        var webApp = XDocument.Load(Path.Combine(BuildFacts.DesktopProject, "..", "WebApp.targets"));
+        var build = Target(webApp, "BuildWebApp");
+        Assert.Equal("@(WebAppSource)", (string?)build.Attribute("Inputs"));
+        Assert.Equal("$(WebDistFolder)index.html", (string?)build.Attribute("Outputs"));
+        var package = Target(project, "PackageWebApp");
+        Assert.Equal("RequireWebApp", (string?)package.Attribute("DependsOnTargets"));
+        Assert.Contains("'$(WindowsPackageType)' == 'MSIX'", (string?)package.Attribute("Condition"));
+        Assert.DoesNotContain("npm", PackageScript());
+        // Visual Studio only builds a project its up to date check finds changed: the web app's sources count too
+        Assert.Contains(project.Descendants("UpToDateCheckInput"), input => (string?)input.Attribute("Include") == "@(WebAppSource)");
     }
 
     [Fact]
@@ -60,4 +75,9 @@ public sealed class PackageTests
     }
 
     private string Property(string name) => project.Descendants(name).Single().Value;
+
+    private static XElement Target(XDocument document, string name) =>
+        document.Descendants("Target").Single(target => (string?)target.Attribute("Name") == name);
+
+    private static string PackageScript() => File.ReadAllText(Path.Combine(BuildFacts.DesktopProject, "..", "..", "package.ps1"));
 }

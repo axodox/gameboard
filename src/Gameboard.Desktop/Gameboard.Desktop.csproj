@@ -55,15 +55,26 @@
     <Manifest Include="$(ApplicationManifest)" />
   </ItemGroup>
 
-  <!-- The web app (web/dist, built by "npm run build" in web/ or by package.ps1) is served from wwwroot next to the program -->
-  <PropertyGroup>
-    <WebDistFolder>$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)..\..\web\dist\gameboard\browser'))\</WebDistFolder>
-  </PropertyGroup>
+  <!--
+    The web app (web/dist) is served from wwwroot next to the program. A package build (Visual Studio, package.ps1)
+    builds it first when it changed; elsewhere it is "npm run build" in web/ (test.ps1 does it).
+  -->
+  <Import Project="..\WebApp.targets" />
   <ItemGroup>
-    <Content Include="$(WebDistFolder)**" LinkBase="wwwroot" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="$(WebDistFolder)**" LinkBase="wwwroot" WebApp="true" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
-  <Target Name="RequireWebApp" BeforeTargets="Build" Condition="'$(WindowsPackageType)' == 'MSIX'">
-    <Error Text="The web app is not built: $(WebDistFolder)index.html is missing. Run 'npm run build' in web/." Condition="!Exists('$(WebDistFolder)index.html')" />
+  <ItemGroup Condition="'$(WindowsPackageType)' == 'MSIX'">
+    <!-- Visual Studio's up to date check builds the project when the web app changed, and only then (its own set) -->
+    <UpToDateCheckInput Include="@(WebAppSource)" Set="WebApp" />
+    <UpToDateCheckBuilt Include="$(WebDistFolder)index.html" Set="WebApp" />
+  </ItemGroup>
+  <!-- The files are listed again after the build: their names change with their content (main-<hash>.js) -->
+  <Target Name="PackageWebApp" BeforeTargets="BeforeBuild" DependsOnTargets="RequireWebApp" Condition="'$(WindowsPackageType)' == 'MSIX' and '$(DesignTimeBuild)' != 'true'">
+    <ItemGroup>
+      <Content Remove="@(Content->WithMetadataValue('WebApp', 'true'))" />
+      <_WebAppFile Include="$(WebDistFolder)**" />
+      <Content Include="@(_WebAppFile)" WebApp="true" Link="wwwroot\%(_WebAppFile.RecursiveDir)%(_WebAppFile.Filename)%(_WebAppFile.Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    </ItemGroup>
   </Target>
 
   <!--

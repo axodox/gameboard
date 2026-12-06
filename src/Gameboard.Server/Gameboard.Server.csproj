@@ -18,18 +18,12 @@
   </ItemGroup>
 
   <!--
-    Publishing builds the Angular app (web/) and puts it in wwwroot, which the server serves (see Web/WebApp.cs).
-    Pass -p:SkipWebBuild=true to publish the files of an earlier build (web/dist) without building them again.
+    Publishing builds the Angular app (web/) when it changed and puts it in wwwroot, which the server serves (see
+    Web/WebApp.cs). Pass -p:SkipWebBuild=true to publish the files of an earlier build (web/dist) as they are.
   -->
-  <PropertyGroup>
-    <WebFolder>$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)..\..\web'))\</WebFolder>
-    <WebDistFolder>$(WebFolder)dist\gameboard\browser\</WebDistFolder>
-  </PropertyGroup>
+  <Import Project="..\WebApp.targets" />
 
-  <Target Name="PublishWebApp" AfterTargets="ComputeFilesToPublish">
-    <Exec Command="npm ci" WorkingDirectory="$(WebFolder)" Condition="'$(SkipWebBuild)' != 'true' And !Exists('$(WebFolder)node_modules')" />
-    <Exec Command="npm run build" WorkingDirectory="$(WebFolder)" Condition="'$(SkipWebBuild)' != 'true'" />
-    <Error Text="The web app is not built: $(WebDistFolder)index.html is missing." Condition="!Exists('$(WebDistFolder)index.html')" />
+  <Target Name="PublishWebApp" AfterTargets="ComputeFilesToPublish" DependsOnTargets="RequireWebApp">
     <ItemGroup>
       <WebDistFiles Include="$(WebDistFolder)**" />
       <ResolvedFileToPublish Include="@(WebDistFiles->'%(FullPath)')" Exclude="@(ResolvedFileToPublish)">

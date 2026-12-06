@@ -1,0 +1,30 @@
+<Project>
+
+  <!--
+    The Angular app (web/), which the website serves: Gameboard.Server publishes it, Gameboard.Desktop packages it.
+    BuildWebApp runs "npm run build" only when a source of the app is newer than its build (web/dist), so building
+    again without changes costs nothing (removing a file also changes the file which imported it).
+    Pass -p:SkipWebBuild=true to use the existing build in web/dist as it is.
+  -->
+
+  <PropertyGroup>
+    <WebFolder>$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)..\web'))\</WebFolder>
+    <WebDistFolder>$(WebFolder)dist\gameboard\browser\</WebDistFolder>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- What the build is made from: the app without its tests, its static files, and the npm, Angular and TypeScript settings -->
+    <WebAppSource Include="$(WebFolder)src\**;$(WebFolder)public\**;$(WebFolder)*.json" Exclude="$(WebFolder)src\**\*.spec.ts" />
+  </ItemGroup>
+
+  <Target Name="BuildWebApp" Condition="'$(SkipWebBuild)' != 'true'" Inputs="@(WebAppSource)" Outputs="$(WebDistFolder)index.html">
+    <Exec Command="npm ci" WorkingDirectory="$(WebFolder)" Condition="!Exists('$(WebFolder)node_modules')" />
+    <!-- Its exit code tells whether it failed: Angular's warnings (budgets) are not build errors -->
+    <Exec Command="npm run build" WorkingDirectory="$(WebFolder)" IgnoreStandardErrorWarningFormat="true" />
+  </Target>
+
+  <Target Name="RequireWebApp" DependsOnTargets="BuildWebApp">
+    <Error Text="The web app is not built: $(WebDistFolder)index.html is missing. Run 'npm run build' in web/." Condition="!Exists('$(WebDistFolder)index.html')" />
+  </Target>
+
+</Project>

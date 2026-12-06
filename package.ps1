@@ -1,6 +1,6 @@
 # Builds the MSIX package of the desktop app (the website, the tray icon and the settings window) into artifacts/:
-# the web app, then the app with the Windows App SDK and .NET in it, signed with the "CN=Gameboard" code signing
-# certificate of the current user (made on the first run, self-signed).
+# the app with the web app (built first when it changed, see src/WebApp.targets), the Windows App SDK and .NET in
+# it, signed with the "CN=Gameboard" code signing certificate of the current user (made on the first run, self-signed).
 #
 #   ./package.ps1                  # for this computer's processor
 #   ./package.ps1 -Platform arm64  # or x64
@@ -27,12 +27,6 @@ function Invoke-Checked([string]$command, [string[]]$arguments) {
     & $command @arguments
     if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 }
-
-# The web app, which the package serves from wwwroot
-Push-Location web
-if (-not (Test-Path 'node_modules')) { Invoke-Checked npm @('ci') }
-Invoke-Checked npm @('run', 'build')
-Pop-Location
 
 # The signing certificate: the newest valid one of the user, or a new one (valid for 5 years)
 $certificate = Get-ChildItem Cert:\CurrentUser\My -CodeSigningCert |
