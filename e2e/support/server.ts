@@ -50,6 +50,11 @@ export interface EventOptions {
   actions?: boolean;
   /** Adds this many more actions ("Action 1", … +5 each), for a long breakdown. */
   moreActions?: number;
+  /**
+   * With `actions`, adds streaks of coins, counted by the server: "Coin double" (2 within 10 s, +15) and "Coin quad"
+   * (4 within 10 s, +60).
+   */
+  streaks?: boolean;
   /** The number of members of Team Orange and Team Blue ("Orange 1", …), instead of the usual five and four. */
   sizes?: [number, number];
   /** Plays "Free for all" first and "Quick race" second. */
@@ -63,11 +68,19 @@ export interface EventOptions {
  */
 export async function createEvent(
   baseURL: string,
-  { teams = true, actions = false, moreActions = 0, sizes, freePlayFirst }: EventOptions = {},
+  { teams = true, actions = false, moreActions = 0, streaks = false, sizes, freePlayFirst }: EventOptions = {},
 ): Promise<TestEvent> {
   const client = await api(baseURL);
   const token = await adminToken(client);
   const headers = { Authorization: `Bearer ${token}` };
+  const coins = randomUUID();
+  const coinStreak = (name: string, count: number, points: number) => ({
+    id: randomUUID(),
+    name,
+    type: "streak",
+    points,
+    streak: { baseRuleId: coins, count, windowSeconds: 10 },
+  });
   const rules = [
     {
       id: randomUUID(),
@@ -79,7 +92,7 @@ export async function createEvent(
     ...(actions
       ? [
           {
-            id: randomUUID(),
+            id: coins,
             name: "Coins",
             type: "positive",
             points: 10,
@@ -92,6 +105,7 @@ export async function createEvent(
             points: -20,
             limit: 2,
           },
+          ...(streaks ? [coinStreak("Coin double", 2, 15), coinStreak("Coin quad", 4, 60)] : []),
         ]
       : []),
     ...Array.from({ length: moreActions }, (_, i) => ({
@@ -422,7 +436,7 @@ export interface RefereeView {
     teams: {
       teamId: string;
       total: number;
-      rules: { ruleId: string; reported: number; claim: string | null }[];
+      rules: { ruleId: string; reported: number; claim: string | null; streakCounts?: number[] | null }[];
     }[];
   } | null;
   referee: {

@@ -290,6 +290,71 @@ test.describe('team controller', () => {
     await referee.dispose();
   });
 
+  test('forms streaks from quick taps, on the phone and the big screen, and a removal dissolves them', async ({
+    page,
+    browser,
+    baseURL,
+  }) => {
+    const event = await createEvent(baseURL!, { actions: true, streaks: true });
+    const referee = await Referee.signIn(baseURL!, event);
+    await storeTeamSession(page, event.eventId, event.orange.token);
+    await page.goto(`/team/${event.eventId}`);
+    const screenContext = await browser.newContext({
+      viewport: { width: 1920, height: 1080 },
+      ignoreHTTPSErrors: true,
+    });
+    const screen = await screenContext.newPage();
+    await screen.goto(`/screen/${event.eventId}?effects=off`);
+    await referee.approveAndStart(event);
+
+    // The phone counts coins; the streaks are counted by the server, they have no buttons
+    const row = (name: string) => page.locator('.rule:not(.objective)').filter({ hasText: name });
+    const count = (name: string) => row(name).locator('.count');
+    await expect(row('Coin quad')).toContainText('+60 each · 4 × Coins within 10 s');
+    for (const streak of ['Coin double', 'Coin quad']) {
+      await expect(row(streak).locator('.auto-tag')).toHaveText('Automatic');
+      await expect(row(streak).getByRole('button')).toHaveCount(0);
+      await expect(count(streak)).toHaveText('0');
+    }
+    const panel = screen.getByRole('region', { name: 'Team Orange' });
+    const screenRow = (name: string) => panel.locator('.row').filter({ hasText: name });
+    const coins = row('Coins').getByRole('button', { name: 'Add one Coins' });
+
+    // Two coins in a row: a double, for the team and for Anna, who plays
+    await coins.tap();
+    await coins.tap();
+    await expect(count('Coin double')).toHaveText('1');
+    await expect(page.locator('.score .value').first()).toHaveText('35');
+    await expect(screenRow('Coin double').locator('.count')).toHaveText('×1');
+    await expect(panel.locator('.match')).toHaveText('35');
+    await expect(panel.locator('app-screen-member .pill').first()).toHaveText('+35');
+
+    // Four: one quad, not two doubles
+    await coins.tap();
+    await coins.tap();
+    await expect(count('Coin quad')).toHaveText('1');
+    await expect(count('Coin double')).toHaveText('0');
+    await expect(page.locator('.score .value').first()).toHaveText('100');
+    await expect(screenRow('Coin quad').locator('.count')).toHaveText('×1');
+    await expect(screenRow('Coin double').locator('.count')).toHaveText('×0');
+    await expect(panel.locator('.match')).toHaveText('100');
+
+    // The minus cancels the last coin: the quad dissolves, the first two make a double again
+    await row('Coins').getByRole('button', { name: 'Remove one Coins' }).tap();
+    await expect(count('Coin quad')).toHaveText('0');
+    await expect(count('Coin double')).toHaveText('1');
+    await expect(page.locator('.score .value').first()).toHaveText('45');
+    await expect(panel.locator('.match')).toHaveText('45');
+    await expect(screenRow('Coin quad').locator('.count')).toHaveText('×0');
+
+    // The referee's reports count them too
+    const match = (await referee.view()).match!;
+    const quad = match.game.rules.find((rule) => rule.name === 'Coin quad')!;
+    expect(match.teams[0].rules.find((line) => line.ruleId === quad.id)!.streakCounts).toEqual([0, 0, 0, 0]);
+    await screenContext.close();
+    await referee.dispose();
+  });
+
   test('follows the event: report, break, free play, finish and the winner', async ({ page, baseURL }) => {
     const event = await createEvent(baseURL!, { actions: true });
     const referee = await Referee.signIn(baseURL!, event);
