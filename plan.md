@@ -169,6 +169,8 @@ Review and manual test fixes (each covered by unit and end to end tests, then re
 - [x] 9.2 Renderer: WebGPU with WebGL 2 fallback, back and front canvases, particles driven by score events and heat, burning avatars, spy fog.
 - [x] 9.3 Quality setting and particle budget, 2D fallback.
 
+Tests: Vitest for every part of the effects (100 % of lines and branches, `screen/effects/*.spec.ts`): the heat (the typical score, the slow warm up at the start of a match, half-life, streaks up to the hottest rate, penalties), the scene of every screen and the score feed, the emitter (stream, bursts on a log scale, ash for penalties, flame tongues, halos, sparks and spy fog, the keep-clear areas), the particle pool, the CPU simulation, the engine (time steps, flares, the adaptive budget and refresh rate changes), the settings by address, and the WebGPU, WebGL 2 and 2D backends and the renderer's fallbacks (lost contexts included) against fake GPU and WebGL contexts; Playwright (`e2e/tests/effects.spec.ts`, Edge at 1920 × 1080): WebGPU (or WebGL 2) behind and in front of the screen, the fallbacks to WebGL 2 and the 2D canvas (no front canvas), `?effects=off` / `low` kept on the device, the fire rising on the side of the team which scores, and the score pill of a burning member staying dark (WebGPU and WebGL 2). How it looks and runs on the event laptop's GPU and display is on the manual checklist (M12).
+
 ## M10 · Admin pages
 
 - [x] 10.1 Games and events page (lock / unlock, first-run PIN, remove / restore, start event, archive, language toggle).

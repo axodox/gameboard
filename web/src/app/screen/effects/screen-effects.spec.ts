@@ -44,6 +44,17 @@ describe('ScreenEffects', () => {
     expect(renderer().backBackend.frames[0]).toMatchObject({ width: 1920, height: 1440 });
   });
 
+  it('draws no fire while the screen waits for the event, and the stream once it arrives', async () => {
+    await bed.open(null);
+    frames(60);
+    expect(renderer().backBackend.frames).toHaveLength(60);
+    expect(renderer().backBackend.writes).toEqual([]);
+    bed.hubs.last.connect(screenView());
+    await settle(bed.fixture);
+    frames(60, 1000);
+    expect(renderer().backBackend.writes.length).toBeGreaterThan(0);
+  });
+
   it('bursts the scores of the running match on its team’s side', async () => {
     await bed.open(screenView());
     frames(1);

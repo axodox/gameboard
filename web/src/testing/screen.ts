@@ -291,9 +291,12 @@ export class ScreenBed {
     TestBed.inject(I18n).use(language);
   }
 
-  /** Opens the screen of the sample event, whose connection joins with `view`. */
-  async open(view: EventView): Promise<void> {
-    this.hubs.autoJoin = [view];
+  /**
+   * Opens the screen of the sample event, whose connection joins with `view` (null: the join waits for the test,
+   * `hubs.last.connect`).
+   */
+  async open(view: EventView | null): Promise<void> {
+    this.hubs.autoJoin = view ? [view] : [];
     this.fixture = TestBed.createComponent(ScreenPage);
     this.fixture.componentRef.setInput('event', eventId);
     await settle(this.fixture);
