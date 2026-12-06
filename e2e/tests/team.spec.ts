@@ -336,7 +336,8 @@ test.describe('team controller', () => {
     await expect(count('Coin double')).toHaveText('0');
     await expect(page.locator('.score .value').first()).toHaveText('100');
     await expect(screenRow('Coin quad').locator('.count')).toHaveText('×1');
-    await expect(screenRow('Coin double').locator('.count')).toHaveText('×0');
+    // A rule the team has not scored with has no row
+    await expect(screenRow('Coin double')).toHaveCount(0);
     await expect(panel.locator('.match')).toHaveText('100');
 
     // The minus cancels the last coin: the quad dissolves, the first two make a double again
@@ -345,7 +346,7 @@ test.describe('team controller', () => {
     await expect(count('Coin double')).toHaveText('1');
     await expect(page.locator('.score .value').first()).toHaveText('45');
     await expect(panel.locator('.match')).toHaveText('45');
-    await expect(screenRow('Coin quad').locator('.count')).toHaveText('×0');
+    await expect(screenRow('Coin quad')).toHaveCount(0);
 
     // The referee's reports count them too
     const match = (await referee.view()).match!;

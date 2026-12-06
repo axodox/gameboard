@@ -200,6 +200,22 @@ app-hud-stage .glass {
   backdrop-filter: blur(1.125rem);
 }
 
+/*
+ * A breakdown row which appears on the big screen (the team's first score with a rule): it grows into its place and
+ * fades in, so the rows below it glide down instead of jumping (Angular's `animate.enter`, not on moves).
+ */
+app-hud-stage .row-enter {
+  overflow: hidden;
+  animation: row-enter 0.6s ease-out;
+}
+
+@keyframes row-enter {
+  from {
+    height: 0;
+    opacity: 0;
+  }
+}
+
 /* A big screen chip ("Certified by the referee") */
 app-hud-stage .chip {
   display: flex;

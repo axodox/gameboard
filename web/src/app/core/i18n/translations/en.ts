@@ -209,6 +209,7 @@ export const en = {
   'screen.breakQueued': 'break after this round',
   'screen.done': 'Done',
   'screen.claimed': 'Claimed',
+  'screen.noPoints': 'No points yet',
   'screen.bonus': 'Bonus',
   'screen.firstTeam': '{rule} · first team',
   'screen.role.playing': 'Playing',

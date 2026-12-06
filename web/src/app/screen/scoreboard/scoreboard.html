@@ -65,12 +65,14 @@
         <div class="rows" [class]="layout().density" appAutoScroll>
           <div class="track">
             @for (row of panel.rows; track row.key) {
-              <div class="row" [class]="row.tone">
+              <div class="row" [class]="row.tone" animate.enter="row-enter">
                 <app-row-icon [icon]="row.icon" />
                 <span class="rule">{{ row.label }}</span>
                 <span class="count num">{{ row.count }}</span>
                 <span class="points num">{{ row.points }}</span>
               </div>
+            } @empty {
+              <span class="row empty">{{ 'screen.noPoints' | t }}</span>
             }
           </div>
         </div>

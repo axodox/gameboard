@@ -23,7 +23,7 @@ import { secondsUntil, serverClock } from '../../core/live/server-clock';
 import { HudStage } from '../../shared/hud-stage/hud-stage';
 import { itemLength, itemTitle } from '../../shared/event-texts';
 import { AutoScroll } from '../auto-scroll';
-import { breakdown, BreakdownRow } from '../breakdown';
+import { breakdown, BreakdownRow, breakdownSize } from '../breakdown';
 import { memberZooms, membersHeight, MemberRows, memberWidth, perRow } from '../member-fit';
 import { RowIcon } from '../row-icon';
 import { comingItems, matchCount, sides } from '../screen-state';
@@ -163,13 +163,15 @@ export class Scoreboard {
   /**
    * How the breakdown and the members share the height of the panels: the rows get smaller for games with many rules
    * (both panels have the rows of the same game), and when the members of the larger team would not fit below them
-   * the rows get smaller still, then the members (the event start does the same). Also the room the members need
+   * the rows get smaller still, then the members (the event start does the same). The sizes are worked out for every
+   * row the game can have, not only the rows the teams scored with so far: they stay the same for the whole match, so
+   * the rows never shrink and the members never move while rows appear. Also the room the members need
    * (`needed`, in rem): the gap between the panels is generous and only shrinks when the avatars need the space
    * (wider screens widen it, see the styles).
    */
   protected readonly layout = computed(() => {
     const screen = this.hud.rem();
-    const rows = this.panels()[0].rows.length;
+    const rows = breakdownSize(this.match());
     const count = Math.max(...this.teams().map((team) => team.members.length));
     const width = (screen.width - fixedWidth) / 2;
     const height = screen.height - fixedHeight - (this.match().round ? roundHeight : 0);

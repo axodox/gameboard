@@ -7,6 +7,34 @@ async function shoot(page: Page, info: TestInfo, name: string): Promise<void> {
   await page.screenshot({ path: info.outputPath(`${name}.png`) });
 }
 
+/**
+ * Both teams score with every rule of the running match (the big screen lists only the rules a team scored with):
+ * each action once (`extra` more times by Orange), both claims of each objective approved, Orange's first.
+ */
+async function scoreEveryRule(
+  baseURL: string,
+  event: Awaited<ReturnType<typeof createEvent>>,
+  referee: Referee,
+  extra: Record<string, number> = {},
+): Promise<void> {
+  const client = await api(baseURL);
+  const match = (await referee.view()).match!;
+  for (const team of [event.orange, event.blue]) {
+    const phone = new TeamPhone(client, event.eventId, team);
+    for (const rule of match.game.rules) {
+      if (rule.type === 'objective' || rule.type === 'finish') {
+        await phone.claim(match.itemId, rule.id);
+        for (const claim of (await referee.view()).referee.claims)
+          await referee.send('PUT', `/claims/${claim.entryId}`, { approve: true });
+        continue;
+      }
+      const times = 1 + (team === event.orange ? (extra[rule.name] ?? 0) : 0);
+      for (let i = 0; i < times; i++) await phone.score(match.itemId, rule.id);
+    }
+  }
+  await client.dispose();
+}
+
 /** The texts and pictures of the screen (elements with text of their own, or without children). */
 async function contentBoxes(page: Page, within = 'app-hud-stage') {
   return page.locator(within).evaluate((root) =>
@@ -77,6 +105,10 @@ async function expectJoinButtonClear(page: Page, width: number, scale: number): 
  */
 async function breakdownsAt(page: Page, at: number) {
   return page.locator('.rows').evaluateAll(async (all, at) => {
+    // Rows which just appeared grow into their places first
+    const growing = () =>
+      document.getAnimations().filter((a) => (a as CSSAnimation).animationName === 'row-enter');
+    await Promise.all(growing().map((a) => a.finished));
     // A size which just changed is measured by the scrolling before the next frame is drawn
     await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
     const rem = parseFloat(getComputedStyle(document.documentElement).fontSize);
@@ -191,6 +223,8 @@ for (const { width, height, scale } of screens) {
 
       await referee.approveAndStart(event);
       await expect(page.getByRole('heading', { name: 'Quick race' })).toBeVisible();
+      // Nothing scored yet: no rows
+      await expect(page.locator('.panel .rows')).toHaveText(['No points yet', 'No points yet']);
       const prompt = page.getByRole('dialog', { name: 'Tap to enable sound' });
       await expect(prompt).toBeVisible();
       await shoot(page, info, 'sound');
@@ -217,9 +251,15 @@ for (const { width, height, scale } of screens) {
       const bluePanel = page.getByRole('region', { name: 'Team Blue' });
       await expect(orangePanel.locator('.match')).toHaveText('330');
       await expect(bluePanel.locator('.match')).toHaveText('−10');
-      await expect(orangePanel.getByText('Reach the summit · first team')).toBeVisible();
+      // Each team's rows: only the rules it scored with, the most points first
+      await expect(orangePanel.locator('.row .rule')).toHaveText([
+        'Reach the summit',
+        'Reach the summit · first team',
+        'Coins',
+      ]);
       await expect(orangePanel.getByText('Done')).toBeVisible();
       await expect(orangePanel.getByText('×3')).toBeVisible();
+      await expect(bluePanel.locator('.row .rule')).toHaveText(['Fell off', 'Coins']);
       await expect(page.getByRole('region', { name: 'Hot seat · round 1' })).toBeVisible();
       await expect(page.getByText('Match time remaining')).toBeVisible();
       await expect(page.getByText('Up next')).toBeVisible();
@@ -234,6 +274,13 @@ for (const { width, height, scale } of screens) {
       await expect(page.getByText('Team Orange · breakdown')).toBeVisible();
       await expect(page.getByText('Certified by the referee')).toBeVisible();
       await expect(page.getByText('Team Orange takes the overall lead by 340')).toBeVisible();
+      await expect(page.locator('.breakdown .rule')).toHaveText([
+        'Reach the summit',
+        'Reach the summit · first team',
+        'Coins',
+        'Fell off',
+        'Coins',
+      ]);
       await expectNoScrolling(page, width, height);
       await shoot(page, info, 'match-end');
 
@@ -293,16 +340,20 @@ for (const { width, height, scale } of screens) {
       baseURL,
     }, info) => {
       test.setTimeout(120_000);
-      // Ten rows of breakdown: the summit and its bonus, Coins, Fell off and six more
+      // Ten rows of breakdown: the summit and its bonus, Coins, Fell off and six more (Blue has no bonus)
       const event = await createEvent(baseURL!, { actions: true, moreActions: 6, sizes: [10, 17] });
       const referee = await Referee.signIn(baseURL!, event);
       await referee.approveAndStart(event);
+      await scoreEveryRule(baseURL!, event, referee);
       await page.goto(`/screen/${event.eventId}`);
       await expect(page.getByRole('heading', { name: 'Quick race' })).toBeVisible();
 
-      for (const name of ['Team Orange', 'Team Blue']) {
+      for (const [name, rows] of [
+        ['Team Orange', 10],
+        ['Team Blue', 9],
+      ] as const) {
         const panel = page.getByRole('region', { name });
-        await expect(panel.locator('.row')).toHaveCount(10);
+        await expect(panel.locator('.row')).toHaveCount(rows);
         // The breakdown ends above the members' heading, and every member is inside the panel
         const lastRow = (await panel.locator('.row').last().boundingBox())!;
         const heading = (await panel.locator('.crew-head').boundingBox())!;
@@ -361,20 +412,15 @@ for (const { width, height, scale } of screens) {
       const event = await createEvent(baseURL!, { actions: true, moreActions: 15, sizes: [8, 8] });
       const referee = await Referee.signIn(baseURL!, event);
       await referee.approveAndStart(event);
-      const client = await api(baseURL!);
-      const match = (await referee.view()).match!;
-      const rule = (name: string) => match.game.rules.find((r) => r.name === name)!.id;
-      const orange = new TeamPhone(client, event.eventId, event.orange);
-      for (let i = 0; i < 2; i++) await orange.score(match.itemId, rule('Fell off'));
-      await orange.score(match.itemId, rule('Action 7'));
+      await scoreEveryRule(baseURL!, event, referee, { 'Fell off': 1, 'Action 7': 2 });
       await page.goto(`/screen/${event.eventId}`);
       const panel = page.getByRole('region', { name: 'Team Orange' });
-      // The rows which brought the most points first, a penalty too; the rest in the game's order
+      // The rows which brought the most points first, a penalty too; equal points in the game's order
       await expect(panel.locator('.row .rule')).toHaveText([
-        'Fell off',
-        'Action 7',
         'Reach the summit',
         'Reach the summit · first team',
+        'Fell off',
+        'Action 7',
         'Coins',
         ...Array.from({ length: 15 }, (_, i) => `Action ${i + 1}`).filter((a) => a !== 'Action 7'),
       ]);
@@ -418,7 +464,6 @@ for (const { width, height, scale } of screens) {
       }
       await expectNoScrolling(page, width, height);
       await shoot(page, info, 'breakdown-match-end');
-      await client.dispose();
       await referee.dispose();
     });
 

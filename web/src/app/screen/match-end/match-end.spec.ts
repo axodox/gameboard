@@ -76,6 +76,12 @@ describe('MatchEnd', () => {
     expect(bed.texts('.breakdown')[0]).toContain('Coins collected referee +1');
     expect(bed.texts('.breakdown .note')).toEqual(['referee +1']);
     expect(bed.get('.breakdown .rows').classList.contains('compact')).toBe(false);
+    // Only the rules each team scored with: Orange's summit and coins, Blue's coins
+    expect(bed.texts('.breakdown .rule')).toEqual([
+      'Reach the summit',
+      'Coins collected referee +1',
+      'Coins collected',
+    ]);
 
     // The name ends with "…" when it is long (the dot stays outside of it)
     expect(bed.texts('.totals .total-name .ellipsis')).toEqual(['Team Orange', 'Team Blue']);
@@ -155,11 +161,17 @@ describe('MatchEnd', () => {
       ...screenMatch().game.rules[1],
       id: `r${i}`,
     }));
-    const lines = rules.map((r) => ruleScore(r.id));
+    const lines = rules.map((r) => ruleScore(r.id, { counted: 1, points: 10 }));
+    const none = rules.map((r) => ruleScore(r.id));
     await bed.open(
-      ended({ game: { ...screenMatch().game, rules } }, { rules: lines }, { rules: lines }),
+      ended({ game: { ...screenMatch().game, rules } }, { rules: lines }, { rules: none }),
     );
-    expect(bed.get('.breakdown .rows').classList.contains('compact')).toBe(true);
+    // Each side by the rows it shows: Blue scored with none of them
+    expect(bed.texts('.breakdown .rows').length).toBe(2);
+    const [orange, blue] = [...bed.element.querySelectorAll('.breakdown .rows')];
+    expect(orange.classList.contains('compact')).toBe(true);
+    expect(blue.classList.contains('compact')).toBe(false);
+    expect(blue.textContent!.trim()).toBe('No points yet');
   });
 
   it('says what comes next, and after it', async () => {

@@ -5,11 +5,11 @@ import { I18n } from '../core/i18n/i18n';
 export interface BreakdownRow {
   readonly key: string;
   readonly label: string;
-  /** The round icon: a check for a reached objective, a cross for one not reached, + or − for actions. */
+  /** The round icon: a check for a reached objective, a cross for a claim not decided yet, + or − for actions. */
   readonly icon: 'check' | 'cross' | 'plus' | 'minus';
   readonly count: string;
   readonly points: string;
-  /** Penalties are pink, objectives not reached grey. */
+  /** Penalties are pink, claims waiting for the referee grey. */
   readonly tone: 'normal' | 'negative' | 'muted';
   /** The referee's correction of the count ("referee +1"), when there is one. */
   readonly note: string | null;
@@ -18,13 +18,16 @@ export interface BreakdownRow {
 const dash = '—';
 
 /**
- * The breakdown of a team in a match, the rows which brought the team the most points first: objectives with a check
- * when reached (a report waiting for the referee is "Claimed", it does not count yet), the first team bonus as a line
- * of its own right below its objective, and the count and points of every action.
+ * The breakdown of a team in a match: only the rules the team scored with, the rows which brought the team the most
+ * points first. Objectives with a check once reached (a report waiting for the referee is "Claimed", it does not count
+ * yet), the first team bonus as a line of its own right below its objective once won, and the count and points of
+ * the actions counted at least once (penalties too, and an action the referee's correction took back to ×0, whose
+ * note says so). An objective not reached (a rejected claim too), a bonus not won and an action at ×0 have no row, so
+ * each team's panel lists what the team did; the screens show an empty list as "No points yet".
  *
  * The rows are ordered by the size of their points, so a large penalty is near the top as well; an objective and its
- * first team bonus stay together, by the sum of the two. Rows with the same points (all the rules which brought
- * nothing yet, for example) keep the order of the game's rules, which the organizer sets in the game editor.
+ * first team bonus stay together, by the sum of the two. Rows with the same points (a claim and an action the referee
+ * took back to ×0, for example) keep the order of the game's rules, which the organizer sets in the game editor.
  */
 export function breakdown(match: MatchView, team: TeamMatchView, i18n: I18n): BreakdownRow[] {
   // The screen view has every team's breakdown, and a line for every rule of the match
@@ -38,9 +41,18 @@ export function breakdown(match: MatchView, team: TeamMatchView, i18n: I18n): Br
   return groups.sort((a, b) => b.weight - a.weight).flatMap((group) => group.rows);
 }
 
-/** The rows of a rule: one, or two for an objective with a first team bonus. */
+/** The most rows a team's breakdown of `match` can have: a row per rule, and one per first team bonus. */
+export function breakdownSize(match: MatchView): number {
+  return match.game.rules.reduce(
+    (size, rule) => size + (isObjective(rule) && rule.firstTeamBonus !== null ? 2 : 1),
+    0,
+  );
+}
+
+/** The rows of a rule the team scored with: one, or two for an objective whose first team bonus it won; else none. */
 function ruleRows(rule: RuleView, line: RuleScoreView, i18n: I18n): BreakdownRow[] {
   if (!isObjective(rule)) {
+    if (line.counted === 0 && line.adjustment === 0) return [];
     const negative = rule.type === 'negative';
     return [
       {
@@ -56,30 +68,29 @@ function ruleRows(rule: RuleView, line: RuleScoreView, i18n: I18n): BreakdownRow
       },
     ];
   }
+  // Not reported, or rejected: nothing to show. A claim waiting for the referee shows, as it is about to count.
+  if (line.claim !== 'approved' && line.claim !== 'pending') return [];
   const reached = line.claim === 'approved';
   const rows: BreakdownRow[] = [
     {
       key: rule.id,
       label: rule.name,
       icon: reached ? 'check' : 'cross',
-      count: reached
-        ? i18n.t('screen.done')
-        : line.claim === 'pending'
-          ? i18n.t('screen.claimed')
-          : dash,
+      count: i18n.t(reached ? 'screen.done' : 'screen.claimed'),
       points: reached ? i18n.signed(line.points - line.bonus) : dash,
       tone: reached ? 'normal' : 'muted',
       note: null,
     },
   ];
-  if (rule.firstTeamBonus !== null) {
+  // The first team bonus goes to the earliest approved claim
+  if (line.isFirst) {
     rows.push({
       key: `${rule.id}-first`,
       label: i18n.t('screen.firstTeam', { rule: rule.name }),
-      icon: line.isFirst ? 'check' : 'cross',
-      count: line.isFirst ? i18n.t('screen.bonus') : dash,
-      points: line.isFirst ? i18n.signed(line.bonus) : dash,
-      tone: line.isFirst ? 'normal' : 'muted',
+      icon: 'check',
+      count: i18n.t('screen.bonus'),
+      points: i18n.signed(line.bonus),
+      tone: 'normal',
       note: null,
     });
   }

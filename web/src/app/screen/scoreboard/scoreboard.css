@@ -230,6 +230,10 @@ h2 {
 .muted .points {
   color: var(--text-4);
 }
+/* Nothing scored yet: "No points yet" in the rows' place, at the team's own edge */
+.empty {
+  color: var(--text-4);
+}
 .compact .row {
   height: 1.75rem;
   font-size: 1.125rem;

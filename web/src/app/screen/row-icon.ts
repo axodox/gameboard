@@ -2,7 +2,7 @@ import { ChangeDetectionStrategy, Component, input } from '@angular/core';
 import { BreakdownRow } from './breakdown';
 
 /**
- * The round icon of a breakdown row: a check for a reached objective, a cross for one not reached, + or − for
+ * The round icon of a breakdown row: a check for a reached objective, a cross for a claim not decided yet, + or − for
  * actions. Actions and reached objectives are tinted with the team color (`--team`, `--team-soft` of the panel).
  */
 @Component({

@@ -144,6 +144,10 @@ main.faded {
   height: 1.625rem;
   font-size: 1.0625rem;
 }
+/* Nothing scored: "No points yet" in the rows' place */
+.empty {
+  color: var(--text-4);
+}
 .rule {
   flex: 1;
   min-width: 0;

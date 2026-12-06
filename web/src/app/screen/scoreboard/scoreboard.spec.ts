@@ -93,13 +93,37 @@ describe('Scoreboard', () => {
     expect(panel(0).style.getPropertyValue('--team')).toBe('#FF8A3D');
     expect(bed.texts('.panel .match')).toEqual(['30', '20']);
     expect(bed.texts('.panel .before .num')).toEqual(['120', '80']);
-    // The rows which brought the most points first
-    expect(bed.rows('.panel:first-child .row')).toEqual([
-      '+ Coins collected ×3 +30',
-      'Reach the summit — —',
-      'Reach the summit · first team — —',
-      '− Falls ×0 0',
+    // Only the rules the team scored with
+    expect(bed.rows('.panel:first-child .row')).toEqual(['+ Coins collected ×3 +30']);
+    expect(panel(0).querySelector('.rows')!.className).toBe('rows');
+  });
+
+  it("lists each team's own scored rules, the most points first, and \"No points yet\" before any", async () => {
+    const none = [ruleScore('summit'), ruleScore('coins'), ruleScore('falls')];
+    await bed.open(screenView({ match: withTeams({ rules: none, total: 0 }, { rules: none, total: 0 }) }));
+    expect(bed.texts('.panel .row')).toEqual(['No points yet', 'No points yet']);
+    expect(bed.element.querySelectorAll('.row.empty')).toHaveLength(2);
+
+    // Blue reaches the summit first and falls; Orange claims it, the referee did not decide yet
+    const match = withTeams(
+      { rules: [ruleScore('summit', { claim: 'pending' }), ruleScore('coins'), ruleScore('falls')] },
+      {
+        rules: [
+          ruleScore('summit', { claim: 'approved', points: 300, bonus: 100, isFirst: true }),
+          ruleScore('coins'),
+          ruleScore('falls', { counted: 1, points: -20 }),
+        ],
+      },
+    );
+    await bed.push(screenView({ match }));
+    expect(bed.rows('.panel:first-child .row')).toEqual(['Reach the summit Claimed —']);
+    expect(bed.rows('.panel:last-child .row')).toEqual([
+      'Reach the summit Done +200',
+      'Reach the summit · first team Bonus +100',
+      '− Falls ×1 −20',
     ]);
+    expect(bed.element.querySelector('.row.empty')).toBeNull();
+    // The rows keep the size worked out for every row of the game, so they do not shrink as rows appear
     expect(panel(0).querySelector('.rows')!.className).toBe('rows');
   });
 
@@ -115,7 +139,9 @@ describe('Scoreboard', () => {
       });
     };
     await bed.open(view(8));
+    // Sized for the rows the game can have, also before any of them shows
     expect(panel(0).querySelector('.rows')!.className).toBe('rows compact');
+    expect(bed.texts('.panel .row')).toEqual(['No points yet', 'No points yet']);
     await bed.push(view(11));
     expect(panel(0).querySelector('.rows')!.className).toBe('rows tiny');
   });

@@ -206,6 +206,7 @@ export const hu: Translations = {
   'screen.breakQueued': 'a kör végén szünet',
   'screen.done': 'Kész',
   'screen.claimed': 'Jelentve',
+  'screen.noPoints': 'Még nincs pontja',
   'screen.bonus': 'Bónusz',
   'screen.firstTeam': '{rule} · első csapat',
   'screen.role.playing': 'Játszik',
