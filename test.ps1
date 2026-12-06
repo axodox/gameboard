@@ -30,11 +30,13 @@ Invoke-Checked npx @('ng', 'test', '--watch=false', '--coverage')
 Invoke-Checked npm @('run', 'build')
 Pop-Location
 
-# End to end: the built web app on the server built by dotnet test, in Microsoft Edge
+# End to end: the built web app on the server built by dotnet test, in Microsoft Edge (Playwright runs the tests
+# without checking their types, so they are checked first). Two servers: the shared one, and one for the first run.
 Install-NodePackages 'e2e'
 Push-Location e2e
 $env:GAMEBOARD_E2E_NO_BUILD = '1'
 try {
+    Invoke-Checked npx @('tsc', '-p', '.')
     Invoke-Checked npx @('playwright', 'test')
 } finally {
     # Also when the tests fail: a later "npx playwright test" in the same window must build the server again

@@ -1,4 +1,4 @@
-import { Browser, devices, expect, Page, test } from '@playwright/test';
+import { expect, Page, test } from '@playwright/test';
 import {
   createEvent,
   Referee,
@@ -8,27 +8,13 @@ import {
   touchDrag,
   touchMove,
 } from '../support/server';
+import { enterPin, newPhone as otherPhone } from '../support/phone';
 
 /** Slides the slider of the screen to its end. */
 async function slide(page: Page): Promise<void> {
   const slider = page.locator('app-slide-to-confirm');
   const width = (await slider.boundingBox())!.width;
   await touchDrag(page, slider.getByRole('slider'), width);
-}
-
-/** Enters a PIN on the keypad. */
-async function enterPin(page: Page, pin: string): Promise<void> {
-  for (const digit of pin) await page.getByRole('button', { name: `Digit ${digit}`, exact: true }).tap();
-}
-
-/** Another phone, in its own browser context. */
-async function otherPhone(browser: Browser): Promise<Page> {
-  const context = await browser.newContext({
-    ...devices['iPhone 13'],
-    defaultBrowserType: 'chromium',
-    ignoreHTTPSErrors: true,
-  });
-  return context.newPage();
 }
 
 test.describe('team controller', () => {

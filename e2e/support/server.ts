@@ -1,5 +1,6 @@
 import {
   APIRequestContext,
+  APIResponse,
   CDPSession,
   expect,
   Locator,
@@ -217,7 +218,8 @@ export async function signInTeamElsewhere(
   await client.dispose();
 }
 
-export async function ok(response: ReturnType<APIRequestContext["get"]>) {
+/** Waits for the answer of a request, which must be a success. */
+export async function ok(response: Promise<APIResponse>): Promise<APIResponse> {
   const answer = await response;
   expect(answer.ok(), `${answer.url()}: ${await answer.text()}`).toBe(true);
   return answer;

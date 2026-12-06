@@ -203,22 +203,27 @@ for (const renderer of ['', 'webgl2'] as const) {
       width: box.width - inset * 2,
       height: box.height - 6,
     };
+    // The halo pulses and flares with each score: a few frames while the scores come in
+    const levels: number[] = [];
+    for (let i = 0; i < 9; i++) {
+      if (i % 2 === 0) await orange.score(match.itemId, coins);
+      await page.waitForTimeout(200);
+      levels.push(await brightness(page, clip));
+    }
+    // The plain pill with the same text (each digit adds bright pixels of its own)
+    await expect(pill(plainPage)).toHaveText('+150');
     const plainBox = (await pill(plainPage).boundingBox())!;
     const plainLevel = await brightness(plainPage, {
       ...clip,
       x: plainBox.x + inset,
       y: plainBox.y + 3,
     });
-    // The halo pulses and flares with each score: the brightest of a few frames
-    let level = 0;
-    for (let i = 0; i < 6; i++) {
-      if (i % 2 === 0) await orange.score(match.itemId, coins);
-      await page.waitForTimeout(200);
-      level = Math.max(level, await brightness(page, clip));
-    }
     await plain.close();
     await client.dispose();
     await referee.dispose();
-    expect(level).toBeLessThan(plainLevel + 12);
+    // The median frame: sparks drifting up across the pill brighten a frame or two (by up to about 20 when the
+    // machine is busy), a halo drawn over the pill would brighten every frame (by about 20, like the ring beside it)
+    const median = levels.sort((a, b) => a - b)[Math.floor(levels.length / 2)];
+    expect(median).toBeLessThan(plainLevel + 10);
   });
 }

@@ -49,7 +49,8 @@ interface Target {
  *
  * A lost connection is retried with growing waits (`reconnectDelay`) and resynced with a new snapshot (the server
  * restarts its versions, so the first view of a connection replaces the old one). The browser's online and
- * visibility events shorten the wait: a phone back on the Wi-Fi or unlocked tries at once. While it is down,
+ * visibility events shorten the wait: a phone unlocked tries at once, and one back on the Wi-Fi starts over at once
+ * with short waits (see `backOnline`). While it is down,
  * `state` is `reconnecting` with the `attempt` and the seconds until the next one (`retryIn`), for the
  * "Reconnecting…" popup.
  */
@@ -82,6 +83,8 @@ export class LiveConnection {
   readonly lookingAgain = this.looking.asReadonly();
 
   private target: Target | null = null;
+  /** The failed attempts the next wait is based on: since the connection was lost, or the phone came back online. */
+  private backoff = 0;
   private hub: Hub | null = null;
   /** The next view replaces the current one whatever its version (a new connection, see the class comment). */
   private fresh = true;
@@ -93,7 +96,7 @@ export class LiveConnection {
   constructor() {
     const document = inject(DOCUMENT);
     const window = document.defaultView!;
-    const online = () => this.retryNow();
+    const online = () => this.backOnline();
     // The socket of a phone which left the Wi-Fi may look open for a while: start over at once
     const offline = () => {
       if (this.hub && this.currentState() === 'connected') this.lost(this.hub);
@@ -125,6 +128,7 @@ export class LiveConnection {
     this.target = null;
     this.ended.set(null);
     this.attemptNumber.set(0);
+    this.backoff = 0;
     this.currentState.set('idle');
     this.closeHub();
   }
@@ -134,6 +138,22 @@ export class LiveConnection {
     if (this.hub === null && (this.currentState() === 'reconnecting' || this.eventGone())) {
       void this.connect();
     }
+  }
+
+  /**
+   * The browser says it is back online. While reconnecting, an attempt made while it was offline cannot succeed (or
+   * hangs until its timeout), so it is given up for a new one, and the waits start short again: the first attempts
+   * may still fail while the Wi-Fi finishes connecting, and a phone which was offline for a while would otherwise
+   * wait 10 s for the next one.
+   */
+  private backOnline(): void {
+    if (this.currentState() !== 'reconnecting') {
+      this.retryNow();
+      return;
+    }
+    this.backoff = 0;
+    this.closeHub();
+    void this.connect();
   }
 
   /**
@@ -191,6 +211,7 @@ export class LiveConnection {
     this.ended.set(null);
     this.looking.set(false);
     this.attemptNumber.set(0);
+    this.backoff = 0;
     this.currentState.set('connected');
   }
 
@@ -203,11 +224,10 @@ export class LiveConnection {
       this.lookAgainLater();
       return;
     }
-    const attempt = this.attemptNumber() + 1;
-    this.attemptNumber.set(attempt);
+    this.attemptNumber.update((attempt) => attempt + 1);
     this.currentState.set('reconnecting');
 
-    const delay = reconnectDelay(attempt);
+    const delay = reconnectDelay(++this.backoff);
     this.retryAt.set(this.clock.now() + delay);
     this.now.set(this.clock.now());
     this.countdown = setInterval(() => this.now.set(this.clock.now()), 250);

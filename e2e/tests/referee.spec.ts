@@ -1,4 +1,4 @@
-import { expect, Locator, Page, test } from "@playwright/test";
+import { expect, Page, test } from "@playwright/test";
 import {
   api,
   createEvent,
@@ -8,45 +8,12 @@ import {
   storeRefereeSession,
   TeamPhone,
   TestEvent,
-  touchDrag,
   touchMove,
 } from "../support/server";
+import { enterPin as enterPinOn, openSheet, slideSheet as slide, tapUntil } from "../support/phone";
 
-/** Completes the slider named `label` with a finger (`dx` < 0 for the sliders which point left). */
-async function slide(
-  page: Page,
-  label: string | RegExp,
-  dx = 400,
-): Promise<void> {
-  await touchDrag(page, page.getByRole("slider", { name: label }), dx);
-  // A slider of the confirmation sheet: the sheet closes once the command ran
-  await expect(page.getByRole("dialog")).toBeHidden();
-}
-
-/**
- * Taps `target` until `done` shows: Chromium may take the first tap after a slide as the end of that gesture (the
- * emulated touch events of the tests; a finger lifts in between).
- */
-async function tapUntil(target: Locator, done: Locator): Promise<void> {
-  await expect(async () => {
-    if (await target.isVisible()) await target.tap({ timeout: 1000 });
-    await expect(done).toBeVisible({ timeout: 1000 });
-  }).toPass();
-}
-
-/** Taps the button named `name`, which opens a sheet. */
-async function openSheet(page: Page, name: string | RegExp): Promise<void> {
-  await expect(async () => {
-    if (!(await page.getByRole("dialog").isVisible()))
-      await page.getByRole("button", { name }).tap({ timeout: 1000 });
-    await expect(page.getByRole("dialog")).toBeVisible({ timeout: 1000 });
-  }).toPass();
-}
-
-async function enterPin(page: Page): Promise<void> {
-  for (const digit of refereePin)
-    await page.getByRole("button", { name: `Digit ${digit}` }).tap();
-}
+/** Enters the referee PIN of the tests on the keypad. */
+const enterPin = (page: Page) => enterPinOn(page, refereePin);
 
 /**
  * The event with both teams approved and Match 1 running (started through the API), and this phone signed in as

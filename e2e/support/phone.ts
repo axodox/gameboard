@@ -1,0 +1,58 @@
+import { Browser, devices, expect, Locator, Page } from '@playwright/test';
+import { touchDrag } from './server';
+
+/** The phone sizes of the event: an iPhone 13 (390 × 844) and a small Android phone (360 × 740). */
+export const phoneSizes = {
+  large: { width: 390, height: 844 },
+  small: { width: 360, height: 740 },
+} as const;
+
+/**
+ * Another phone, in its own browser context (its own storage, so its own device id and session): a touch emulated
+ * Chromium at the iPhone 13 size, or at the given one.
+ */
+export async function newPhone(
+  browser: Browser,
+  viewport: { width: number; height: number } = phoneSizes.large,
+): Promise<Page> {
+  const context = await browser.newContext({
+    ...devices['iPhone 13'],
+    viewport,
+    ignoreHTTPSErrors: true,
+  });
+  return context.newPage();
+}
+
+/** Enters a PIN on the keypad. */
+export async function enterPin(page: Page, pin: string): Promise<void> {
+  for (const digit of pin) await page.getByRole('button', { name: `Digit ${digit}`, exact: true }).tap();
+}
+
+/**
+ * Completes the slider named `label` of the confirmation sheet with a finger (`dx` < 0 for the sliders which point
+ * left), and waits until the sheet closed, which it does once the command ran.
+ */
+export async function slideSheet(page: Page, label: string | RegExp, dx = 400): Promise<void> {
+  await touchDrag(page, page.getByRole('slider', { name: label }), dx);
+  await expect(page.getByRole('dialog')).toBeHidden();
+}
+
+/**
+ * Taps `target` until `done` shows: Chromium may take the first tap after a slide as the end of that gesture (the
+ * emulated touch events of the tests; a finger lifts in between).
+ */
+export async function tapUntil(target: Locator, done: Locator): Promise<void> {
+  await expect(async () => {
+    if (await target.isVisible()) await target.tap({ timeout: 1000 });
+    await expect(done).toBeVisible({ timeout: 1000 });
+  }).toPass();
+}
+
+/** Taps the button named `name`, which opens a sheet, until the sheet shows (see `tapUntil`). */
+export async function openSheet(page: Page, name: string | RegExp): Promise<void> {
+  await expect(async () => {
+    if (!(await page.getByRole('dialog').isVisible()))
+      await page.getByRole('button', { name }).tap({ timeout: 1000 });
+    await expect(page.getByRole('dialog')).toBeVisible({ timeout: 1000 });
+  }).toPass();
+}

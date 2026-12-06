@@ -143,10 +143,6 @@ describe('LiveConnection', () => {
     hub.close();
     window.dispatchEvent(new Event('online'));
     expect(hubs.made.length).toBe(2);
-
-    // An attempt is running: nothing more
-    window.dispatchEvent(new Event('online'));
-    expect(hubs.made.length).toBe(2);
     hubs.last.started.reject(new Error('offline'));
     await flush();
 
@@ -156,6 +152,58 @@ describe('LiveConnection', () => {
     vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible');
     document.dispatchEvent(new Event('visibilitychange'));
     expect(hubs.made.length).toBe(3);
+
+    // Unlocked while an attempt is running: nothing more
+    document.dispatchEvent(new Event('visibilitychange'));
+    expect(hubs.made.length).toBe(3);
+  });
+
+  it('back online, gives up the attempt made while offline and starts over with short waits', async () => {
+    const hub = await connected();
+    hub.close();
+    // Offline for a while: the waits grew to 8 s
+    for (let attempt = 1; attempt <= 3; attempt++) {
+      await vi.advanceTimersByTimeAsync(reconnectDelay(attempt));
+      hubs.last.started.reject(new Error('offline'));
+      await flush();
+    }
+    expect(live.attempt()).toBe(4);
+    expect(live.retryIn()).toBe(8);
+    await vi.advanceTimersByTimeAsync(8000);
+    const doomed = hubs.last;
+
+    // Back online while that attempt runs: a new one starts at once
+    window.dispatchEvent(new Event('online'));
+    expect(doomed.stopped).toBe(true);
+    expect(hubs.made.length).toBe(6);
+    expect(live.state()).toBe('reconnecting');
+    expect(live.attempt()).toBe(4);
+    doomed.started.reject(new Error('offline'));
+    await flush();
+    expect(live.retryIn()).toBeNull();
+
+    // The Wi-Fi is not quite there yet: the next try comes after 1 s, not 10 s
+    hubs.last.started.reject(new Error('offline'));
+    await flush();
+    expect(live.attempt()).toBe(5);
+    expect(live.retryIn()).toBe(1);
+    await vi.advanceTimersByTimeAsync(1000);
+    hubs.last.connect(eventView());
+    await flush();
+    expect(live.state()).toBe('connected');
+
+    // The waits start short again after the next loss
+    hubs.last.close();
+    expect(live.retryIn()).toBe(1);
+  });
+
+  it('online while connected or ended changes nothing', async () => {
+    await connected();
+    window.dispatchEvent(new Event('online'));
+    expect(hubs.made.length).toBe(1);
+    live.end('session.revoked');
+    window.dispatchEvent(new Event('online'));
+    expect(hubs.made.length).toBe(1);
   });
 
   it('starts over at once when the phone goes offline', async () => {
