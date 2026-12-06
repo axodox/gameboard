@@ -26,6 +26,7 @@ import { serverClock } from '../../core/live/server-clock';
 import { BottomSheet } from '../../shared/bottom-sheet/bottom-sheet';
 import { draftItemSub, draftItemTitle, gameMode, minutes } from '../../shared/event-texts';
 import { PhoneLayout } from '../../shared/phone-layout/phone-layout';
+import { moveByKey } from '../../shared/reorder-keys';
 import { SlideToConfirm } from '../../shared/slide-to-confirm/slide-to-confirm';
 import {
   AgendaDraft,
@@ -198,16 +199,9 @@ export class RefereeAgenda {
     this.move(event.previousIndex, event.currentIndex);
   }
 
-  /** The arrow keys on a handle move its item up or down. */
+  /** The arrow keys on a handle move its item up or down; the focus stays on the moved item's handle. */
   protected key(event: KeyboardEvent, index: number): void {
-    const step = event.key === 'ArrowUp' ? -1 : event.key === 'ArrowDown' ? 1 : 0;
-    const to = index + step;
-    if (step === 0 || to < 0 || to >= this.upcomingRows().length) return;
-    event.preventDefault();
-    this.move(index, to);
-    // The focus stays on the moved item's handle (the rows are rendered again in the new order)
-    const list = (event.currentTarget as HTMLElement).closest('.upcoming')!;
-    setTimeout(() => list.querySelectorAll<HTMLElement>('.handle')[to].focus());
+    moveByKey(event, index, this.upcomingRows().length, (from, to) => this.move(from, to));
   }
 
   protected addBreak(): void {

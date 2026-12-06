@@ -1030,6 +1030,7 @@ export const hu: Translations = {
     other: 'Eltávolított szabályok mutatása ({count})',
   },
   'gameEditor.hideRemoved': 'Eltávolított szabályok elrejtése',
+  'gameEditor.drag': '{rule} áthelyezése (nyílbillentyűk)',
   'gameEditor.newRule': 'Új szabály',
   'gameEditor.flag.first': 'Első +{points}',
   'gameEditor.flag.perMember': 'Tagonként',

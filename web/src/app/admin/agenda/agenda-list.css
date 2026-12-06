@@ -34,27 +34,6 @@
   border-color: var(--line);
 }
 
-.grip {
-  flex: none;
-  width: 32px;
-  height: 44px;
-  border: none;
-  border-radius: 8px;
-  background: transparent;
-  color: var(--text-4);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-.handle {
-  cursor: grab;
-}
-.handle svg {
-  width: 12px;
-  height: 20px;
-  fill: currentColor;
-}
-
 .time {
   flex: none;
   width: 56px;
@@ -120,18 +99,6 @@
   stroke: currentColor;
   stroke-width: 2.2;
   stroke-linecap: round;
-}
-
-/* The dragged row and the gap it leaves (CDK drag and drop) */
-.cdk-drag-preview {
-  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.5);
-}
-.cdk-drag-placeholder {
-  opacity: 0.3;
-}
-.cdk-drag-animating,
-.upcoming.cdk-drop-list-dragging .row:not(.cdk-drag-placeholder) {
-  transition: transform 0.2s ease;
 }
 
 /* A narrow list: the length and "Edit rules" go below the texts */

@@ -1017,6 +1017,7 @@ export const en = {
     other: 'Show removed rules ({count})',
   },
   'gameEditor.hideRemoved': 'Hide removed rules',
+  'gameEditor.drag': 'Move {rule} (arrow keys)',
   'gameEditor.newRule': 'New rule',
   'gameEditor.flag.first': 'First +{points}',
   'gameEditor.flag.perMember': 'Per member',

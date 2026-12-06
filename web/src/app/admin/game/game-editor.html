@@ -125,34 +125,57 @@
     <span>{{ 'gameEditor.col.options' | t }}</span>
   </div>
   <div class="rule-list">
-    @for (row of rows(); track row.rule.id) {
-      <button
-        type="button"
-        class="rule-grid rule"
-        [class.removed]="!row.rule.isActive"
-        [attr.aria-pressed]="row.rule.id === selectedId()"
-        (click)="select(row.rule)"
-      >
-        <span class="type-icon" [style.--tone]="row.color" aria-hidden="true">
-          <svg viewBox="0 0 24 24"><path [attr.d]="row.icon" /></svg>
-        </span>
-        <span class="rule-texts">
-          <span class="rule-name">{{ row.name }}</span>
-          <span class="rule-desc ellipsis">{{ row.desc }}</span>
-        </span>
-        <span class="rule-type">{{ row.type | t }}</span>
-        <span class="rule-points num right" [class.negative]="row.rule.points < 0">{{
-          row.points
-        }}</span>
-        <span class="flags">
-          @for (flag of row.flags; track $index) {
-            <span class="chip small" [class]="flag.tone">{{ flag.text }}</span>
-          }
-        </span>
-      </button>
-    } @empty {
-      <p class="note">{{ 'gameEditor.noRules' | t }}</p>
-    }
+    <!-- The dragged row stays inside the list (preview container), so it keeps the list's narrow layout -->
+    <div
+      class="rule-rows"
+      cdkDropList
+      cdkDropListLockAxis="y"
+      (cdkDropListDropped)="dropped($event)"
+    >
+      @for (row of rows(); track row.rule.id; let index = $index) {
+        <div
+          class="rule-row"
+          cdkDrag
+          cdkDragPreviewContainer="parent"
+          [class.removed]="!row.rule.isActive"
+          [class.selected]="row.rule.id === selectedId()"
+        >
+          <button
+            type="button"
+            class="grip handle"
+            appDragGrip
+            cdkDragHandle
+            [attr.aria-label]="'gameEditor.drag' | t: { rule: row.name }"
+            (keydown)="key($event, index)"
+          ></button>
+          <button
+            type="button"
+            class="rule-grid rule"
+            [attr.aria-pressed]="row.rule.id === selectedId()"
+            (click)="select(row.rule)"
+          >
+            <span class="type-icon" [style.--tone]="row.color" aria-hidden="true">
+              <svg viewBox="0 0 24 24"><path [attr.d]="row.icon" /></svg>
+            </span>
+            <span class="rule-texts">
+              <span class="rule-name">{{ row.name }}</span>
+              <span class="rule-desc ellipsis">{{ row.desc }}</span>
+            </span>
+            <span class="rule-type">{{ row.type | t }}</span>
+            <span class="rule-points num right" [class.negative]="row.rule.points < 0">{{
+              row.points
+            }}</span>
+            <span class="flags">
+              @for (flag of row.flags; track $index) {
+                <span class="chip small" [class]="flag.tone">{{ flag.text }}</span>
+              }
+            </span>
+          </button>
+        </div>
+      } @empty {
+        <p class="note">{{ 'gameEditor.noRules' | t }}</p>
+      }
+    </div>
     @if (removedCount() > 0) {
       <button type="button" class="link" (click)="toggleRemoved()">
         {{

@@ -1,4 +1,11 @@
 import {
+  CdkDrag,
+  CdkDragDrop,
+  CdkDragHandle,
+  CdkDropList,
+  moveItemInArray,
+} from '@angular/cdk/drag-drop';
+import {
   ChangeDetectionStrategy,
   Component,
   computed,
@@ -15,8 +22,10 @@ import { TranslatePipe } from '../../core/i18n/pipes';
 import { TranslationKey } from '../../core/i18n/translations/en';
 import { formatSigned } from '../../core/i18n/format';
 import { gameIconNames, GameIcon, ruleTypeLooks } from '../shared/icons';
+import { DragGrip } from '../shared/drag-grip';
 import { Stepper } from '../shared/stepper';
 import { streakText } from '../../shared/event-texts';
+import { moveByKey } from '../../shared/reorder-keys';
 import {
   defaultRoundSeconds,
   defaultSpySeconds,
@@ -44,12 +53,15 @@ interface RuleRow {
  * and the editor of the selected rule (type, points, first team bonus, per member, limit, streak). It edits `game`
  * in place; the page around it saves it (the library's game, or a match's own copy in the event editor).
  *
+ * The rules are reordered by dragging their handle (or with the arrow keys on it): their order is the order the team
+ * phones, the referee and the big screen list them in (the big screen puts the rules which scored first).
+ *
  * Rules which were saved (`savedRules`) are switched off and on rather than deleted, as played matches and streaks
  * refer to them; a rule added since the last save is deleted for good.
  */
 @Component({
   selector: 'app-game-editor',
-  imports: [TranslatePipe, GameIcon, Stepper],
+  imports: [CdkDropList, CdkDrag, CdkDragHandle, TranslatePipe, GameIcon, Stepper, DragGrip],
   templateUrl: './game-editor.html',
   styleUrls: ['../shared/admin.css', './game-editor.css'],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -105,7 +117,7 @@ export class GameEditor {
   protected readonly activeCount = computed(() => this.game().rules.length - this.removedCount());
   protected readonly rows = computed(() =>
     this.game()
-      .rules.filter((rule) => rule.isActive || this.showRemoved())
+      .rules.filter((rule) => this.isShown(rule))
       .map((rule) => this.row(rule)),
   );
   protected readonly selected = computed(
@@ -183,6 +195,16 @@ export class GameEditor {
 
   protected toggleRemoved(): void {
     this.showRemoved.update((shown) => !shown);
+  }
+
+  protected dropped(event: CdkDragDrop<unknown>): void {
+    if (event.previousIndex !== event.currentIndex)
+      this.moveRule(event.previousIndex, event.currentIndex);
+  }
+
+  /** The arrow keys on a handle move its rule up or down; the focus stays on the moved rule's handle. */
+  protected key(event: KeyboardEvent, index: number): void {
+    moveByKey(event, index, this.rows().length, (from, to) => this.moveRule(from, to));
   }
 
   protected setRuleName(event: Event): void {
@@ -263,6 +285,24 @@ export class GameEditor {
       : type === 'positive'
         ? 'gameEditor.pointsEach'
         : 'gameEditor.points';
+  }
+
+  /** Switched off rules are only listed with "Show removed". */
+  private isShown(rule: RuleDocument): boolean {
+    return rule.isActive || this.showRemoved();
+  }
+
+  /**
+   * Moves the listed rule at `from` to `to` (places in the list). Hidden rules (switched off) keep their places among
+   * the game's rules: the listed ones change places around them.
+   */
+  private moveRule(from: number, to: number): void {
+    const listed = this.rows().map((row) => row.rule);
+    moveItemInArray(listed, from, to);
+    let next = 0;
+    this.update({
+      rules: this.game().rules.map((rule) => (this.isShown(rule) ? listed[next++] : rule)),
+    });
   }
 
   private update(patch: Partial<GameDocument>): void {

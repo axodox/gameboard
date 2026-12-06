@@ -2,6 +2,7 @@ import { CdkDrag, CdkDragDrop, CdkDragHandle, CdkDropList } from '@angular/cdk/d
 import { ChangeDetectionStrategy, Component, input, output } from '@angular/core';
 import { TranslatePipe } from '../../core/i18n/pipes';
 import { Avatar } from '../../shared/avatar/avatar';
+import { moveByKey } from '../../shared/reorder-keys';
 import { DraftMember } from './team-draft';
 
 /** A member row of the team form. */
@@ -239,15 +240,8 @@ export class MemberList {
     }
   }
 
-  /** The arrow keys on a handle move its member up or down. */
+  /** The arrow keys on a handle move its member up or down; the focus stays on the moved member's handle. */
   protected key(event: KeyboardEvent, index: number): void {
-    const step = event.key === 'ArrowUp' ? -1 : event.key === 'ArrowDown' ? 1 : 0;
-    const to = index + step;
-    if (step === 0 || to < 0 || to >= this.rows().length) return;
-    event.preventDefault();
-    this.moved.emit({ from: index, to });
-    // The focus stays on the moved member's handle (the rows are rendered again in the new order)
-    const list = (event.currentTarget as HTMLElement).closest('.list')!;
-    setTimeout(() => list.querySelectorAll<HTMLElement>('.handle')[to].focus());
+    moveByKey(event, index, this.rows().length, (from, to) => this.moved.emit({ from, to }));
   }
 }

@@ -334,6 +334,45 @@ test('a streak whose action became negative asks for another one', async ({ page
   await expect(page.getByText('Saved', { exact: true })).toBeVisible();
 });
 
+test('the rules of a game are reordered with the keyboard and by dragging', async ({
+  page,
+  baseURL,
+}) => {
+  // The game of a new event: Reach the summit, Coins, Fell off
+  const event = await createEvent(baseURL!, { teams: false, actions: true });
+  await storeAdminSession(page, event.adminToken);
+  await page.goto(`/admin/games/${event.gameId}`);
+  const names = page.locator('.rule-list .rule-name');
+  await expect(names).toHaveText(['Reach the summit', 'Coins', 'Fell off']);
+
+  // The arrow keys on a handle move its rule, the focus stays with it
+  const fellOff = page.getByRole('button', { name: 'Move Fell off (arrow keys)' });
+  await fellOff.press('ArrowUp');
+  await expect(names).toHaveText(['Reach the summit', 'Fell off', 'Coins']);
+  await expect(fellOff).toBeFocused();
+  await page.keyboard.press('ArrowUp');
+  await expect(names).toHaveText(['Fell off', 'Reach the summit', 'Coins']);
+  await expect(fellOff).toBeFocused();
+
+  // Coins dragged by its handle to the top, at the pace of a hand
+  const grip = (await page.getByRole('button', { name: 'Move Coins (arrow keys)' }).boundingBox())!;
+  const first = (await page.locator('.rule-list .rule-row').first().boundingBox())!;
+  await page.mouse.move(grip.x + grip.width / 2, grip.y + grip.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(grip.x + grip.width / 2, first.y + first.height / 2, { steps: 20 });
+  await page.mouse.move(grip.x + grip.width / 2, first.y + 4, { steps: 5 });
+  await page.mouse.up();
+  await expect(names).toHaveText(['Coins', 'Fell off', 'Reach the summit']);
+  // Selecting is the row's own button, apart from the handle
+  await expect(page.locator('.rule-editor').getByLabel('Name')).toHaveValue('Reach the summit');
+
+  // The order is saved with the game
+  await page.getByRole('button', { name: 'Save game' }).click();
+  await expect(page.getByText('Saved', { exact: true })).toBeVisible();
+  await page.reload();
+  await expect(names).toHaveText(['Coins', 'Fell off', 'Reach the summit']);
+});
+
 test.describe('on phones', () => {
   for (const size of [
     { width: 390, height: 844 },

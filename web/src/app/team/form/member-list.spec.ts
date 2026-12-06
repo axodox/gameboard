@@ -93,6 +93,8 @@ describe('MemberList', () => {
     expect(press(1, 'Enter')).toBe(false);
     expect(moves).toEqual([]);
     expect(press(1, 'ArrowDown')).toBe(true);
+    vi.runAllTimers();
+    expect(document.activeElement).toBe(handles()[2]);
     expect(press(1, 'ArrowUp')).toBe(true);
     expect(moves).toEqual([
       { from: 1, to: 2 },

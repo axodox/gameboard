@@ -4,7 +4,9 @@ import { ChangeDetectionStrategy, Component, computed, input, output } from '@an
 import { AgendaKind } from '../../core/api/models';
 import { TranslatePipe } from '../../core/i18n/pipes';
 import { breakStepSeconds, maxBreakSeconds } from '../../shared/agenda-draft';
+import { moveByKey } from '../../shared/reorder-keys';
 import { limits } from '../game/game-rules';
+import { DragGrip } from '../shared/drag-grip';
 import { Stepper } from '../shared/stepper';
 
 /** A row of the agenda of the event editors. */
@@ -37,7 +39,15 @@ export function lengthLimits(kind: AgendaKind): { min: number; max: number; step
  */
 @Component({
   selector: 'app-agenda-list',
-  imports: [CdkDropList, CdkDrag, CdkDragHandle, NgTemplateOutlet, TranslatePipe, Stepper],
+  imports: [
+    CdkDropList,
+    CdkDrag,
+    CdkDragHandle,
+    NgTemplateOutlet,
+    TranslatePipe,
+    Stepper,
+    DragGrip,
+  ],
   template: `
     @for (row of fixedRows(); track row.id) {
       <div class="row fixed" [class.now]="row.now" [class.match]="row.kind === 'match'">
@@ -48,6 +58,7 @@ export function lengthLimits(kind: AgendaKind): { min: number; max: number; step
         }
       </div>
     }
+    <!-- The dragged row stays inside the list (preview container), so it keeps the list's narrow layout -->
     <div
       class="upcoming"
       cdkDropList
@@ -56,26 +67,23 @@ export function lengthLimits(kind: AgendaKind): { min: number; max: number; step
       (cdkDropListDropped)="dropped($event)"
     >
       @for (row of upcomingRows(); track row.id; let index = $index) {
-        <div class="row" cdkDrag [class.match]="row.kind === 'match'">
+        <div
+          class="row"
+          cdkDrag
+          cdkDragPreviewContainer="parent"
+          [class.match]="row.kind === 'match'"
+        >
           @if (readonly()) {
             <span class="grip" aria-hidden="true"></span>
           } @else {
             <button
               type="button"
               class="grip handle"
+              appDragGrip
               cdkDragHandle
               [attr.aria-label]="'agendaEdit.drag' | t: { item: row.title }"
               (keydown)="key($event, index)"
-            >
-              <svg aria-hidden="true" viewBox="0 0 12 20">
-                <circle cx="3" cy="4" r="1.6"></circle>
-                <circle cx="9" cy="4" r="1.6"></circle>
-                <circle cx="3" cy="10" r="1.6"></circle>
-                <circle cx="9" cy="10" r="1.6"></circle>
-                <circle cx="3" cy="16" r="1.6"></circle>
-                <circle cx="9" cy="16" r="1.6"></circle>
-              </svg>
-            </button>
+            ></button>
           }
           <ng-container *ngTemplateOutlet="texts; context: { $implicit: row }" />
           @if (!readonly()) {
@@ -152,12 +160,8 @@ export class AgendaList {
 
   /** The arrow keys on a handle move its item up or down; the focus stays on the moved item's handle. */
   protected key(event: KeyboardEvent, index: number): void {
-    const step = event.key === 'ArrowUp' ? -1 : event.key === 'ArrowDown' ? 1 : 0;
-    const to = index + step;
-    if (step === 0 || to < 0 || to >= this.upcomingRows().length) return;
-    event.preventDefault();
-    this.moved.emit({ from: index, to });
-    const list = (event.currentTarget as HTMLElement).closest('.upcoming')!;
-    setTimeout(() => list.querySelectorAll<HTMLElement>('.handle')[to].focus());
+    moveByKey(event, index, this.upcomingRows().length, (from, to) =>
+      this.moved.emit({ from, to }),
+    );
   }
 }

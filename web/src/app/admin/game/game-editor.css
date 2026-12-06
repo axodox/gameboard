@@ -158,8 +158,9 @@ input[type='radio'] {
   align-items: center;
 }
 
+/* In line with the rows' columns: after the row's border, the grip and the select button's padding */
 .columns {
-  padding: 0 16px;
+  padding: 0 18px 0 50px;
   font-size: 12px;
   font-weight: 600;
   color: var(--text-4);
@@ -181,26 +182,46 @@ input[type='radio'] {
   padding: 2px;
 }
 
-.rule {
+.rule-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+/* A rule: the grip which reorders it, then the button which selects it */
+.rule-row {
   flex: none;
   min-height: 64px;
-  padding: 8px 16px;
+  padding-left: 4px;
   border-radius: 14px;
   border: 2px solid transparent;
   background: var(--surface);
-  text-align: left;
+  display: flex;
+  align-items: center;
+  gap: 4px;
 }
 
-.rule[aria-pressed='true'] {
+.rule-row.selected {
   border-color: #7cc2ff;
 }
 
-.rule.removed {
+.rule-row.removed {
   opacity: 0.5;
 }
 
-.rule.removed .rule-name {
+.rule-row.removed .rule-name {
   text-decoration: line-through;
+}
+
+.rule {
+  flex: 1;
+  min-width: 0;
+  align-self: stretch;
+  padding: 8px 16px 8px 8px;
+  border: none;
+  border-radius: 12px;
+  background: transparent;
+  text-align: left;
 }
 
 .type-icon {

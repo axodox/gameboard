@@ -190,7 +190,7 @@ describe('GamePage', () => {
       await typeName('Changed');
       await tap('Save game');
       expect(textOf(element, '.banner.error')).toBe('Every rule needs a name.');
-      expect(element.querySelector('.rule[aria-pressed="true"].removed')).not.toBeNull();
+      expect(element.querySelector('.rule-row.selected.removed')).not.toBeNull();
     });
 
     it('keeps changes made while saving, and sends the same request again after a lost answer', async () => {

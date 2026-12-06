@@ -1,5 +1,7 @@
+import { CdkDropList } from '@angular/cdk/drag-drop';
 import { ChangeDetectionStrategy, Component, signal, viewChild } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
+import { By } from '@angular/platform-browser';
 import { GameDocument, RuleDocument } from '../../core/api/library';
 import { gameDocument, ruleDocument } from '../../../testing/admin';
 import { clickButton, settle, textOf, textsOf } from '../../../testing/team';
@@ -303,8 +305,8 @@ describe('GameEditor', () => {
       expect(textOf(element, '.rules-head .count')).toBe('1');
       await tap('Show removed rules (1)');
       expect(rows()).toEqual(['Reach the summit', 'Coins']);
-      expect(element.querySelector('.rule.removed')).not.toBeNull();
-      expect(textsOf(element, '.rule-list .rule:nth-child(2) .chip')).toEqual([
+      expect(element.querySelector('.rule-row.removed')).not.toBeNull();
+      expect(textsOf(element, '.rule-list .rule-row:nth-child(2) .chip')).toEqual([
         'Per member',
         'Removed',
       ]);
@@ -358,6 +360,112 @@ describe('GameEditor', () => {
       expect(textOf(element, '.rule-editor .note')).toBe(
         'Add a rule, or pick one from the list to edit it.',
       );
+    });
+  });
+
+  describe('order of the rules', () => {
+    // Four rules, the second one switched off (hidden until "Show removed rules")
+    const four = () =>
+      gameDocument({
+        rules: [
+          ruleDocument({ id: 'r-a', name: 'A' }),
+          ruleDocument({ id: 'r-off', name: 'Off', isActive: false }),
+          ruleDocument({ id: 'r-b', name: 'B' }),
+          ruleDocument({ id: 'r-c', name: 'C' }),
+        ],
+      });
+    const order = () => game().rules.map((r) => r.id);
+    const handles = () => [...element.querySelectorAll<HTMLButtonElement>('.rule-list .handle')];
+    const drop = async (previousIndex: number, currentIndex: number) => {
+      fixture.debugElement
+        .query(By.directive(CdkDropList))
+        .triggerEventHandler('cdkDropListDropped', { previousIndex, currentIndex });
+      await settle(fixture);
+    };
+    /** Presses `key` on a handle; true when the editor took it. */
+    const press = (handle: HTMLElement, key: string) => {
+      const event = new KeyboardEvent('keydown', { key, cancelable: true });
+      handle.dispatchEvent(event);
+      return event.defaultPrevented;
+    };
+
+    afterEach(() => element?.remove());
+
+    it('gives each rule a handle which says what it moves, beside the button which selects it', async () => {
+      await create();
+      await tap('+ Add rule');
+      expect(handles().map((h) => h.getAttribute('aria-label'))).toEqual([
+        'Move Reach the summit (arrow keys)',
+        'Move Coins (arrow keys)',
+        'Move New rule (arrow keys)',
+      ]);
+      // The handle does not select its rule
+      handles()[0].click();
+      await settle(fixture);
+      expect(textOf(element, '.rule-row.selected .rule-name')).toBe('New rule');
+    });
+
+    it('moves a rule dropped somewhere else, keeping the selected one', async () => {
+      await create(four());
+      await selectRow('B');
+      await drop(1, 1);
+      expect(order()).toEqual(['r-a', 'r-off', 'r-b', 'r-c']);
+      await drop(2, 0);
+      expect(rows()).toEqual(['C', 'A', 'B']);
+      expect(textOf(element, '.rule-row.selected .rule-name')).toBe('B');
+      expect(element.querySelector<HTMLInputElement>('.rule-editor input')!.value).toBe('B');
+    });
+
+    it('keeps the hidden switched off rules in their places', async () => {
+      await create(four());
+      await drop(0, 2);
+      expect(rows()).toEqual(['B', 'C', 'A']);
+      expect(order()).toEqual(['r-b', 'r-off', 'r-c', 'r-a']);
+      // Shown, they move like the others
+      await tap('Show removed rules (1)');
+      expect(rows()).toEqual(['B', 'Off', 'C', 'A']);
+      await drop(1, 0);
+      expect(order()).toEqual(['r-off', 'r-b', 'r-c', 'r-a']);
+    });
+
+    it('moves rules with the arrow keys on their handle, the focus following the rule', async () => {
+      await create(four());
+      document.body.appendChild(element);
+      const [first, , last] = handles();
+      // Not past the ends, and other keys do nothing
+      expect(press(first, 'ArrowUp')).toBe(false);
+      expect(press(last, 'ArrowDown')).toBe(false);
+      expect(press(first, 'Enter')).toBe(false);
+      expect(order()).toEqual(['r-a', 'r-off', 'r-b', 'r-c']);
+
+      expect(press(first, 'ArrowDown')).toBe(true);
+      await settle(fixture);
+      expect(rows()).toEqual(['B', 'A', 'C']);
+      expect(order()).toEqual(['r-b', 'r-off', 'r-a', 'r-c']);
+      expect(document.activeElement).toBe(handles()[1]);
+      expect(document.activeElement!.getAttribute('aria-label')).toBe('Move A (arrow keys)');
+
+      expect(press(handles()[1], 'ArrowDown')).toBe(true);
+      await settle(fixture);
+      expect(rows()).toEqual(['B', 'C', 'A']);
+      expect(document.activeElement).toBe(handles()[2]);
+      expect(press(handles()[2], 'ArrowUp')).toBe(true);
+      await settle(fixture);
+      expect(order()).toEqual(['r-b', 'r-off', 'r-a', 'r-c']);
+    });
+
+    it('ignores a key pressed again before the moved rule shows in its new place', async () => {
+      await create(four());
+      document.body.appendChild(element);
+      const [first] = handles();
+      expect(press(first, 'ArrowDown')).toBe(true);
+      // Its row still says it is the first one: moving it again from there would move another rule
+      expect(press(first, 'ArrowDown')).toBe(true);
+      await settle(fixture);
+      expect(order()).toEqual(['r-b', 'r-off', 'r-a', 'r-c']);
+      expect(press(handles()[1], 'ArrowDown')).toBe(true);
+      await settle(fixture);
+      expect(rows()).toEqual(['B', 'C', 'A']);
     });
   });
 });
