@@ -1,3 +1,5 @@
+import type { GameDocument } from './library';
+
 /*
  * The JSON the server sends (src/Gameboard.Server/Live/Views.cs): camelCase names, enums as camelCase strings,
  * times as ISO 8601 text, durations in seconds.
@@ -95,8 +97,8 @@ export interface AgendaItemView {
   scheduledStart: string | null;
   replayOfId: string | null;
   result: MatchResultView | null;
-  /** Admin views: the match's full copy of the game (typed with the game editor). */
-  source?: unknown;
+  /** Admin views: the match's full copy of the game (switched off rules too), for "Edit rules". */
+  source?: GameDocument | null;
 }
 
 export interface GameView {
@@ -245,6 +247,14 @@ export interface EventSummary {
   teams: TeamSummary[];
   matchCount: number;
   matchesPlayed: number;
+  /** When the first match started, null before. */
+  startedAt: string | null;
+  /** The agenda number of the match which runs, or once the event started, of the next one. */
+  currentMatch: number | null;
+  /** The matches on the agenda, excluded ones too. */
+  agendaMatches: number;
+  /** The member photos the event keeps (archiving deletes them). */
+  photoCount: number;
 }
 
 export interface TeamSummary {

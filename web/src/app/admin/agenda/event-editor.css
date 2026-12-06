@@ -1,0 +1,81 @@
+/* The event editors (template, started event): details, the agenda, and what can be added, side by side */
+.editor {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: 420px minmax(0, 1fr) 420px;
+  gap: 28px;
+}
+
+.agenda {
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.agenda-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 12px;
+  min-height: 40px;
+}
+
+.agenda-head h2 {
+  margin: 0;
+  font-size: 24px;
+  font-weight: 700;
+}
+
+.agenda-summary {
+  font-size: 15px;
+  color: var(--text-3);
+}
+
+.agenda-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.agenda-note {
+  margin: 0;
+  padding: 6px 4px;
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--text-4);
+}
+
+@media (max-width: 1599px) {
+  .editor {
+    grid-template-columns: minmax(300px, 360px) minmax(0, 1fr) minmax(300px, 360px);
+    gap: 20px;
+  }
+}
+
+/* Two columns: the agenda across the top, details and adding below it */
+@media (max-width: 1279px) {
+  .editor {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+  .agenda {
+    grid-column: 1 / -1;
+    grid-row: 1;
+  }
+}
+
+@media (max-width: 1199px), (max-height: 599px) {
+  .agenda-scroll {
+    overflow-y: visible;
+  }
+}
+
+@media (max-width: 860px) {
+  .editor {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

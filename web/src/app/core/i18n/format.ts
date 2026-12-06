@@ -38,3 +38,12 @@ export function formatTimeOfDay(time: string | Date, locale: string): string {
     hourCycle: 'h23',
   }).format(new Date(time));
 }
+
+/** A day on the device's calendar, "Dec 5, 2026" / "2026. dec. 5.". */
+export function formatDate(time: string | Date, locale: string): string {
+  return new Intl.DateTimeFormat(locale, {
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+  }).format(new Date(time));
+}

@@ -1,5 +1,6 @@
-import { AgendaItemView, GameView } from '../core/api/models';
+import { AgendaItemView, GameView, TeamView } from '../core/api/models';
 import { I18n } from '../core/i18n/i18n';
+import { DraftItem } from './agenda-draft';
 
 /** How a game is played: "Hot seat · spies · 60 s rounds", "Free play · spies", … */
 export function gameMode(
@@ -28,4 +29,37 @@ export function itemLength(item: AgendaItemView, i18n: I18n): string {
 /** "20 min" (rounded up to whole minutes). */
 export function minutes(seconds: number, i18n: I18n): string {
   return i18n.t('agenda.minutes', { count: Math.ceil(seconds / 60) });
+}
+
+/** The title of an item of an agenda draft: "Match 2 · Quick race", "Match 4 · Quick race (replay)", "Break · 10 min". */
+export function draftItemTitle(entry: DraftItem, i18n: I18n): string {
+  return entry.game
+    ? i18n.t(entry.replayOf ? 'agendaEdit.replayTitle' : 'agenda.match', {
+        number: entry.number,
+        game: entry.game.name,
+      })
+    : i18n.t('control.breakTitle', { length: minutes(entry.seconds, i18n) });
+}
+
+/** The second line of an item of an agenda draft: the result, what runs now, or how the match is played. */
+export function draftItemSub(entry: DraftItem, teams: readonly TeamView[], i18n: I18n): string {
+  const item = entry.item;
+  const result = item?.result;
+  if (result) {
+    if (result.isAbandoned) return i18n.t('control.status.abandoned');
+    const score = teams.map((team) => i18n.number(result.scores[team.id])).join(' : ');
+    if (!entry.included) return i18n.t('agendaEdit.excluded', { score });
+    if (result.isDraw) return i18n.t('agendaEdit.draw', { score });
+    const winner = teams.find((team) => team.id === result.winners[0])!;
+    return i18n.t('agendaEdit.won', { team: winner.name, score });
+  }
+  if (item?.status === 'ended') return i18n.t('control.status.notCertified');
+  if (entry.kind === 'break') {
+    if (item?.status === 'done') return i18n.t('control.status.done');
+    return item?.status === 'running' ? i18n.t('agendaEdit.breakRunning') : '';
+  }
+  return i18n.t('agendaEdit.matchSub', {
+    mode: gameMode(entry.game!, i18n),
+    length: minutes(entry.seconds, i18n),
+  });
 }

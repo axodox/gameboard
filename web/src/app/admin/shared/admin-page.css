@@ -1,0 +1,32 @@
+/* The layout of a desktop page (games and events, editors): the whole window, with the columns scrolling on wide ones. */
+:host {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+  min-height: 100dvh;
+  padding: 28px 48px;
+}
+
+/* Wide windows: the page fills the window, and each column scrolls on its own (like the mockups) */
+@media (min-width: 1200px) and (min-height: 600px) {
+  :host {
+    height: 100dvh;
+  }
+}
+
+@media (max-width: 720px) {
+  :host {
+    padding: 16px;
+    gap: 16px;
+  }
+}
+
+/* Dialogs and popups lie over the page: their hosts take no place (nor a gap) in its column */
+app-leave-dialog,
+app-connection-overlay,
+app-unlock-dialog,
+app-start-dialog,
+app-rules-overlay,
+app-admin-dialog {
+  display: contents;
+}

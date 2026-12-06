@@ -5,7 +5,7 @@ import { provideRouter, Router, withComponentInputBinding } from '@angular/route
 import { RouterTestingHarness } from '@angular/router/testing';
 import { FakeHubs } from '../testing/fake-hub';
 import { eventId } from '../testing/views';
-import { AdminPage } from './admin/admin-page';
+import { AdminLibrary } from './admin/library/admin-library';
 import { routes } from './app.routes';
 import { HUB_FACTORY } from './core/live/hub';
 import { KitPage } from './kit/kit-page';
@@ -35,7 +35,7 @@ describe('routes', () => {
   afterEach(() => TestBed.inject(HttpTestingController).match(() => true));
 
   it('opens the games and events page by default', async () => {
-    expect(await harness.navigateByUrl('/', AdminPage)).toBeInstanceOf(AdminPage);
+    expect(await harness.navigateByUrl('/', AdminLibrary)).toBeInstanceOf(AdminLibrary);
     expect(TestBed.inject(Router).url).toBe('/admin');
   });
 

@@ -1,0 +1,278 @@
+:host {
+  padding: 36px 48px;
+  gap: 28px;
+}
+
+@media (max-width: 720px) {
+  :host {
+    padding: 16px;
+    gap: 16px;
+  }
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  color: var(--text);
+  text-decoration: none;
+  font-size: 26px;
+  font-weight: 700;
+}
+
+.logo {
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  background: linear-gradient(135deg, #ff8a3d, #3da5ff);
+}
+
+.lock-state {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 15px;
+  color: var(--text-3);
+}
+
+.lock-state.unlocked {
+  color: var(--green);
+}
+
+.lock-state svg {
+  width: 18px;
+  height: 18px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* ----- Columns ----- */
+
+.columns {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 32px;
+}
+
+.column {
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.column-head {
+  min-height: 40px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.column-head h2 {
+  margin: 0;
+  font-size: 24px;
+  font-weight: 700;
+}
+
+.count {
+  font-size: 16px;
+  color: var(--text-4);
+}
+
+.list {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  /* Room for the focus outlines and the scroll bar */
+  padding: 2px 6px 2px 2px;
+}
+
+/* Below three columns the page scrolls as a whole */
+@media (max-width: 1199px), (max-height: 599px) {
+  .columns {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .list {
+    overflow-y: visible;
+  }
+}
+
+@media (min-width: 800px) and (max-width: 1199px) {
+  .columns {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .column:last-child {
+    grid-column: 1 / -1;
+  }
+}
+
+/* ----- Cards ----- */
+
+.card {
+  flex: none;
+  padding: 18px;
+  border-radius: 16px;
+  background: var(--surface);
+  border: 1px solid var(--line-soft);
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.card.removed {
+  opacity: 0.55;
+}
+
+.card.removed h3 {
+  text-decoration: line-through;
+}
+
+.card.running {
+  border-color: rgba(54, 211, 153, 0.35);
+}
+
+.titles {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+h3 {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.desc {
+  font-size: 14px;
+  color: var(--text-3);
+}
+
+.game {
+  flex-direction: row;
+  gap: 14px;
+  padding: 16px;
+}
+
+.game h3 {
+  font-size: 18px;
+}
+
+.game .body {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.side-actions {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.strip {
+  height: 10px;
+  display: flex;
+  gap: 3px;
+}
+
+.strip span {
+  flex-basis: 0;
+  min-width: 4px;
+  border-radius: 3px;
+  background: var(--line-soft);
+}
+
+.strip span.match {
+  background: var(--line);
+}
+
+.event-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.status.yellow {
+  color: var(--yellow);
+}
+
+.status.green {
+  color: var(--green);
+}
+
+.status.pink {
+  color: var(--pink);
+}
+
+.score {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 10px;
+  font-size: 15px;
+}
+
+.dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+}
+
+.total {
+  font-size: 22px;
+  font-weight: 700;
+}
+
+.colon {
+  color: var(--text-4);
+}
+
+.score-note {
+  color: var(--text-3);
+}
+
+.kit {
+  align-self: flex-start;
+  font-size: 13px;
+  color: var(--text-4);
+}
+
+@media (max-width: 480px) {
+  .game {
+    flex-wrap: wrap;
+  }
+  /* The buttons go below the texts, which keep the width of the card */
+  .side-actions {
+    width: 100%;
+    flex-direction: row;
+    justify-content: flex-end;
+  }
+}

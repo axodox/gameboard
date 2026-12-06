@@ -19,30 +19,27 @@ import { Router } from '@angular/router';
 import { ApiClient } from '../../core/api/api-client';
 import { CommandId } from '../../core/api/command-id';
 import { GameSummary, gameSummary, LibraryGame } from '../../core/api/library';
-import { I18n, TranslationParams } from '../../core/i18n/i18n';
+import { I18n } from '../../core/i18n/i18n';
 import { NumberPipe, TranslatePipe } from '../../core/i18n/pipes';
-import { TranslationKey } from '../../core/i18n/translations/en';
 import { newId } from '../../core/ids';
 import { serverClock } from '../../core/live/server-clock';
 import { BottomSheet } from '../../shared/bottom-sheet/bottom-sheet';
-import { gameMode, minutes } from '../../shared/event-texts';
+import { draftItemSub, draftItemTitle, gameMode, minutes } from '../../shared/event-texts';
 import { PhoneLayout } from '../../shared/phone-layout/phone-layout';
 import { SlideToConfirm } from '../../shared/slide-to-confirm/slide-to-confirm';
 import {
   AgendaDraft,
+  breakStepSeconds,
   DraftItem,
   editAgenda,
   emptyAgendaDraft,
-  storedAgendaDraft,
-} from './agenda-draft';
+  maxBreakSeconds,
+} from '../../shared/agenda-draft';
+import { storedAgendaDraft } from './stored-agenda-draft';
 import { RefereeContext } from '../referee-context';
 
 /** The length of a break added with "+ Add break", in seconds. */
 export const addedBreakSeconds = 600;
-/** The step of the − / + buttons of an upcoming break, in seconds. */
-export const breakStepSeconds = 300;
-/** The longest break (`Guard.MaxBreak` on the server), in seconds. */
-export const maxBreakSeconds = 4 * 3600;
 
 /** A row of the agenda editor. */
 interface AgendaRow {
@@ -341,47 +338,14 @@ export class RefereeAgenda {
   private row(entry: DraftItem, start: string | Date): AgendaRow {
     const item = entry.item;
     const status = item?.status;
-    const length = minutes(entry.seconds, this.i18n);
-    const title = entry.game
-      ? this.t(entry.replayOf ? 'agendaEdit.replayTitle' : 'agenda.match', {
-          number: entry.number,
-          game: entry.game.name,
-        })
-      : this.t('control.breakTitle', { length });
     return {
       entry,
       time: this.i18n.timeOfDay(start),
-      title,
-      sub: this.sub(entry, length),
+      title: draftItemTitle(entry, this.i18n),
+      sub: draftItemSub(entry, this.view()!.teams, this.i18n),
       excluded: !!item?.result && !item.result.isAbandoned && !entry.included,
       past: status === 'done' || status === 'abandoned' || status === 'excluded',
       now: status === 'running' || status === 'ended',
     };
-  }
-
-  /** The second line: the result, what runs now, or how the match is played. */
-  private sub(entry: DraftItem, length: string): string {
-    const item = entry.item;
-    const result = item?.result;
-    if (result) {
-      if (result.isAbandoned) return this.t('control.status.abandoned');
-      const score = this.view()!
-        .teams.map((team) => this.i18n.number(result.scores[team.id]))
-        .join(' : ');
-      if (!entry.included) return this.t('agendaEdit.excluded', { score });
-      if (result.isDraw) return this.t('agendaEdit.draw', { score });
-      const winner = this.view()!.teams.find((team) => team.id === result.winners[0])!;
-      return this.t('agendaEdit.won', { team: winner.name, score });
-    }
-    if (item?.status === 'ended') return this.t('control.status.notCertified');
-    if (entry.kind === 'break') {
-      if (item?.status === 'done') return this.t('control.status.done');
-      return item?.status === 'running' ? this.t('agendaEdit.breakRunning') : '';
-    }
-    return this.t('agendaEdit.matchSub', { mode: gameMode(entry.game!, this.i18n), length });
-  }
-
-  private t(key: TranslationKey, params?: TranslationParams): string {
-    return this.i18n.t(key, params);
   }
 }

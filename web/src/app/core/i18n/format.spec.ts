@@ -1,4 +1,11 @@
-import { formatClock, formatNumber, formatSigned, formatTimeOfDay, minus } from './format';
+import {
+  formatClock,
+  formatDate,
+  formatNumber,
+  formatSigned,
+  formatTimeOfDay,
+  minus,
+} from './format';
 
 describe('format', () => {
   it('groups thousands the way of the language, also in 4 digit numbers', () => {
@@ -37,5 +44,11 @@ describe('format', () => {
     expect(formatTimeOfDay(time, 'en-US')).toBe('18:05');
     expect(formatTimeOfDay(time.toISOString(), 'hu-HU')).toBe('18:05');
     expect(formatTimeOfDay(new Date(2026, 11, 6, 8, 30), 'en-US')).toBe('08:30');
+  });
+
+  it('writes days the way of the language', () => {
+    const time = new Date(2026, 11, 5, 18, 5);
+    expect(formatDate(time, 'en-US')).toBe('Dec 5, 2026');
+    expect(formatDate(time.toISOString(), 'hu-HU')).toBe('2026. dec. 5.');
   });
 });

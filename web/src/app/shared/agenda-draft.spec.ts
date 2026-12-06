@@ -1,5 +1,6 @@
-import { GameSummary } from '../../core/api/library';
-import { agendaBreak, agendaMatch, matchResult } from '../../../testing/referee';
+import { GameSummary } from '../core/api/library';
+import { gameDocument } from '../../testing/admin';
+import { agendaBreak, agendaMatch, matchResult } from '../../testing/referee';
 import { AgendaDraft, editAgenda, emptyAgendaDraft, isPlayed } from './agenda-draft';
 
 describe('editAgenda', () => {
@@ -143,6 +144,39 @@ describe('editAgenda', () => {
     );
     expect(changes).toEqual([]);
     expect(items.map((i) => i.id)).toEqual(saved.map((i) => i.id));
+  });
+
+  it('changes the games of upcoming matches, and drops those of matches which started', () => {
+    const source = gameDocument({ id: 'g1', name: 'Quick race' });
+    const longer = { ...source, matchLength: '00:30:00' };
+    const withSource = agenda.map((item) => (item.kind === 'match' ? { ...item, source } : item));
+    const tuned = gameDocument({ id: 'g2', name: 'Tower', matchLength: '00:10:00' });
+    const { items, changes, lapsed } = editAgenda(
+      withSource,
+      draft({
+        added: [{ kind: 'match', id: 'n2', game: tower }],
+        games: { m5: longer, n2: tuned, a1: longer, gone: longer },
+      }),
+    );
+    expect(changes).toEqual([
+      { op: 'addMatch', itemId: 'n2', gameId: 'g2' },
+      { op: 'game', itemId: 'm5', game: longer },
+      { op: 'game', itemId: 'n2', game: tuned },
+    ]);
+    expect(items.map((i) => [i.id, i.game?.name, i.seconds])).toEqual([
+      ['a1', 'Quick race', 1200],
+      ['a2', undefined, 600],
+      ['a3', 'Quick race', 1200],
+      ['a4', 'Quick race', 1200],
+      ['b1', undefined, 600],
+      ['m5', 'Quick race', 1800],
+      ['b2', undefined, 300],
+      ['n2', 'Tower', 600],
+    ]);
+    expect(lapsed).toEqual(['a1']);
+
+    // The same game as the match's copy changes nothing
+    expect(editAgenda(withSource, draft({ games: { m5: source } })).changes).toEqual([]);
   });
 
   it('keeps everything when nothing started yet', () => {

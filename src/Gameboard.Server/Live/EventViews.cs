@@ -67,12 +67,18 @@ public static class EventViews
         var totals = Results.LiveTotals(ev);
         var phase = ev.Phase(now);
         var hideTotals = !admin && phase == EventPhase.Finished;
+        var matches = ev.Matches.ToList();
+        var current = ev.CurrentMatch ?? (ev.IsRunning ? ev.NextMatch : null);
         return new EventSummary(
             ev.Id, ev.TemplateId, ev.Name, ev.Description, ev.IsActive, ev.CreatedAt, ev.PlannedStart, phase,
             ev.FinishedAt, ev.WinnerRevealedAt, ev.ArchivedAt,
             ev.ActiveTeams.Select(team => new TeamSummary(team.Id, team.Name, team.Color, hideTotals ? null : totals[team.Id])).ToList(),
-            ev.Matches.Count(m => m.IsActive),
-            ev.Matches.Count(m => m.IsActive && m.IsComplete));
+            matches.Count(m => m.IsActive),
+            matches.Count(m => m.IsActive && m.IsComplete),
+            matches.Where(m => m.IsStarted).Min(m => m.State.StartedAt),
+            current is null ? null : matches.IndexOf(current) + 1,
+            matches.Count,
+            ev.Teams.SelectMany(team => team.Members).Count(member => member.Picture is not null));
     }
 
     public static GameView Game(Game game) => new(

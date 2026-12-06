@@ -2,7 +2,7 @@ import { DOCUMENT } from '@angular/common';
 import { computed, DestroyRef, effect, inject, Injectable, signal } from '@angular/core';
 import { ApiError } from '../api/api-error';
 import { DeviceStorage } from '../storage/device-storage';
-import { formatClock, formatNumber, formatSigned, formatTimeOfDay } from './format';
+import { formatClock, formatDate, formatNumber, formatSigned, formatTimeOfDay } from './format';
 import { en, Message, TranslationKey, Translations } from './translations/en';
 import { hu } from './translations/hu';
 
@@ -97,6 +97,11 @@ export class I18n {
   /** "18:30". */
   timeOfDay(time: string | Date): string {
     return formatTimeOfDay(time, this.locale());
+  }
+
+  /** "Dec 5, 2026" / "2026. dec. 5.". */
+  date(time: string | Date): string {
+    return formatDate(time, this.locale());
   }
 
   private pick(message: Message, params: TranslationParams | undefined): string {

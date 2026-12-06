@@ -114,6 +114,7 @@ describe('I18n', () => {
     expect(i18n.number(3040)).toBe('3 040');
     expect(i18n.signed(100)).toBe('+100');
     expect(i18n.timeOfDay(new Date(2026, 11, 6, 18, 30))).toBe('18:30');
+    expect(i18n.date(new Date(2026, 11, 6, 18, 30))).toBe('2026. dec. 6.');
   });
 
   it('knows its languages', () => {

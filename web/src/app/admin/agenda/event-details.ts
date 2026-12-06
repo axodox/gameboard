@@ -1,0 +1,121 @@
+import { ChangeDetectionStrategy, Component, input, output } from '@angular/core';
+import { TranslatePipe } from '../../core/i18n/pipes';
+import { TranslationKey } from '../../core/i18n/translations/en';
+import { maxNameLength } from '../game/game-rules';
+
+/**
+ * The "Event" panel of the event editors: name, description, the start time (`HH:MM`) and the number of teams (two
+ * in this version). A started event's panel shows when it started instead, and its teams and referee below
+ * (projected content).
+ */
+@Component({
+  selector: 'app-event-details',
+  imports: [TranslatePipe],
+  template: `
+    <h2 class="label">{{ 'agendaEditor.event' | t }}</h2>
+    <label class="field">
+      <span class="field-label">{{ 'gameEditor.name' | t }}</span>
+      <input
+        class="input"
+        type="text"
+        [maxLength]="maxName"
+        [value]="name()"
+        [disabled]="readonly()"
+        (input)="nameChange.emit(text($event))"
+      />
+    </label>
+    <label class="field">
+      <span class="field-label">{{ 'gameEditor.description' | t }}</span>
+      <textarea
+        class="input"
+        rows="3"
+        [value]="description()"
+        [disabled]="readonly()"
+        (input)="descriptionChange.emit(text($event))"
+      ></textarea>
+    </label>
+    <div class="pair">
+      <label class="field">
+        <span class="field-label">{{ timeLabel() | t }}</span>
+        <input
+          class="input num"
+          type="time"
+          [value]="time()"
+          [disabled]="readonly() || timeLocked()"
+          (change)="changeTime($event)"
+        />
+      </label>
+      <div class="field">
+        <span class="field-label">{{ 'agendaEditor.teams' | t }}</span>
+        <span class="input num static">2</span>
+      </div>
+    </div>
+    <p class="hint">{{ 'agendaEditor.teamsHint' | t }}</p>
+    <ng-content />
+  `,
+  styleUrls: ['../shared/admin.css'],
+  styles: `
+    :host {
+      min-height: 0;
+      overflow-y: auto;
+      padding: 24px;
+      border-radius: 20px;
+      background: var(--surface);
+      display: flex;
+      flex-direction: column;
+      gap: 20px;
+    }
+    h2 {
+      margin: 0;
+    }
+    textarea {
+      resize: vertical;
+    }
+    .pair {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 14px;
+    }
+    .static {
+      display: flex;
+      align-items: center;
+      color: var(--text-3);
+    }
+    .hint {
+      margin: -8px 0 0;
+    }
+    @media (max-width: 1199px), (max-height: 599px) {
+      :host {
+        overflow-y: visible;
+      }
+    }
+  `,
+  changeDetection: ChangeDetectionStrategy.OnPush,
+})
+export class EventDetails {
+  readonly name = input.required<string>();
+  readonly description = input.required<string>();
+  /** The start time, `HH:MM`. */
+  readonly time = input.required<string>();
+  readonly timeLabel = input<TranslationKey>('agendaEditor.plannedStart');
+  /** The event started: its start time is history. */
+  readonly timeLocked = input(false);
+  readonly readonly = input(false);
+  readonly nameChange = output<string>();
+  readonly descriptionChange = output<string>();
+  /** A new start time, `HH:MM`. */
+  readonly timeChange = output<string>();
+
+  protected readonly maxName = maxNameLength;
+
+  protected text(event: Event): string {
+    return (event.target as HTMLInputElement | HTMLTextAreaElement).value;
+  }
+
+  /** A cleared time field keeps the time it had. */
+  protected changeTime(event: Event): void {
+    const input = event.target as HTMLInputElement;
+    if (input.value) this.timeChange.emit(input.value);
+    else input.value = this.time();
+  }
+}

@@ -14,7 +14,7 @@ export const routes: Routes = [
   {
     path: 'admin',
     title: 'Gameboard',
-    loadComponent: () => import('./admin/admin-page').then((m) => m.AdminPage),
+    loadChildren: () => import('./admin/admin.routes').then((m) => m.adminRoutes),
   },
   {
     path: 'screen/:event',

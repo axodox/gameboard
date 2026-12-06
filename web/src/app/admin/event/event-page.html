@@ -1,0 +1,146 @@
+<app-editor-header
+  [back]="'admin.events' | t"
+  [title]="view()?.name ?? ''"
+  [sub]="sub()"
+  [subGreen]="!!view() && started() && !readonly()"
+  [editable]="!!view() && session.unlocked() && !readonly()"
+  [dirty]="dirty()"
+  [justSaved]="justSaved()"
+  [savedText]="'eventEditor.saved' | t"
+  [busy]="busy()"
+  [saveLabel]="'agendaEditor.save' | t"
+  [primarySave]="false"
+  (save)="save()"
+  (discard)="discard()"
+>
+  @if (view()) {
+    <a class="btn btn-primary" [routerLink]="['/screen', event()]">
+      {{ (started() ? 'admin.openScoreboard' : 'admin.openWelcome') | t }}
+    </a>
+  }
+</app-editor-header>
+
+@if (error(); as message) {
+  <p class="banner error" role="alert">
+    <span>{{ message }}</span>
+  </p>
+}
+@if (lapsed()) {
+  <p class="banner warning" role="status">
+    <span>{{ 'agendaEdit.lapsed' | t }}</span>
+  </p>
+}
+
+@if (!session.unlocked()) {
+  <app-editor-lock />
+} @else if (view(); as event) {
+  <main class="editor">
+    <app-event-details
+      [name]="shownDetails().name"
+      [description]="shownDetails().description"
+      [time]="shownDetails().time"
+      [timeLabel]="started() ? 'agendaEditor.startedAt' : 'agendaEditor.plannedStart'"
+      [timeLocked]="started()"
+      [readonly]="readonly()"
+      (nameChange)="setName($event)"
+      (descriptionChange)="setDescription($event)"
+      (timeChange)="setTime($event)"
+    >
+      <section class="access" aria-labelledby="access-title">
+        <h2 id="access-title" class="label">{{ 'eventEditor.access' | t }}</h2>
+        @for (person of access(); track person.id) {
+          <div class="person">
+            <span class="dot" [style.background]="person.color" aria-hidden="true"></span>
+            <span class="person-texts">
+              <span class="person-name">{{ person.name }}</span>
+              <span class="person-note" [class.waiting]="!person.isSet">{{ person.note }}</span>
+            </span>
+            @if (!readonly()) {
+              <button
+                type="button"
+                class="btn small"
+                [disabled]="!person.isSet"
+                [attr.aria-label]="'eventEditor.resetNamed' | t: { name: person.name }"
+                (click)="askReset(person.reset)"
+              >
+                {{ 'eventEditor.reset' | t }}
+              </button>
+            }
+          </div>
+        }
+        <p class="hint">{{ 'eventEditor.accessHint' | t }}</p>
+      </section>
+    </app-event-details>
+    <section class="agenda" aria-labelledby="agenda-title">
+      <div class="agenda-head">
+        <h2 id="agenda-title" class="num">{{ 'agendaEditor.agenda' | t }}</h2>
+        <span class="agenda-summary">{{ summary() }}</span>
+      </div>
+      <div class="agenda-scroll">
+        <app-agenda-list
+          [rows]="rows()"
+          [readonly]="readonly()"
+          (moved)="move($event)"
+          (removed)="remove($event)"
+          (resized)="resize($event)"
+          (editRules)="openRules($event)"
+        />
+        <p class="agenda-note">
+          {{ (readonly() ? 'eventEditor.readonlyNote' : 'eventEditor.agendaNote') | t }}
+        </p>
+      </div>
+    </section>
+    @if (!readonly()) {
+      <app-add-panel
+        [games]="games()"
+        [error]="gamesError()"
+        (addMatch)="addMatch($event)"
+        (addBreak)="addBreak($event)"
+        (retry)="loadGames()"
+      />
+    }
+  </main>
+} @else if (live.state() !== 'ended') {
+  <p class="loading">{{ 'common.loading' | t }}</p>
+}
+
+@if (rulesItem(); as open) {
+  <app-rules-overlay
+    [title]="open.title"
+    [game]="open.game"
+    [savedRules]="open.savedRules"
+    (gameChange)="changeGame(open.id, $event)"
+    (closed)="closeRules()"
+  />
+}
+@if (reset()) {
+  <app-admin-dialog
+    [title]="'eventEditor.resetTitle' | t: { name: resetName() }"
+    [width]="520"
+    [busy]="resetBusy()"
+    (closed)="closeReset()"
+  >
+    <p class="dialog-text">{{ 'eventEditor.resetText' | t }}</p>
+    @if (resetError(); as message) {
+      <p class="dialog-error" role="alert">{{ message }}</p>
+    }
+    <button actions type="button" class="btn" [disabled]="resetBusy()" (click)="closeReset()">
+      {{ 'common.cancel' | t }}
+    </button>
+    <button
+      actions
+      type="button"
+      class="btn btn-primary"
+      [disabled]="resetBusy()"
+      (click)="confirmReset()"
+    >
+      {{ 'eventEditor.reset' | t }}
+    </button>
+  </app-admin-dialog>
+}
+@if (unlocking()) {
+  <app-unlock-dialog (done)="unlocked()" (closed)="closeUnlock()" />
+} @else {
+  <app-connection-overlay audience="admin" (signInAgain)="signInAgain()" />
+}
+<app-leave-dialog [changes]="unsaved" />

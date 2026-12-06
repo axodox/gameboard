@@ -1,0 +1,100 @@
+<app-editor-header
+  [back]="'admin.templates' | t"
+  [title]="title()"
+  [sub]="sub()"
+  [editable]="!!draft() && session.unlocked()"
+  [dirty]="dirty()"
+  [justSaved]="justSaved()"
+  [busy]="busy()"
+  [saveLabel]="'agendaEditor.save' | t"
+  [primarySave]="false"
+  (save)="save()"
+  (discard)="discard()"
+>
+  @if (draft() && session.unlocked()) {
+    <button type="button" class="btn btn-primary" [disabled]="busy()" (click)="askStart()">
+      {{ 'admin.startEvent' | t }}
+    </button>
+  }
+</app-editor-header>
+
+@if (error(); as message) {
+  <p class="banner error" role="alert">
+    <span>{{ message }}</span>
+  </p>
+}
+@if (started(); as event) {
+  <app-started-banner [event]="event" (closed)="closeStarted()" />
+}
+
+@if (draft(); as template) {
+  @if (session.unlocked()) {
+    <main class="editor">
+      <app-event-details
+        [name]="template.name"
+        [description]="template.description"
+        [time]="startTime()"
+        (nameChange)="setName($event)"
+        (descriptionChange)="setDescription($event)"
+        (timeChange)="setStartTime($event)"
+      />
+      <section class="agenda" aria-labelledby="agenda-title">
+        <div class="agenda-head">
+          <h2 id="agenda-title" class="num">{{ 'agendaEditor.agenda' | t }}</h2>
+          @if (template.agenda.length) {
+            <span class="agenda-summary">{{ summary() }}</span>
+          }
+        </div>
+        <div class="agenda-scroll">
+          <app-agenda-list
+            [rows]="rows()"
+            (moved)="move($event)"
+            (removed)="remove($event)"
+            (resized)="resize($event)"
+            (editRules)="openRules($event)"
+          />
+          <p class="agenda-note">
+            {{ (template.agenda.length ? 'agendaEditor.templateNote' : 'agendaEditor.empty') | t }}
+          </p>
+        </div>
+      </section>
+      <app-add-panel
+        [games]="games()"
+        [error]="gamesError()"
+        (addMatch)="addMatch($event)"
+        (addBreak)="addBreak($event)"
+        (retry)="loadGames()"
+      />
+    </main>
+  } @else {
+    <app-editor-lock />
+  }
+} @else if (missing()) {
+  <p class="banner warning" role="alert">
+    <span>{{ 'errors.template.notFound' | t }}</span>
+    <a class="btn small" routerLink="/admin">{{ 'editor.toLibrary' | t }}</a>
+  </p>
+} @else if (error()) {
+  <button type="button" class="btn retry" (click)="retry()">{{ 'common.tryAgain' | t }}</button>
+} @else {
+  <p class="loading">{{ 'common.loading' | t }}</p>
+}
+
+@if (session.unlocked() && rulesItem(); as open) {
+  <app-rules-overlay
+    [title]="open.title"
+    [game]="open.item.game!"
+    [savedRules]="open.savedRules"
+    (gameChange)="changeGame(open.item.id, $event)"
+    (closed)="closeRules()"
+  />
+}
+@if (starting() && draft(); as template) {
+  <app-start-dialog
+    [template]="template"
+    [saveFirst]="saveFirst()"
+    (started)="eventStarted($event)"
+    (closed)="closeStart()"
+  />
+}
+<app-leave-dialog [changes]="unsaved" />

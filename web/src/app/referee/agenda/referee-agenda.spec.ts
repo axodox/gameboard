@@ -15,7 +15,7 @@ import {
 } from '../../../testing/referee';
 import { clickButton, settle, textOf, textsOf } from '../../../testing/team';
 import { eventId, eventView } from '../../../testing/views';
-import { AgendaDraft } from './agenda-draft';
+import { AgendaDraft } from '../../shared/agenda-draft';
 import { RefereeAgenda } from './referee-agenda';
 
 describe('RefereeAgenda', () => {

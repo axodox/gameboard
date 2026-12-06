@@ -1,0 +1,56 @@
+/* The teams and the referee, with their PIN state, below the event's details */
+.access {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 4px;
+  padding: 16px;
+  border-radius: 14px;
+  background: var(--bg);
+  border: 1px solid var(--surface-2);
+}
+
+.access h2 {
+  margin: 0;
+}
+
+.person {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 48px;
+}
+
+.dot {
+  flex: none;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+}
+
+.person-texts {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.person-name {
+  font-size: 16px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.person-note {
+  font-size: 13px;
+  color: var(--text-3);
+}
+
+.person-note.waiting {
+  color: var(--yellow);
+}
+
+.access .hint {
+  margin: 0;
+}

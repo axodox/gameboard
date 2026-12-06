@@ -1,0 +1,345 @@
+<header class="page-header">
+  <a class="brand" routerLink="/admin">
+    <span class="logo" aria-hidden="true"></span>
+    <span class="num">{{ 'app.name' | t }}</span>
+  </a>
+  <h1 class="page-title">{{ 'admin.title' | t }}</h1>
+  <span class="spacer"></span>
+  <app-language-toggle />
+  @if (session.unlocked()) {
+    <span class="lock-state unlocked">
+      <svg aria-hidden="true" viewBox="0 0 24 24">
+        <rect x="5" y="11" width="14" height="10" rx="2"></rect>
+        <path d="M8 11V8a4 4 0 0 1 7.5-2"></path>
+      </svg>
+      {{ 'admin.unlockedState' | t }}
+    </span>
+    <button type="button" class="btn" (click)="lock()">{{ 'admin.lock' | t }}</button>
+  } @else {
+    <span class="lock-state">
+      <svg aria-hidden="true" viewBox="0 0 24 24">
+        <rect x="5" y="11" width="14" height="10" rx="2"></rect>
+        <path d="M8 11V8a4 4 0 0 1 8 0v3"></path>
+      </svg>
+      {{ 'admin.readOnly' | t }}
+    </span>
+    <button type="button" class="btn btn-primary" (click)="openUnlock()">
+      {{ 'admin.unlock' | t }}
+    </button>
+  }
+</header>
+
+@if (session.sessionEnded() && !session.unlocked()) {
+  <p class="banner warning" role="alert">{{ 'admin.sessionEnded' | t }}</p>
+}
+@if (!dialog() && notice(); as message) {
+  <p class="banner error" role="alert">
+    <span>{{ message }}</span>
+    <button type="button" class="btn small" (click)="dismissNotice()">{{ 'common.ok' | t }}</button>
+  </p>
+}
+@if (started(); as event) {
+  <app-started-banner [event]="event" (closed)="closeStarted()" />
+}
+
+@if (loadError(); as error) {
+  <div class="banner error load" role="alert">
+    <span>{{ error }}</span>
+    <button type="button" class="btn small" (click)="load()">{{ 'common.tryAgain' | t }}</button>
+  </div>
+} @else if (!loaded()) {
+  <p class="loading">{{ 'common.loading' | t }}</p>
+} @else {
+  <main class="columns">
+    <!-- Games -->
+    <section class="column" aria-labelledby="games-title">
+      <div class="column-head">
+        <h2 id="games-title" class="num">{{ 'admin.games' | t }}</h2>
+        <span class="count num">{{ gameColumn().active | num }}</span>
+        <span class="spacer"></span>
+        @if (session.unlocked()) {
+          <a class="btn" routerLink="/admin/games/new">{{ 'admin.newGame' | t }}</a>
+        }
+      </div>
+      <div class="list">
+        @for (item of gameColumn().items; track item.game.id) {
+          <article class="card game" [class.removed]="!item.game.isActive">
+            <app-game-icon [icon]="item.game.icon" />
+            <div class="body">
+              <div class="titles">
+                <h3>{{ item.game.name }}</h3>
+                <span class="desc ellipsis">
+                  @if (!item.game.isActive) {
+                    {{ 'admin.removedPrefix' | t }}
+                  }
+                  {{ item.game.description }}
+                </span>
+              </div>
+              <div class="chips">
+                @for (tag of item.tags; track $index) {
+                  <span class="chip">{{ tag }}</span>
+                }
+              </div>
+            </div>
+            @if (session.unlocked()) {
+              <div class="side-actions">
+                @if (item.game.isActive) {
+                  <a class="btn" [routerLink]="['/admin/games', item.game.id]">{{
+                    'admin.edit' | t
+                  }}</a>
+                  <button
+                    type="button"
+                    class="btn danger"
+                    [disabled]="busy() === item.game.id"
+                    [attr.aria-label]="'admin.removeNamed' | t: { name: item.game.name }"
+                    (click)="setActive('games', item.game.id, false)"
+                  >
+                    {{ 'admin.remove' | t }}
+                  </button>
+                } @else {
+                  <button
+                    type="button"
+                    class="btn"
+                    [disabled]="busy() === item.game.id"
+                    [attr.aria-label]="'admin.restoreNamed' | t: { name: item.game.name }"
+                    (click)="setActive('games', item.game.id, true)"
+                  >
+                    {{ 'admin.restore' | t }}
+                  </button>
+                }
+              </div>
+            }
+          </article>
+        } @empty {
+          <p class="note">{{ 'admin.noGames' | t }}</p>
+        }
+        @if (gameColumn().removed > 0) {
+          <button type="button" class="link" (click)="toggleRemoved('games')">
+            {{
+              showRemoved().games
+                ? ('admin.hideRemovedGames' | t)
+                : ('admin.showRemovedGames' | t: { count: gameColumn().removed })
+            }}
+          </button>
+        }
+      </div>
+    </section>
+
+    <!-- Event templates -->
+    <section class="column" aria-labelledby="templates-title">
+      <div class="column-head">
+        <h2 id="templates-title" class="num">{{ 'admin.templates' | t }}</h2>
+        <span class="count num">{{ templateColumn().active | num }}</span>
+        <span class="spacer"></span>
+        @if (session.unlocked()) {
+          <a class="btn" routerLink="/admin/templates/new">{{ 'admin.newTemplate' | t }}</a>
+        }
+      </div>
+      <div class="list">
+        @for (item of templateColumn().items; track item.template.id) {
+          <article class="card template" [class.removed]="!item.template.isActive">
+            <div class="titles">
+              <h3>{{ item.template.name }}</h3>
+              <span class="desc">
+                @if (!item.template.isActive) {
+                  {{ 'admin.removedPrefix' | t }}
+                }
+                {{ item.summary }}
+              </span>
+            </div>
+            <div class="strip" role="img" [attr.aria-label]="item.summary">
+              @for (part of item.strip; track $index) {
+                <span [class.match]="part.match" [style.flex-grow]="part.share"></span>
+              }
+            </div>
+            <div class="actions">
+              @if (!session.unlocked()) {
+                <span class="hint">{{ 'admin.lockedHint' | t }}</span>
+              } @else if (item.template.isActive) {
+                <a class="btn" [routerLink]="['/admin/templates', item.template.id]">{{
+                  'admin.edit' | t
+                }}</a>
+                <button
+                  type="button"
+                  class="btn btn-primary"
+                  [disabled]="busy() === item.template.id"
+                  (click)="askStart(item.template)"
+                >
+                  {{ 'admin.startEvent' | t }}
+                </button>
+                <span class="spacer"></span>
+                <button
+                  type="button"
+                  class="btn danger"
+                  [disabled]="busy() === item.template.id"
+                  [attr.aria-label]="'admin.removeNamed' | t: { name: item.template.name }"
+                  (click)="setActive('templates', item.template.id, false)"
+                >
+                  {{ 'admin.remove' | t }}
+                </button>
+              } @else {
+                <button
+                  type="button"
+                  class="btn"
+                  [disabled]="busy() === item.template.id"
+                  [attr.aria-label]="'admin.restoreNamed' | t: { name: item.template.name }"
+                  (click)="setActive('templates', item.template.id, true)"
+                >
+                  {{ 'admin.restore' | t }}
+                </button>
+              }
+            </div>
+          </article>
+        } @empty {
+          <p class="note">{{ 'admin.noTemplates' | t }}</p>
+        }
+        @if (templateColumn().removed > 0) {
+          <button type="button" class="link" (click)="toggleRemoved('templates')">
+            {{
+              showRemoved().templates
+                ? ('admin.hideRemovedTemplates' | t)
+                : ('admin.showRemovedTemplates' | t: { count: templateColumn().removed })
+            }}
+          </button>
+        }
+        <p class="note">{{ 'admin.templatesNote' | t }}</p>
+      </div>
+    </section>
+
+    <!-- Events -->
+    <section class="column" aria-labelledby="events-title">
+      <div class="column-head">
+        <h2 id="events-title" class="num">{{ 'admin.events' | t }}</h2>
+        <span class="count num">{{ eventColumn().active | num }}</span>
+      </div>
+      <div class="list">
+        @for (item of eventColumn().items; track item.event.id) {
+          <article
+            class="card event"
+            [class.removed]="!item.event.isActive"
+            [class.running]="item.event.isActive && item.card.running"
+          >
+            <div class="event-head">
+              <div class="titles">
+                <h3>{{ item.event.name }}</h3>
+                <span class="desc">{{ item.card.when }}</span>
+              </div>
+              <span class="chip status" [class]="item.card.tone">{{ item.card.status }}</span>
+            </div>
+            @if (item.card.score; as score) {
+              <div class="score">
+                <span class="dot" [style.background]="score.teams[0].color"></span>
+                <span class="num total" [attr.aria-label]="score.teams[0].name">{{
+                  score.teams[0].total! | num
+                }}</span>
+                <span class="colon">:</span>
+                <span class="num total" [attr.aria-label]="score.teams[1].name">{{
+                  score.teams[1].total! | num
+                }}</span>
+                <span class="dot" [style.background]="score.teams[1].color"></span>
+                <span class="score-note">{{ score.note }}</span>
+              </div>
+            }
+            <div class="actions">
+              @if (item.event.isActive) {
+                <a class="btn btn-primary" [routerLink]="['/screen', item.event.id]">{{
+                  item.card.open | t
+                }}</a>
+                @if (session.unlocked()) {
+                  <a class="btn" [routerLink]="['/admin/events', item.event.id]">{{
+                    'admin.manage' | t
+                  }}</a>
+                  <span class="spacer"></span>
+                  @if (item.card.running) {
+                    <span class="hint">{{ 'admin.finishFirst' | t }}</span>
+                  } @else {
+                    @if (!item.event.archivedAt) {
+                      <button
+                        type="button"
+                        class="btn"
+                        [disabled]="busy() === item.event.id"
+                        [attr.aria-label]="'admin.archiveNamed' | t: { name: item.event.name }"
+                        (click)="askArchive(item.event)"
+                      >
+                        {{ 'admin.archive' | t }}
+                      </button>
+                    }
+                    <button
+                      type="button"
+                      class="btn danger"
+                      [disabled]="busy() === item.event.id"
+                      [attr.aria-label]="'admin.removeNamed' | t: { name: item.event.name }"
+                      (click)="setActive('events', item.event.id, false)"
+                    >
+                      {{ 'admin.remove' | t }}
+                    </button>
+                  }
+                }
+              } @else if (session.unlocked()) {
+                <button
+                  type="button"
+                  class="btn"
+                  [disabled]="busy() === item.event.id"
+                  [attr.aria-label]="'admin.restoreNamed' | t: { name: item.event.name }"
+                  (click)="setActive('events', item.event.id, true)"
+                >
+                  {{ 'admin.restore' | t }}
+                </button>
+              }
+            </div>
+          </article>
+        } @empty {
+          <p class="note">{{ 'admin.noEvents' | t }}</p>
+        }
+        @if (eventColumn().removed > 0) {
+          <button type="button" class="link" (click)="toggleRemoved('events')">
+            {{
+              showRemoved().events
+                ? ('admin.hideRemovedEvents' | t)
+                : ('admin.showRemovedEvents' | t: { count: eventColumn().removed })
+            }}
+          </button>
+        }
+        <p class="note">{{ 'admin.eventsNote' | t }}</p>
+        <a class="kit" routerLink="/kit">{{ 'admin.kit' | t }}</a>
+      </div>
+    </section>
+  </main>
+}
+
+@if (unlockDialog(); as unlock) {
+  <app-unlock-dialog [first]="unlock.first" (done)="unlocked()" (closed)="closeDialog()" />
+}
+@if (startDialog(); as start) {
+  <app-start-dialog
+    [template]="start.template"
+    (started)="eventStarted($event)"
+    (closed)="closeDialog()"
+  />
+}
+@if (archiveDialog(); as archive) {
+  <app-admin-dialog
+    [title]="'admin.archiveTitle' | t: { name: archive.event.name }"
+    [width]="520"
+    [busy]="!!busy()"
+    (closed)="closeDialog()"
+  >
+    <p class="dialog-text">{{ 'admin.archiveText' | t: { photos: photos(archive.event) } }}</p>
+    <p class="dialog-box danger">{{ 'admin.archiveWarning' | t }}</p>
+    @if (notice(); as message) {
+      <p class="dialog-error" role="alert">{{ message }}</p>
+    }
+    <button actions type="button" class="btn" [disabled]="!!busy()" (click)="closeDialog()">
+      {{ 'common.cancel' | t }}
+    </button>
+    <button
+      actions
+      type="button"
+      class="btn btn-danger"
+      [disabled]="!!busy()"
+      (click)="archiveEvent(archive.event)"
+    >
+      {{ 'admin.archiveConfirm' | t }}
+    </button>
+  </app-admin-dialog>
+}

@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { createEvent } from '../support/server';
 
 test.describe('routes', () => {
-  test('the root opens the library, which lists the events with their links', async ({
+  test('the root opens the games and events page, whose event cards open the big screen', async ({
     page,
     baseURL,
   }) => {
@@ -16,17 +16,9 @@ test.describe('routes', () => {
       .locator('article')
       .filter({ has: page.locator(`a[href="/screen/${eventId}"]`) });
     await expect(card.getByRole('heading', { name: 'Friday team building' })).toBeVisible();
-    await expect(card).toContainText('Team Orange');
-    await expect(card.getByRole('link', { name: 'Team link' })).toHaveAttribute(
-      'href',
-      `/team/${eventId}`,
-    );
-    await expect(card.getByRole('link', { name: 'Referee link' })).toHaveAttribute(
-      'href',
-      `/referee/${eventId}`,
-    );
+    await expect(card).toContainText('Waiting for teams');
 
-    await card.getByRole('link', { name: 'Open scoreboard' }).click();
+    await card.getByRole('link', { name: 'Open welcome screen' }).click();
     await expect(page).toHaveURL(`/screen/${eventId}`);
     await expect(page.getByRole('heading', { name: 'Friday team building' })).toBeVisible();
   });
@@ -93,7 +85,7 @@ test.describe('routes', () => {
     await page.evaluate(() => ((window as unknown as { loaded: boolean }).loaded = true));
     await page.route('**/chunk-*.js', (route) => route.abort(), { times: 1 });
 
-    await card.getByRole('link', { name: 'Open scoreboard' }).click();
+    await card.getByRole('link', { name: 'Open welcome screen' }).click();
     await expect(page).toHaveURL(`/screen/${eventId}`);
     await expect(page.getByRole('heading', { name: 'Friday team building' })).toBeVisible();
     expect(await page.evaluate(() => (window as unknown as { loaded?: boolean }).loaded)).toBe(

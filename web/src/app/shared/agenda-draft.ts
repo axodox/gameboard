@@ -1,6 +1,10 @@
-import { AgendaItemView, AgendaKind } from '../../core/api/models';
-import { GameSummary } from '../../core/api/library';
-import { StoredValue } from '../../core/storage/stored-value';
+import { AgendaItemView, AgendaKind } from '../core/api/models';
+import { GameDocument, GameSummary, gameSummary } from '../core/api/library';
+
+/** The step of the − / + buttons of an upcoming break, in seconds (also its shortest length). */
+export const breakStepSeconds = 300;
+/** The longest break (`Guard.MaxBreak` on the server), in seconds. */
+export const maxBreakSeconds = 4 * 3600;
 
 /** An item the agenda editor adds: a match of a library game, a break, or a replay of a played match. */
 export type AddedItem =
@@ -9,7 +13,8 @@ export type AddedItem =
   | { readonly kind: 'replay'; readonly id: string; readonly of: string };
 
 /**
- * The referee's changes of the agenda, kept on the phone until they are saved (`gameboard.referee.agenda.{event}`).
+ * Changes of an event's agenda, kept as a draft until they are saved: the referee's agenda editor (on the phone,
+ * `gameboard.referee.agenda.{event}`) and the organizer's event editor.
  *
  * They are kept as wishes rather than as the steps to send: the steps are worked out against the agenda as it is
  * when they are saved (`editAgenda`). So the agenda may move on meanwhile (a match starts, the break ends, another
@@ -25,6 +30,11 @@ export interface AgendaDraft {
   readonly added: readonly AddedItem[];
   /** Played match id → whether it counts in the results (only where the referee changed it). */
   readonly included: Readonly<Record<string, boolean>>;
+  /**
+   * Item id → the new copy of the game of an upcoming match (its rules or length changed; the organizer's "Edit
+   * rules"). Not used by the referee, whose phone keeps older drafts without it.
+   */
+  readonly games?: Readonly<Record<string, GameDocument>>;
 }
 
 export const emptyAgendaDraft: AgendaDraft = {
@@ -35,17 +45,6 @@ export const emptyAgendaDraft: AgendaDraft = {
   included: {},
 };
 
-/**
- * The agenda draft of the event `event` kept on the phone (the editor changes it, the event control says when there
- * is one). Created in an injection context.
- */
-export function storedAgendaDraft(event: () => string): StoredValue<AgendaDraft> {
-  return new StoredValue<AgendaDraft>(
-    () => `gameboard.referee.agenda.${event()}`,
-    emptyAgendaDraft,
-  );
-}
-
 /** A step of `POST …/referee/agenda` (`AgendaChange` on the server). */
 export type AgendaChange =
   | { readonly op: 'remove'; readonly itemId: string }
@@ -54,6 +53,7 @@ export type AgendaChange =
   | { readonly op: 'addBreak'; readonly itemId: string; readonly seconds: number }
   | { readonly op: 'include' | 'exclude'; readonly itemId: string }
   | { readonly op: 'breakDuration'; readonly itemId: string; readonly seconds: number }
+  | { readonly op: 'game'; readonly itemId: string; readonly game: GameDocument }
   | { readonly op: 'move'; readonly itemId: string; readonly index: number };
 
 /** What the editor shows of a game. */
@@ -83,7 +83,10 @@ export interface EditedAgenda {
   readonly items: readonly DraftItem[];
   /** The steps which make the agenda look like this; none when nothing would change. */
   readonly changes: readonly AgendaChange[];
-  /** Breaks of the draft's new lengths which started meanwhile: their length changes on the event control now. */
+  /**
+   * Items which started meanwhile although the draft changed them: breaks of a new length (which changes on the
+   * event control now) and matches with a changed game.
+   */
   readonly lapsed: readonly string[];
 }
 
@@ -114,6 +117,7 @@ export function editAgenda(agenda: readonly AgendaItemView[], draft: AgendaDraft
     item.status !== 'excluded' && !replayed.has(item.id);
   const isIncluded = (item: AgendaItemView) => draft.included[item.id] ?? baseIncluded(item);
   const breakSeconds = (id: string, seconds: number) => draft.durations[id] ?? seconds;
+  const games = draft.games ?? {};
 
   // ----- The edited agenda -----
   const defaultOrder = [...replays, ...upcoming, ...appended].map((item) => item.id);
@@ -138,7 +142,10 @@ export function editAgenda(agenda: readonly AgendaItemView[], draft: AgendaDraft
   };
   let number = 0;
   const describe = (id: string, isFixed: boolean): DraftItem => {
-    const { item, game, replayOf, seconds } = sourceOf(id);
+    const { item, replayOf, seconds, ...source } = sourceOf(id);
+    // An upcoming match shows the game as the draft changed it
+    const edited = isFixed ? undefined : games[id];
+    const game = edited ? gameSummary(edited) : source.game;
     if (game) number++;
     return {
       id,
@@ -179,6 +186,12 @@ export function editAgenda(agenda: readonly AgendaItemView[], draft: AgendaDraft
     if (seconds !== item.breakSeconds)
       changes.push({ op: 'breakDuration', itemId: item.id, seconds });
   }
+  // The rules of the upcoming matches: those of the agenda when they differ from the match's copy, added ones always
+  for (const id of order) {
+    const game = games[id];
+    if (game && JSON.stringify(game) !== JSON.stringify(byId.get(id)?.source))
+      changes.push({ op: 'game', itemId: id, game });
+  }
 
   // The server puts a replay right after the started items and an added item at the end: then the moves follow
   const list = [...fixed, ...upcoming].map((item) => item.id);
@@ -193,6 +206,8 @@ export function editAgenda(agenda: readonly AgendaItemView[], draft: AgendaDraft
     list.splice(index, 0, id);
   }
   const fixedIds = new Set(fixed.map((item) => item.id));
-  const lapsed = Object.keys(draft.durations).filter((id) => fixedIds.has(id));
+  const lapsed = [...Object.keys(draft.durations), ...Object.keys(games)].filter((id) =>
+    fixedIds.has(id),
+  );
   return { items, changes, lapsed };
 }

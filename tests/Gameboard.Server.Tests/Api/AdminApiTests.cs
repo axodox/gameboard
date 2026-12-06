@@ -170,6 +170,36 @@ public sealed class AdminApiTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Event_cards_say_how_far_the_event_is()
+    {
+        async Task<EventSummary> CardAsync(Guid id) =>
+            (await server.Client().GetFromJsonAsync<List<EventSummary>>("/api/admin/events", DomainJson.Options))!.Single(e => e.Id == id);
+
+        // Before the first match: nothing started, no match is current
+        var fresh = await server.AddEventAsync();
+        var card = await CardAsync(fresh.Id);
+        Assert.Equal(((DateTimeOffset?)null, (int?)null, 2, 0), (card.StartedAt, card.CurrentMatch, card.AgendaMatches, card.PhotoCount));
+
+        // A match runs: it is the current one
+        await server.UpdateEventAsync(fresh.Id, e =>
+        {
+            e.Teams.ForEach(t => e.ApproveTeam(t.Id, true));
+            e.StartMatch(Sample.T0);
+            return e;
+        });
+        card = await CardAsync(fresh.Id);
+        Assert.Equal((Sample.T0, 1), (card.StartedAt, card.CurrentMatch));
+
+        // In the break after the first match the next one is; photos of removed teams count too (archiving deletes them)
+        var played = Sample.PlayedEvent();
+        played.Teams[1].Members[0].Picture = "gergo.jpg";
+        played.Teams[1].IsActive = false;
+        await server.Store.Events.SaveAsync(played);
+        card = await CardAsync(played.Id);
+        Assert.Equal((Sample.T0, 2, 2, 2), (card.StartedAt, card.CurrentMatch, card.AgendaMatches, card.PhotoCount));
+    }
+
+    [Fact]
     public async Task A_running_event_is_not_removed()
     {
         var ev = await server.AddEventAsync();

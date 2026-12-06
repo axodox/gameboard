@@ -1,0 +1,376 @@
+/* Three columns on wide windows (general, rules, the selected rule), stacked on narrow ones */
+:host {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(340px, 480px) minmax(0, 1fr) minmax(360px, 500px);
+  gap: 28px;
+}
+
+@media (max-width: 1599px) {
+  :host {
+    grid-template-columns: minmax(320px, 400px) minmax(0, 1fr) minmax(340px, 420px);
+    gap: 20px;
+  }
+}
+
+@media (max-width: 1279px) {
+  :host {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+  .rules {
+    grid-column: 1 / -1;
+    grid-row: 1;
+  }
+}
+
+@media (max-width: 1199px), (max-height: 599px) {
+  .panel,
+  .rule-list {
+    overflow-y: visible;
+  }
+}
+
+@media (max-width: 860px) {
+  :host {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+fieldset {
+  margin: 0;
+  padding: 0;
+  border: none;
+}
+
+legend {
+  margin-bottom: 8px;
+}
+
+.icons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.icon-pick {
+  padding: 0;
+  border-radius: 13px;
+  border: 2px solid transparent;
+  background: transparent;
+}
+
+.icon-pick[aria-pressed='true'] {
+  border-color: var(--text);
+}
+
+.setting {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+}
+
+.box {
+  padding: 16px;
+  border-radius: 14px;
+  background: var(--bg);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.switch-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  cursor: pointer;
+}
+
+.texts {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.switch-title {
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.switch-help {
+  font-size: 13px;
+  line-height: 1.4;
+  color: var(--text-3);
+}
+
+input[type='checkbox'],
+input[type='radio'] {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  margin: 0;
+  accent-color: var(--green);
+}
+
+.how {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--text-2);
+}
+
+/* ----- Rules ----- */
+
+.rules {
+  container-type: inline-size;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.rules-head {
+  min-height: 40px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.rules-head h2 {
+  margin: 0;
+  font-size: 24px;
+  font-weight: 700;
+}
+
+.count {
+  font-size: 16px;
+  color: var(--text-4);
+}
+
+.rule-grid {
+  display: grid;
+  grid-template-columns: 40px minmax(0, 1fr) 150px 80px minmax(120px, 200px);
+  gap: 12px;
+  align-items: center;
+}
+
+.columns {
+  padding: 0 16px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-4);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.right {
+  text-align: right;
+}
+
+.rule-list {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 2px;
+}
+
+.rule {
+  flex: none;
+  min-height: 64px;
+  padding: 8px 16px;
+  border-radius: 14px;
+  border: 2px solid transparent;
+  background: var(--surface);
+  text-align: left;
+}
+
+.rule[aria-pressed='true'] {
+  border-color: #7cc2ff;
+}
+
+.rule.removed {
+  opacity: 0.5;
+}
+
+.rule.removed .rule-name {
+  text-decoration: line-through;
+}
+
+.type-icon {
+  width: 40px;
+  height: 40px;
+  border-radius: 10px;
+  color: var(--tone);
+  background: color-mix(in srgb, var(--tone) 14%, transparent);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.type-icon svg {
+  width: 20px;
+  height: 20px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.rule-texts {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.rule-name {
+  font-size: 16px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.rule-desc {
+  font-size: 13px;
+  color: var(--text-3);
+}
+
+.rule-type {
+  font-size: 14px;
+  color: var(--text-2);
+}
+
+.rule-points {
+  font-size: 20px;
+  font-weight: 700;
+}
+
+.rule-points.negative {
+  color: var(--pink);
+}
+
+.flags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.chip.small {
+  height: 24px;
+  padding: 0 9px;
+  font-size: 12px;
+}
+
+.chip.yellow {
+  color: var(--yellow);
+}
+
+.chip.pink {
+  color: var(--pink);
+}
+
+/* A narrow list (a narrow window, or the rules of a match over a smaller one): the options go below the name */
+@container (max-width: 600px) {
+  .rule-grid {
+    grid-template-columns: 40px minmax(0, 1fr) auto;
+  }
+  .columns {
+    display: none;
+  }
+  .rule-type {
+    display: none;
+  }
+  .flags {
+    grid-column: 2 / -1;
+  }
+}
+
+/* ----- The selected rule ----- */
+
+.rule-editor {
+  border: 1px solid var(--surface-2);
+  gap: 18px;
+}
+
+.types {
+  gap: 6px;
+}
+
+.type {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1px solid var(--surface-2);
+  cursor: pointer;
+}
+
+.type.selected {
+  border-color: #7cc2ff;
+  background: rgba(124, 194, 255, 0.08);
+}
+
+.type input {
+  width: 18px;
+  height: 18px;
+  margin-top: 2px;
+}
+
+.type-title {
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.streak {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  font-size: 15px;
+}
+
+.streak select {
+  flex: 1;
+  min-width: 140px;
+  width: auto;
+  font-size: 15px;
+}
+
+.small-number {
+  width: 72px;
+  font-size: 18px;
+  font-weight: 700;
+}
+
+.warning {
+  margin: 0;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: rgba(255, 210, 122, 0.1);
+  color: var(--yellow);
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.rule-foot {
+  /* Stays in view while the panel scrolls: removing a rule is always one click away */
+  position: sticky;
+  bottom: -24px;
+  margin: auto -24px -24px;
+  padding: 12px 24px 20px;
+  background: var(--surface);
+  border-radius: 0 0 20px 20px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}

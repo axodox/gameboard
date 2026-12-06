@@ -1,0 +1,342 @@
+<!-- General settings -->
+<section class="panel general" aria-labelledby="game-general">
+  <h2 id="game-general" class="label">{{ 'gameEditor.general' | t }}</h2>
+  <label class="field">
+    <span class="field-label">{{ 'gameEditor.name' | t }}</span>
+    <input
+      class="input"
+      type="text"
+      [maxLength]="maxName"
+      [value]="game().name"
+      (input)="setName($event)"
+    />
+  </label>
+  <label class="field">
+    <span class="field-label">{{ 'gameEditor.description' | t }}</span>
+    <textarea
+      class="input"
+      rows="2"
+      [value]="game().description"
+      (input)="setDescription($event)"
+    ></textarea>
+  </label>
+  <fieldset class="field">
+    <legend class="field-label">{{ 'gameEditor.icon' | t }}</legend>
+    <div class="icons">
+      @for (icon of icons; track icon) {
+        <button
+          type="button"
+          class="icon-pick"
+          [attr.aria-pressed]="game().icon === icon"
+          [attr.aria-label]="iconLabel(icon) | t"
+          (click)="setIcon(icon)"
+        >
+          <app-game-icon [icon]="icon" [size]="44" />
+        </button>
+      }
+    </div>
+  </fieldset>
+  <div class="setting">
+    <span class="field-label">{{ 'gameEditor.matchLength' | t }}</span>
+    <app-stepper
+      [value]="matchMinutes()"
+      [min]="limits.matchMinutes.min"
+      [max]="limits.matchMinutes.max"
+      [step]="limits.matchMinutes.step"
+      [unit]="'gameEditor.min' | t"
+      [label]="'gameEditor.matchLength' | t"
+      [lessLabel]="'gameEditor.shorterMatch' | t"
+      [moreLabel]="'gameEditor.longerMatch' | t"
+      (valueChange)="setMatchMinutes($event)"
+    />
+  </div>
+
+  <div class="box">
+    <label class="switch-row">
+      <span class="texts">
+        <span class="switch-title">{{ 'gameEditor.hotSeat' | t }}</span>
+        <span class="switch-help">{{ 'gameEditor.hotSeatHelp' | t }}</span>
+      </span>
+      <input type="checkbox" role="switch" [checked]="hotSeat()" (change)="toggleHotSeat()" />
+    </label>
+    @if (hotSeat()) {
+      <div class="setting">
+        <span class="field-label">{{ 'gameEditor.roundLength' | t }}</span>
+        <app-stepper
+          [value]="roundSeconds()"
+          [min]="limits.roundSeconds.min"
+          [max]="limits.roundSeconds.max"
+          [step]="limits.roundSeconds.step"
+          [unit]="'gameEditor.s' | t"
+          [label]="'gameEditor.roundLength' | t"
+          [lessLabel]="'gameEditor.shorterRounds' | t"
+          [moreLabel]="'gameEditor.longerRounds' | t"
+          (valueChange)="setRoundSeconds($event)"
+        />
+      </div>
+    }
+  </div>
+
+  <div class="box">
+    <label class="switch-row">
+      <span class="texts">
+        <span class="switch-title">{{ 'gameEditor.spies' | t }}</span>
+        <span class="switch-help">{{ 'gameEditor.spiesHelp' | t }}</span>
+      </span>
+      <input type="checkbox" role="switch" [checked]="spies()" (change)="toggleSpies()" />
+    </label>
+    @if (spies()) {
+      @if (hotSeat()) {
+        <span class="switch-help">{{ 'gameEditor.spiesSynced' | t }}</span>
+      } @else {
+        <div class="setting">
+          <span class="field-label">{{ 'gameEditor.spyInterval' | t }}</span>
+          <app-stepper
+            [value]="spySeconds() / 60"
+            [min]="limits.spyMinutes.min"
+            [max]="limits.spyMinutes.max"
+            [step]="limits.spyMinutes.step"
+            [unit]="'gameEditor.min' | t"
+            [label]="'gameEditor.spyInterval' | t"
+            [lessLabel]="'gameEditor.spiesOften' | t"
+            [moreLabel]="'gameEditor.spiesRarely' | t"
+            (valueChange)="setSpyMinutes($event)"
+          />
+        </div>
+      }
+    }
+  </div>
+  <p class="how">{{ howItPlays() }}</p>
+</section>
+
+<!-- Scoring rules -->
+<section class="rules" aria-labelledby="game-rules">
+  <div class="rules-head">
+    <h2 id="game-rules" class="num">{{ 'gameEditor.rules' | t }}</h2>
+    <span class="count num">{{ activeCount() }}</span>
+    <span class="spacer"></span>
+    <button type="button" class="btn" (click)="addRule()">{{ 'gameEditor.addRule' | t }}</button>
+  </div>
+  <div class="rule-grid columns" aria-hidden="true">
+    <span></span>
+    <span>{{ 'gameEditor.col.rule' | t }}</span>
+    <span>{{ 'gameEditor.col.type' | t }}</span>
+    <span class="right">{{ 'gameEditor.col.points' | t }}</span>
+    <span>{{ 'gameEditor.col.options' | t }}</span>
+  </div>
+  <div class="rule-list">
+    @for (row of rows(); track row.rule.id) {
+      <button
+        type="button"
+        class="rule-grid rule"
+        [class.removed]="!row.rule.isActive"
+        [attr.aria-pressed]="row.rule.id === selectedId()"
+        (click)="select(row.rule)"
+      >
+        <span class="type-icon" [style.--tone]="row.color" aria-hidden="true">
+          <svg viewBox="0 0 24 24"><path [attr.d]="row.icon" /></svg>
+        </span>
+        <span class="rule-texts">
+          <span class="rule-name">{{ row.name }}</span>
+          <span class="rule-desc ellipsis">{{ row.desc }}</span>
+        </span>
+        <span class="rule-type">{{ row.type | t }}</span>
+        <span class="rule-points num right" [class.negative]="row.rule.points < 0">{{
+          row.points
+        }}</span>
+        <span class="flags">
+          @for (flag of row.flags; track $index) {
+            <span class="chip small" [class]="flag.tone">{{ flag.text }}</span>
+          }
+        </span>
+      </button>
+    } @empty {
+      <p class="note">{{ 'gameEditor.noRules' | t }}</p>
+    }
+    @if (removedCount() > 0) {
+      <button type="button" class="link" (click)="toggleRemoved()">
+        {{
+          showRemoved()
+            ? ('gameEditor.hideRemoved' | t)
+            : ('gameEditor.showRemoved' | t: { count: removedCount() })
+        }}
+      </button>
+    }
+  </div>
+</section>
+
+<!-- The selected rule -->
+<section class="panel rule-editor" aria-labelledby="game-rule">
+  @if (selected(); as rule) {
+    <h2 id="game-rule" class="label">{{ 'gameEditor.editRule' | t }}</h2>
+    <label class="field">
+      <span class="field-label">{{ 'gameEditor.name' | t }}</span>
+      <input
+        class="input"
+        type="text"
+        [maxLength]="maxName"
+        [value]="rule.name"
+        (input)="setRuleName($event)"
+      />
+    </label>
+    <label class="field">
+      <span class="field-label">{{ 'gameEditor.ruleDescription' | t }}</span>
+      <input
+        class="input"
+        type="text"
+        [value]="rule.description"
+        (input)="setRuleDescription($event)"
+      />
+    </label>
+    <fieldset class="field types">
+      <legend class="field-label">{{ 'gameEditor.type' | t }}</legend>
+      @for (type of types; track type) {
+        <label class="type" [class.selected]="rule.type === type">
+          <input
+            type="radio"
+            name="rule-type"
+            [checked]="rule.type === type"
+            (change)="setType(type)"
+          />
+          <span class="texts">
+            <span class="type-title">{{ typeLabel(type) | t }}</span>
+            <span class="switch-help">{{ typeHelp(type) | t }}</span>
+          </span>
+        </label>
+      }
+    </fieldset>
+    <div class="setting">
+      <span class="field-label">{{ pointsLabel(rule.type) | t }}</span>
+      <app-stepper
+        [value]="rule.points < 0 ? -rule.points : rule.points"
+        [min]="limits.points.min"
+        [max]="limits.points.max"
+        [step]="limits.points.step"
+        [prefix]="rule.type === 'negative' ? '−' : '+'"
+        [label]="pointsLabel(rule.type) | t"
+        [lessLabel]="'gameEditor.fewerPoints' | t"
+        [moreLabel]="'gameEditor.morePoints' | t"
+        (valueChange)="setPoints($event)"
+      />
+    </div>
+
+    @switch (rule.type) {
+      @case ('objective') {
+        <div class="setting">
+          <span class="texts">
+            <span class="field-label">{{ 'gameEditor.bonus' | t }}</span>
+            <span class="switch-help">{{ 'gameEditor.bonusHelp' | t }}</span>
+          </span>
+          <app-stepper
+            [value]="rule.firstTeamBonus ?? 0"
+            [min]="limits.bonus.min"
+            [max]="limits.bonus.max"
+            [step]="limits.bonus.step"
+            [prefix]="rule.firstTeamBonus ? '+' : ''"
+            [none]="'gameEditor.none' | t"
+            [label]="'gameEditor.bonus' | t"
+            [lessLabel]="'gameEditor.smallerBonus' | t"
+            [moreLabel]="'gameEditor.biggerBonus' | t"
+            (valueChange)="setBonus($event)"
+          />
+        </div>
+      }
+      @case ('finish') {
+        <p class="switch-help">{{ 'gameEditor.finishHelp' | t }}</p>
+      }
+      @case ('streak') {
+        <div class="field">
+          <span class="field-label">{{ 'gameEditor.streakOf' | t }}</span>
+          <div class="streak">
+            <input
+              type="number"
+              class="input num small-number"
+              [min]="limits.streakCount.min"
+              [max]="limits.streakCount.max"
+              [value]="rule.streak!.count"
+              [attr.aria-label]="'gameEditor.streakCount' | t"
+              (change)="setStreakNumber('count', $event)"
+            />
+            <span aria-hidden="true">×</span>
+            <select
+              class="input"
+              [attr.aria-label]="'gameEditor.streakAction' | t"
+              (change)="setStreakBase($event)"
+            >
+              @if (!rule.streak!.baseRuleId) {
+                <option value="" selected disabled>{{ 'gameEditor.pickAction' | t }}</option>
+              }
+              @for (base of streakBases(); track base.id) {
+                <option [value]="base.id" [selected]="base.id === rule.streak!.baseRuleId">
+                  {{ base.name || ('gameEditor.newRule' | t) }}
+                </option>
+              }
+            </select>
+            <span>{{ 'gameEditor.within' | t }}</span>
+            <input
+              type="number"
+              class="input num small-number"
+              [min]="limits.streakWindow.min"
+              [max]="limits.streakWindow.max"
+              [value]="rule.streak!.windowSeconds"
+              [attr.aria-label]="'gameEditor.streakWindow' | t"
+              (change)="setStreakNumber('windowSeconds', $event)"
+            />
+            <span>{{ 'gameEditor.s' | t }}</span>
+          </div>
+          <span class="switch-help">{{ 'gameEditor.streakHelp' | t }}</span>
+        </div>
+        <p class="warning">{{ 'gameEditor.streakWarning' | t }}</p>
+      }
+      @default {
+        <label class="switch-row">
+          <span class="texts">
+            <span class="field-label">{{ 'gameEditor.perMember' | t }}</span>
+            <span class="switch-help">{{ 'gameEditor.perMemberHelp' | t }}</span>
+          </span>
+          <input
+            type="checkbox"
+            role="switch"
+            [checked]="rule.isPerMember"
+            (change)="togglePerMember()"
+          />
+        </label>
+        <div class="setting">
+          <span class="texts">
+            <span class="field-label">{{ 'gameEditor.limit' | t }}</span>
+            <span class="switch-help">{{ 'gameEditor.limitHelp' | t }}</span>
+          </span>
+          <app-stepper
+            [value]="rule.limit ?? 0"
+            [min]="limits.limit.min"
+            [max]="limits.limit.max"
+            [step]="limits.limit.step"
+            [none]="'gameEditor.none' | t"
+            [label]="'gameEditor.limit' | t"
+            [lessLabel]="'gameEditor.lowerLimit' | t"
+            [moreLabel]="'gameEditor.higherLimit' | t"
+            (valueChange)="setLimit($event)"
+          />
+        </div>
+      }
+    }
+
+    <div class="rule-foot">
+      <span class="hint">{{
+        (isSaved(rule) ? 'gameEditor.removedHint' : 'gameEditor.newHint') | t
+      }}</span>
+      <button type="button" class="btn" [class.danger]="rule.isActive" (click)="removeRule()">
+        {{
+          (!isSaved(rule)
+            ? 'gameEditor.deleteRule'
+            : rule.isActive
+              ? 'gameEditor.removeRule'
+              : 'gameEditor.restoreRule'
+          ) | t
+        }}
+      </button>
+    </div>
+  } @else {
+    <p class="note">{{ 'gameEditor.noSelection' | t }}</p>
+  }
+</section>

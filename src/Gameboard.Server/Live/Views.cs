@@ -211,6 +211,10 @@ public sealed record RefereeView(
 public sealed record ClaimView(Guid EntryId, Guid TeamId, Guid RuleId, DateTimeOffset Time, double MatchSeconds, ClaimStatus Status, DateTimeOffset? DecidedAt);
 
 /// <summary>An event on the games and events page.</summary>
+/// <param name="StartedAt">When the first match started, null before.</param>
+/// <param name="CurrentMatch">The agenda number of the match which runs (or waits for its certification), or once the event started, of the next match; null otherwise.</param>
+/// <param name="AgendaMatches">The matches on the agenda, excluded ones too (the numbers of <paramref name="CurrentMatch"/> count them).</param>
+/// <param name="PhotoCount">The member photos the event keeps (archiving deletes them).</param>
 public sealed record EventSummary(
     Guid Id,
     Guid? TemplateId,
@@ -225,7 +229,11 @@ public sealed record EventSummary(
     DateTimeOffset? ArchivedAt,
     IReadOnlyList<TeamSummary> Teams,
     int MatchCount,
-    int MatchesPlayed);
+    int MatchesPlayed,
+    DateTimeOffset? StartedAt,
+    int? CurrentMatch,
+    int AgendaMatches,
+    int PhotoCount);
 
 /// <param name="Total">The event total (including the current match); null between the finish and the reveal unless the admin asks.</param>
 public sealed record TeamSummary(Guid Id, string Name, string Color, int? Total);
