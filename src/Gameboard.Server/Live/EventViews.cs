@@ -137,7 +137,8 @@ public static class EventViews
             before: earlier.Sum(r => r.Scores[team.Id]),
             // A team view has the breakdown of its own team only
             detailed: role != ViewRole.Team || team.Id == teamId.GetValueOrDefault(),
-            stopped)).ToList();
+            stopped,
+            referee: role == ViewRole.Referee)).ToList();
 
         var round = game.IsHotSeat && !stopped
             ? new RoundView(state.Rotations + 1, game.HotSeatInterval.TotalSeconds, Boundary(match, (state.Rotations + 1) * game.HotSeatInterval))
@@ -154,10 +155,11 @@ public static class EventViews
             match.QueuedPause(now) is { } queued ? Pause(queued) : null,
             round,
             teams,
-            role == ViewRole.Team ? null : Log(match));
+            role == ViewRole.Team ? null : Log(ev, match));
     }
 
-    private static TeamMatchView TeamMatch(MatchItem match, Team team, int before, bool detailed, bool stopped)
+    /// <param name="referee">The referee's view: streak rules carry what the corrections of their action do.</param>
+    private static TeamMatchView TeamMatch(MatchItem match, Team team, int before, bool detailed, bool stopped, bool referee)
     {
         var game = match.Game;
         var score = match.Score(team.Id);
@@ -166,7 +168,8 @@ public static class EventViews
             .Select(m => new MemberMatchView(m.MemberId, match.MemberScore(team.Id, m.MemberId), m.Current, m.Next))
             .ToList();
         var rules = detailed
-            ? score.Rules.Select(r => new RuleScoreView(r.Rule.Id, r.Reported, r.Adjustment, r.Counted, r.Points, r.Claim, r.ClaimMatchTime?.TotalSeconds, r.IsFirst, r.Bonus)).ToList()
+            ? score.Rules.Select(r => new RuleScoreView(r.Rule.Id, r.Reported, r.Adjustment, r.Counted, r.Points, r.Claim, r.ClaimMatchTime?.TotalSeconds, r.IsFirst, r.Bonus,
+                referee && r.Rule.Type == RuleType.Streak ? match.CountsWithout(team.Id, r.Rule) : null)).ToList()
             : null;
         return new TeamMatchView(team.Id, score.Total, before, rules, members, stopped ? null : SpySwap(match, team, roles));
     }
@@ -199,14 +202,38 @@ public static class EventViews
 
     private static PauseView Pause(MatchPause pause) => new(pause.StartAt, pause.EndAt, (pause.EndAt - pause.StartAt).TotalSeconds);
 
-    private static List<ScoreEventView> Log(MatchItem match) => match.State.Log
+    /// <summary>
+    /// The score events: the live entries (streaks reported by hand in an earlier version are left out) and the
+    /// streaks worked out from them, so the scoreboard celebrates a streak as it forms like any other score.
+    /// </summary>
+    private static List<ScoreEventView> Log(GameEvent ev, MatchItem match) => match.State.Log
         .Where(entry => entry.IsLive)
         .Select(entry => (Entry: entry, Rule: match.Game.Rule(entry.RuleId)))
         // Entries always belong to active rules: a started match's rules do not change
-        .Where(p => p.Rule.IsCounted || p.Entry.Claim == ClaimStatus.Approved)
+        .Where(p => p.Rule.Type is not RuleType.Streak && (p.Rule.IsCounted || p.Entry.Claim == ClaimStatus.Approved))
         .Select(p => new ScoreEventView(p.Entry.Id, p.Rule.IsCounted ? p.Entry.Time : p.Entry.DecidedAt!.Value, p.Entry.TeamId, p.Entry.MemberId, p.Rule.Points))
+        .Concat(ev.ActiveTeams.SelectMany(team => match.Streaks(team.Id).Select(streak =>
+            new ScoreEventView(StreakId(streak), streak.Time, team.Id, streak.MemberId, streak.Rule.Points))))
         .OrderBy(e => e.Time)
         .ToList();
+
+    /// <summary>
+    /// The id of a streak's score event, made of its rule and its first and last action: the same while the streak
+    /// stands, so the scoreboard bursts it once however often the log is sent, and a new one when it formed again
+    /// with another action (after a removal).
+    /// </summary>
+    private static Guid StreakId(StreakResult streak)
+    {
+        Span<byte> id = stackalloc byte[16];
+        Span<byte> part = stackalloc byte[16];
+        streak.Rule.Id.TryWriteBytes(id);
+        foreach (var action in (ReadOnlySpan<ScoreEntry>)[streak.Actions[0], streak.Actions[^1]])
+        {
+            action.Id.TryWriteBytes(part);
+            for (var i = 0; i < id.Length; i++) id[i] ^= part[i];
+        }
+        return new Guid(id);
+    }
 
     private static RefereeView Referee(GameEvent ev, DateTimeOffset now)
     {

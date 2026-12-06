@@ -211,4 +211,60 @@ public sealed class ScoringTests : EventTest
         await ScoreAsync(Orange, Rule("Coins collected").Id).ProblemAsync(HttpStatusCode.BadRequest, "score.locked");
         await Referee.PostAsync($"{RefereeUrl}/match/keep-playing", null).OkAsync(); // nothing to dismiss any more, harmless
     }
+
+    [Fact]
+    public async Task Streaks_are_worked_out_from_the_log_and_follow_the_removals_and_corrections()
+    {
+        await using var referee = await LiveClient.JoinAsync(Server, EventId, ViewRole.Referee, RefereeToken);
+        await using var phone = await LiveClient.JoinAsync(Server, EventId, ViewRole.Team, OrangeToken);
+        await StartMatchAsync();
+        var (enemies, combo) = (Rule("Enemies defeated").Id, Rule("Combo streak").Id);
+        var anna = Event.Teams[0].Members[0].Id;
+
+        // The team cannot report a streak, nor take one off
+        await ScoreAsync(Orange, combo).ProblemAsync(HttpStatusCode.BadRequest, "score.streak");
+        await Orange.PostAsync($"{MatchUrl}/rules/{combo}/remove-last", null).ProblemAsync(HttpStatusCode.BadRequest, "score.streak");
+        // A streak reported by hand in an earlier version is ignored
+        await Server.UpdateEventAsync(EventId, ev =>
+        {
+            ev.CurrentMatch!.State.Log.Add(new ScoreEntry { Id = Guid.NewGuid(), Time = Sample.T0, TeamId = OrangeId, RuleId = combo, MemberId = anna });
+            return true;
+        });
+
+        // Five enemies within 10 s: a combo streak, for Anna who played (and started it)
+        var first = Guid.NewGuid();
+        await ScoreAsync(Orange, enemies, first).OkAsync();
+        for (var i = 0; i < 4; i++) await ScoreAsync(Orange, enemies).OkAsync();
+        var view = await Screen.WaitForAsync(v => Line(v, OrangeId, combo).Counted == 1);
+        Assert.Equal((5 * 25 + 50, 5 * 25 + 50), (view.Match!.Teams[0].Total, view.Teams[0].Total));
+        Assert.Equal(5 * 25 + 50, view.Match.Teams[0].Members[0].Score);
+        Assert.Equal(6, view.Match.Log!.Count);
+        var streak = Assert.Single(view.Match.Log, e => e.Points == 50);
+        Assert.Equal((Sample.T0, OrangeId, (Guid?)anna), (streak.Time, streak.TeamId, streak.MemberId));
+        Assert.DoesNotContain(view.Match.Log, e => e.Id != streak.Id && e.Points != 25);
+        Assert.Null(Line(view, OrangeId, combo).StreakCounts);
+        Assert.Equal(1, Line(await phone.WaitForAsync(v => v.Match!.Teams[0].Total == 175), OrangeId, combo).Reported);
+        // The referee's certification knows what taking off enemies does to it
+        var refereeView = await referee.WaitForAsync(v => v.Match!.Teams[0].Total == 175);
+        Assert.Equal([1, 0, 0, 0, 0, 0], Line(refereeView, OrangeId, combo).StreakCounts!);
+        Assert.Null(Line(refereeView, OrangeId, enemies).StreakCounts);
+
+        // The minus takes off the latest enemy: the streak dissolves, and forms again with the next one
+        await Orange.PostAsync($"{MatchUrl}/rules/{enemies}/remove-last", null).OkAsync();
+        view = await Screen.WaitForAsync(v => Line(v, OrangeId, enemies).Reported == 4);
+        Assert.Equal((0, 100), (Line(view, OrangeId, combo).Counted, view.Match!.Teams[0].Total));
+        Assert.DoesNotContain(view.Match.Log!, e => e.Points == 50);
+        await ScoreAsync(Orange, enemies).OkAsync();
+        view = await Screen.WaitForAsync(v => Line(v, OrangeId, combo).Counted == 1);
+        // A new event: the scoreboard celebrates it again
+        Assert.NotEqual(streak.Id, Assert.Single(view.Match!.Log!, e => e.Points == 50).Id);
+
+        // The referee corrects the action, not the streak; one enemy less leaves no streak
+        await Referee.PostAsJsonAsync($"{RefereeUrl}/match/end", new { }).OkAsync();
+        await Referee.PostAsJsonAsync($"{RefereeUrl}/match/certify", new { adjustments = new Dictionary<Guid, Dictionary<Guid, int>> { [OrangeId] = new() { [combo] = -1 } } })
+            .ProblemAsync(HttpStatusCode.BadRequest, "adjust.streak");
+        await Referee.PostAsJsonAsync($"{RefereeUrl}/match/certify", new { adjustments = new Dictionary<Guid, Dictionary<Guid, int>> { [OrangeId] = new() { [enemies] = -1 } } }).OkAsync();
+        view = await Screen.WaitForAsync(v => v.Match!.Status == MatchStatus.Certified);
+        Assert.Equal((0, 100, 100), (Line(view, OrangeId, combo).Counted, view.Match!.Teams[0].Total, view.Teams[0].Total));
+    }
 }

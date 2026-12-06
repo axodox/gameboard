@@ -188,6 +188,10 @@ public sealed record MemberMatchView(Guid MemberId, int Score, CurrentRole Role,
 /// <param name="Counted">What counts: reported + adjustment, within the limit.</param>
 /// <param name="Claim">Objectives: the state of the team's report, null without one.</param>
 /// <param name="ClaimMatchSeconds">Objectives: when the team reported it, in match time.</param>
+/// <param name="StreakCounts">
+/// Streak rules in the referee view: the streaks the team keeps when the referee's correction takes off the last 0, 1,
+/// 2, … entries of its action (the index is the number taken off), so the certification shows what a correction does.
+/// </param>
 public sealed record RuleScoreView(
     Guid RuleId,
     int Reported,
@@ -197,9 +201,13 @@ public sealed record RuleScoreView(
     ClaimStatus? Claim,
     double? ClaimMatchSeconds,
     bool IsFirst,
-    int Bonus);
+    int Bonus,
+    IReadOnlyList<int>? StreakCounts = null);
 
-/// <summary>A score event of the match: a counted entry, or an approved objective (at the time of the decision).</summary>
+/// <summary>
+/// A score event of the match: a counted entry, an approved objective (at the time of the decision), or a streak (when
+/// its last action was logged, for the member who started it).
+/// </summary>
 public sealed record ScoreEventView(Guid Id, DateTimeOffset Time, Guid TeamId, Guid? MemberId, int Points);
 
 /// <param name="Claims">Objective reports waiting for a decision, oldest first.</param>
