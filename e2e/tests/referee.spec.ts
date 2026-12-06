@@ -4,32 +4,16 @@ import {
   createEvent,
   Referee,
   refereePin,
+  runningMatch,
   signInRefereeElsewhere,
   storeRefereeSession,
   TeamPhone,
-  TestEvent,
   touchMove,
 } from "../support/server";
 import { enterPin as enterPinOn, openSheet, slideSheet as slide, tapUntil } from "../support/phone";
 
 /** Enters the referee PIN of the tests on the keypad. */
 const enterPin = (page: Page) => enterPinOn(page, refereePin);
-
-/**
- * The event with both teams approved and Match 1 running (started through the API), and this phone signed in as
- * its referee on the event control screen.
- */
-async function runningMatch(
-  page: Page,
-  baseURL: string,
-  options = {},
-): Promise<{ event: TestEvent; referee: Referee }> {
-  const event = await createEvent(baseURL, options);
-  const referee = await Referee.signIn(baseURL, event);
-  await referee.approveAndStart(event);
-  await storeRefereeSession(page, event.eventId, referee.token);
-  return { event, referee };
-}
 
 test.describe("referee", () => {
   test("sets the PIN, approves the teams and runs a match up to its certification", async ({

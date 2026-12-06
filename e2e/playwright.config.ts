@@ -95,7 +95,7 @@ export default defineConfig({
     {
       name: 'phone',
       use: { ...devices['iPhone 13'], defaultBrowserType: 'chromium', channel: 'msedge' },
-      testMatch: /(kit|live|team|referee)\.spec/,
+      testMatch: /(phone-controls|live|team|referee)\.spec/,
     },
     {
       name: 'desktop',

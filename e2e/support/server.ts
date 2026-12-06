@@ -63,6 +63,8 @@ export interface EventOptions {
   repeatGame?: boolean;
   /** Gives "Reach the summit" and, with `actions`, "Coins" a description (the team phone's "Details"). */
   descriptions?: boolean;
+  /** The points of "Reach the summit" instead of 200 (its first team bonus stays 100), e.g. for scores of 4 digits. */
+  summitPoints?: number;
 }
 
 /**
@@ -82,6 +84,7 @@ export async function createEvent(
     freePlayFirst,
     repeatGame,
     descriptions,
+    summitPoints = 200,
   }: EventOptions = {},
 ): Promise<TestEvent> {
   const client = await api(baseURL);
@@ -101,7 +104,7 @@ export async function createEvent(
       name: "Reach the summit",
       description: descriptions ? "The whole team stands on the summit tile." : "",
       type: "objective",
-      points: 200,
+      points: summitPoints,
       firstTeamBonus: 100,
     },
     ...(actions
@@ -273,13 +276,21 @@ export async function storeRefereeSession(
   await storeSession(page, "referee", eventId, token);
 }
 
+/**
+ * Opens a page of the site which touches no event (its "Page not found"), so the site's local storage can be written
+ * before the screen under test loads.
+ */
+export async function openSite(page: Page): Promise<void> {
+  await page.goto("/e2e-storage");
+}
+
 async function storeSession(
   page: Page,
   role: "team" | "referee",
   eventId: string,
   token: string,
 ): Promise<void> {
-  await page.goto("/kit");
+  await openSite(page);
   await page.evaluate(
     ([key, value]) => localStorage.setItem(key, value),
     [`gameboard.session.${role}.${eventId}`, token],
@@ -529,6 +540,22 @@ export class Referee {
       "X-Request-Id": randomUUID(),
     };
   }
+}
+
+/**
+ * The event with both teams approved and Match 1 running (started through the API), and this phone holding its
+ * referee session (`options` as for `createEvent`). The phone opens the referee screen itself.
+ */
+export async function runningMatch(
+  page: Page,
+  baseURL: string,
+  options: EventOptions = {},
+): Promise<{ event: TestEvent; referee: Referee }> {
+  const event = await createEvent(baseURL, options);
+  const referee = await Referee.signIn(baseURL, event);
+  await referee.approveAndStart(event);
+  await storeRefereeSession(page, event.eventId, referee.token);
+  return { event, referee };
 }
 
 /** A 640 × 480 PNG photo (a white circle on green), drawn by the page. */

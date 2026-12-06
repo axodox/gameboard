@@ -1,13 +1,13 @@
 import { expect, Page, test } from '@playwright/test';
 import { randomUUID } from 'node:crypto';
-import { adminPin, adminToken, api, createEvent } from '../support/server';
+import { adminPin, adminToken, api, createEvent, openSite } from '../support/server';
 
 /** A name no other test uses: the tests share the server, so the pages list the games of all of them. */
 const unique = (name: string) => `${name} ${randomUUID().slice(0, 6)}`;
 
 /** Unlocks editing in this browser with the admin session of the API (no sign in through the page). */
 async function storeAdminSession(page: Page, token: string): Promise<void> {
-  await page.goto('/kit');
+  await openSite(page);
   await page.evaluate((value) => localStorage.setItem('gameboard.session.admin', value), token);
 }
 

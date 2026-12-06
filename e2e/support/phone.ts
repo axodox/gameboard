@@ -1,5 +1,5 @@
 import { Browser, devices, expect, Locator, Page } from '@playwright/test';
-import { touchDrag } from './server';
+import { api, createEvent, Referee, TeamPhone, TestEvent, touchDrag } from './server';
 
 /** The phone sizes of the event: an iPhone 13 (390 × 844) and a small Android phone (360 × 740). */
 export const phoneSizes = {
@@ -62,4 +62,23 @@ export async function openSheet(page: Page, name: string | RegExp): Promise<void
       await page.getByRole('button', { name }).tap({ timeout: 1000 });
     await expect(page.getByRole('dialog')).toBeVisible({ timeout: 1000 });
   }).toPass();
+}
+
+/** Both teams report "Reach the summit" in the running match: the referee decides Team Orange's first. */
+export async function claimSummit(baseURL: string, event: TestEvent, referee: Referee): Promise<void> {
+  const match = (await referee.view()).match!;
+  const summit = match.game.rules.find((rule) => rule.name === 'Reach the summit')!.id;
+  const client = await api(baseURL);
+  for (const team of [event.orange, event.blue])
+    await new TeamPhone(client, event.eventId, team).claim(match.itemId, summit);
+  await client.dispose();
+}
+
+/** Opens the referee sign in of a new event (no teams) whose referee PIN is set, on a page without a session. */
+export async function openRefereeSignIn(page: Page, baseURL: string): Promise<TestEvent> {
+  const event = await createEvent(baseURL, { teams: false });
+  await (await Referee.signIn(baseURL, event)).dispose();
+  await page.goto(`/referee/${event.eventId}`);
+  await expect(page.getByRole('heading', { name: 'Referee sign in' })).toBeVisible();
+  return event;
 }
