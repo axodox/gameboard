@@ -92,13 +92,13 @@ describe('ScreenEffects', () => {
     await bed.open(screenView());
     frames(1);
     const first = renderer();
-    bed.renderers[0].options.lost();
+    bed.renderers[0].options.lost('webgpu');
     await settle(bed.fixture);
     expect(first.destroyed).toBe(true);
     expect(bed.renderers[1].options.kinds).toEqual(['webgl2', '2d']);
     expect(effects().dataset['renderer']).toBe('webgl2');
     // The old renderer cannot take the new one down
-    bed.renderers[0].options.lost();
+    bed.renderers[0].options.lost('webgpu');
     await settle(bed.fixture);
     expect(bed.renderers).toHaveLength(2);
     frames(1, 100);
@@ -106,14 +106,37 @@ describe('ScreenEffects', () => {
     expect(first.backBackend.frames).toHaveLength(1);
   });
 
-  it('ignores a loss while the renderer is still being made', async () => {
-    bed.makeRenderer = async () => {
-      bed.renderers[0].options.lost();
-      return new FakeRenderer();
+  it('takes the next kind when the GPU is lost while the renderer is still being made', async () => {
+    const first = new FakeRenderer('webgpu');
+    bed.makeRenderer = async (kinds) => {
+      if (kinds[0] !== 'webgpu') return new FakeRenderer(kinds[0]);
+      bed.renderers[0].options.lost('webgpu');
+      return first;
     };
     await bed.open(screenView());
+    await settle(bed.fixture);
+    expect(first.destroyed).toBe(true);
+    expect(bed.renderers).toHaveLength(2);
+    expect(bed.renderers[1].options.kinds).toEqual(['webgl2', '2d']);
+    expect(effects().dataset['renderer']).toBe('webgl2');
+    frames(1);
+    expect(renderer(1).backBackend.frames).toHaveLength(1);
+    expect(first.backBackend.frames).toHaveLength(0);
+  });
+
+  it('keeps a renderer when only a kind which failed before it lost its GPU', async () => {
+    bed.makeRenderer = async () => {
+      // WebGPU failed while its device was lost, WebGL 2 was made instead
+      bed.renderers[0].options.lost('webgpu');
+      return new FakeRenderer('webgl2');
+    };
+    await bed.open(screenView());
+    // Its device's loss may also arrive once WebGL 2 draws
+    bed.renderers[0].options.lost('webgpu');
+    await settle(bed.fixture);
     expect(bed.renderers).toHaveLength(1);
-    expect(effects().dataset['renderer']).toBe('webgpu');
+    expect(renderer().destroyed).toBe(false);
+    expect(effects().dataset['renderer']).toBe('webgl2');
   });
 
   it('stops drawing with the screen, also when it closes before the renderer is made', async () => {

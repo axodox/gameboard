@@ -1,5 +1,5 @@
 import { EventView } from '../../core/api/models';
-import { ScreenKind, leaders, sides } from '../screen-state';
+import { byWinner, noTeamColor, ScreenKind, sides, winningSides } from '../screen-state';
 import { matchHeat, scoreSize } from './heat';
 import { lightRgb, rgb, Rgb } from './particles';
 
@@ -22,33 +22,28 @@ export interface ScoreFx {
   readonly size: number;
 }
 
-/** The color of a side without a team yet (before the event), and of ash. */
-const noTeam = '#262D3B';
+/** The color of ash. */
 const grey: Rgb = rgb('#7D8594');
 
-/** The heat of each side on a screen other than the scoreboard: calm, or the winner's side burning. */
+/**
+ * The heat of each side on a screen other than the scoreboard: calm, or the winners' sides burning at full heat (both
+ * on a draw, a bit less), the others at the screen's `cold`.
+ */
 function screenHeats(kind: ScreenKind, view: EventView): [number, number] {
+  const won = winningSides(kind, view);
+  const burning = (winners: [boolean, boolean], cold: number) =>
+    byWinner(winners, winners[0] && winners[1] ? 0.7 : 1, cold);
   switch (kind) {
     case 'start':
       return [0.04, 0.04];
     case 'break':
       return [0.03, 0.03];
-    case 'matchEnd': {
-      const match = view.match!;
-      if (match.status === 'abandoned') return [0.02, 0.02];
-      if (match.status !== 'certified') return [0.3, 0.3];
-      return burning(view, leaders(match), 0.2);
-    }
+    case 'matchEnd':
+      if (view.match!.status === 'abandoned') return [0.02, 0.02];
+      return won ? burning(won, 0.2) : [0.3, 0.3];
     default:
-      return view.winners ? burning(view, view.winners, 0.25) : [0.35, 0.35];
+      return won ? burning(won, 0.25) : [0.35, 0.35];
   }
-}
-
-/** The winners' sides burn at full heat (both on a draw, a bit less), the others at `cold`. */
-function burning(view: EventView, winners: readonly string[], cold: number): [number, number] {
-  const hot = winners.length > 1 ? 0.7 : 1;
-  const [left, right] = sides(view);
-  return [winners.includes(left.id) ? hot : cold, winners.includes(right.id) ? hot : cold];
 }
 
 /**
@@ -67,7 +62,7 @@ export function effectSides(kind: ScreenKind, view: EventView, now: number): Sid
         )
       : screenHeats(kind, view);
   return teams.map((team, index) => {
-    const color = rgb(team?.color ?? noTeam);
+    const color = rgb(team?.color ?? noTeamColor);
     return { color, ash: kind === 'start' ? lightRgb(color, 0.5) : grey, heat: heats[index] };
   });
 }

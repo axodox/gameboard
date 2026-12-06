@@ -74,7 +74,13 @@ describe('particles', () => {
     it('sends the particles of a frame in runs of neighboring slots, then draws', () => {
       const backend = new RecordingBackend();
       const layer = new ParticleLayer(backend, 40);
-      const uniforms = { dt: 0.016, time: 1, width: 1920, height: 1080 };
+      const uniforms = {
+        dt: 0.016,
+        time: 1,
+        width: 1920,
+        height: 1080,
+        clear: new Float32Array(8),
+      };
       // A frame without particles only draws
       layer.frame(uniforms);
       expect(backend.writes).toEqual([]);
@@ -106,7 +112,7 @@ describe('particles', () => {
       expect(backend.writes[1].data.slice(stride)).toEqual(new Array(stride).fill(0));
       // Particles go after the halos
       layer.emit(0, particle());
-      layer.frame({ dt: 0, time: 0, width: 1, height: 1 });
+      layer.frame({ dt: 0, time: 0, width: 1, height: 1, clear: new Float32Array(8) });
       expect(backend.writes[2].slot).toBe(2);
     });
 

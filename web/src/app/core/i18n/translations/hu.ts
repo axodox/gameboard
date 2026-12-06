@@ -241,7 +241,7 @@ export const hu: Translations = {
   'screen.hiddenTotals': 'Megnyert meccsek: {won} · a játékvezető felfedi a végeredményt',
   'screen.eventWinner': '{team} nyerte az eseményt!',
   'screen.tie': 'Döntetlen! Mindkét csapat nyert',
-  'screen.byPoints': { one: '1 ponttal', other: '{count} ponttal' },
+  'screen.byPoints': { one: '1 ponttal', other: '{points} ponttal' },
   'screen.moreMatches': '{team} több meccset nyert ({won})',
   'screen.matchesWon': 'megnyert meccsek: {won}',
   'screen.equalTotals': 'Egyenlő pontszám',

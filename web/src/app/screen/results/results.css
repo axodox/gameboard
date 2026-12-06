@@ -208,6 +208,13 @@ footer {
 .tag {
   flex: none;
 }
+/* The winners burn right below their label: brighter, with a dark halo, so it stays readable on the fire */
+.won .team-label {
+  color: var(--text-2);
+  text-shadow:
+    0 0 0.25rem rgba(5, 7, 10, 0.95),
+    0 0 0.75rem rgba(5, 7, 10, 0.85);
+}
 .roster.mirrored {
   align-items: flex-end;
 }

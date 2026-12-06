@@ -50,6 +50,9 @@ export const EFFECTS_RENDERER = new InjectionToken<RendererFactory>('EFFECTS_REN
   factory: () => createRenderer,
 });
 
+/** The kinds of renderer to try once `kind` can no longer draw. */
+const after = (kind: RendererKind) => rendererKinds.slice(rendererKinds.indexOf(kind) + 1);
+
 /** How often the count of live particles is written on the element (frames), for the end to end tests. */
 const countEvery = 30;
 
@@ -107,14 +110,23 @@ export class ScreenEffects {
       return;
     }
     let made: EffectsRenderer | null = null;
+    // The kinds whose GPU was lost while the renderer was being made (it may still have been made)
+    const lostEarly = new Set<RendererKind>();
     made = await this.createRenderer(this.host, {
       quality,
       kinds,
-      lost: () => this.lost(made),
+      lost: (kind) => {
+        if (made) this.lost(made, kind);
+        else lostEarly.add(kind);
+      },
     });
     if (this.destroyed) {
       made?.destroy();
       return;
+    }
+    if (made && lostEarly.has(made.kind)) {
+      made.destroy();
+      return this.start(after(made.kind));
     }
     this.renderer.set(made?.kind ?? 'none');
     if (!made) return;
@@ -123,11 +135,14 @@ export class ScreenEffects {
     this.handle = this.frames.request(this.frame);
   }
 
-  /** The renderer can no longer draw: the next kind takes over. */
-  private lost(renderer: EffectsRenderer | null): void {
-    if (!renderer || renderer !== this.current) return;
+  /**
+   * The GPU of a kind was lost: when it is the one of the drawing renderer, the next kind takes over (a renderer
+   * already replaced, or a kind which failed before, cannot take the new one down).
+   */
+  private lost(renderer: EffectsRenderer, kind: RendererKind): void {
+    if (renderer !== this.current || renderer.kind !== kind) return;
     this.stop();
-    void this.start(rendererKinds.slice(rendererKinds.indexOf(renderer.kind) + 1));
+    void this.start(after(kind));
   }
 
   private stop(): void {

@@ -3,8 +3,12 @@ import { wgslDraw, wgslUpdate } from './shaders';
 
 /** Bytes of a particle. */
 const particleBytes = stride * 4;
-/** The uniforms: the frame (a vec4) and the motion table (a vec4 per kind). */
-const uniformBytes = 16 + motionTable().byteLength;
+/**
+ * The uniforms: the frame (a vec4) and the areas the tongues keep clear of (two vec4), written every frame, then the
+ * motion table (a vec4 per kind).
+ */
+const frameFloats = 4 + 8;
+const uniformBytes = frameFloats * 4 + motionTable().byteLength;
 /** Particles moved by one workgroup of the update. */
 const workgroup = 64;
 
@@ -20,7 +24,7 @@ const premultiplied: GPUBlendComponent = {
  * are made asynchronously, so a shader the browser refuses fails `create` (and the effects fall back to WebGL 2).
  */
 export class WebGpuBackend implements LayerBackend {
-  private readonly frameData = new Float32Array(4);
+  private readonly frameData = new Float32Array(frameFloats);
 
   private constructor(
     private readonly device: GPUDevice,
@@ -49,7 +53,7 @@ export class WebGpuBackend implements LayerBackend {
       size: uniformBytes,
       usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST,
     });
-    device.queue.writeBuffer(uniforms, 16, motionTable());
+    device.queue.writeBuffer(uniforms, frameFloats * 4, motionTable());
     const drawModule = device.createShaderModule({ code: wgslDraw });
     const [update, draw] = await Promise.all([
       device.createComputePipelineAsync({
@@ -96,9 +100,10 @@ export class WebGpuBackend implements LayerBackend {
     canvas.height = height;
   }
 
-  frame({ dt, time, width, height }: FrameUniforms): void {
+  frame({ dt, time, width, height, clear }: FrameUniforms): void {
     const { device } = this;
     this.frameData.set([dt, time, width, height]);
+    this.frameData.set(clear, 4);
     device.queue.writeBuffer(this.uniforms, 0, this.frameData);
     const encoder = device.createCommandEncoder();
     const compute = encoder.beginComputePass();

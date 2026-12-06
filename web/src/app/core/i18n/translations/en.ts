@@ -243,7 +243,7 @@ export const en = {
   'screen.hiddenTotals': 'Matches won {won} · the referee reveals the event totals',
   'screen.eventWinner': '{team} wins the event!',
   'screen.tie': 'It’s a tie! Both teams win',
-  'screen.byPoints': { one: 'by 1 point', other: 'by {count} points' },
+  'screen.byPoints': { one: 'by 1 point', other: 'by {points} points' },
   'screen.moreMatches': '{team} won more matches ({won})',
   'screen.matchesWon': 'matches won {won}',
   'screen.equalTotals': 'Equal event totals',

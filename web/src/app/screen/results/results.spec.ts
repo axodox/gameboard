@@ -104,6 +104,8 @@ describe('Results', () => {
     expect(bed.text('.hero-text')).toBe('by 40 points · matches won 1 : 0');
     expect(bed.get('.hero-text').classList.contains('muted')).toBe(false);
     expect(bed.texts('.roster > .label')).toEqual(['Team Orange · winners', 'Team Blue']);
+    // The winners' label stands out from their fire
+    expect(bed.texts('.roster.won > .label')).toEqual(['Team Orange · winners']);
     expect(bed.get('h2').style.fontSize).toBe('4.5rem');
     // The losers' rings are pale
     const rings = [...bed.element.querySelectorAll<HTMLElement>('.roster .ring')].map(
@@ -125,6 +127,13 @@ describe('Results', () => {
     teams[1].matchesWon = 2;
     await bed.open(results({ phase: 'revealed', teams, winners: [orangeId] }));
     expect(bed.text('.hero-text')).toBe('by 1 point · Team Blue won more matches (1 : 2)');
+  });
+
+  it('writes a large margin the way it writes the totals', async () => {
+    const teams = screenTeams(9040, 960);
+    await bed.open(results({ phase: 'revealed', teams, winners: [orangeId] }));
+    expect(bed.texts('.hero .score')).toEqual(['9,040', '960']);
+    expect(bed.text('.hero-text')).toBe('by 8,080 points · matches won 1 : 0');
   });
 
   it('crowns the right team when it wins', async () => {
@@ -211,5 +220,10 @@ describe('Results', () => {
     bed.language('hu');
     await bed.open(results());
     expect(bed.texts('.hero .score')).toEqual(['? ???', '? ???']);
+    await bed.push(
+      results({ phase: 'revealed', teams: screenTeams(9040, 960), winners: [orangeId] }),
+    );
+    // Hungarian groups the digits with a (narrow) space
+    expect(bed.text('.hero-text')).toMatch(/^8\s080 ponttal · megnyert meccsek: 1 : 0$/);
   });
 });

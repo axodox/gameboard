@@ -67,6 +67,9 @@ export function matchCount(view: EventView): number {
   return view.agenda.filter((item) => item.kind === 'match').length;
 }
 
+/** The color of a side without a team yet (before the event): its glow and its effects. */
+export const noTeamColor = '#262D3B';
+
 /**
  * The two teams of the scoreboard, left and right. The screens are laid out for two teams (the event's limit);
  * a match always has both, the event start shows any number.
@@ -112,13 +115,31 @@ export function leaders(match: MatchView): string[] {
   return match.teams.filter((team) => team.total === best).map((team) => team.teamId);
 }
 
+/**
+ * Which sides won, left and right: on the match end of a certified match the leaders (both on a draw), on the
+ * results the revealed winners; null on the other screens and before that.
+ */
+export function winningSides(kind: ScreenKind, view: EventView): [boolean, boolean] | null {
+  let winners: readonly string[] | null = null;
+  if (kind === 'matchEnd' && view.match!.status === 'certified') winners = leaders(view.match!);
+  if (kind === 'results') winners = view.winners;
+  if (!winners) return null;
+  const [left, right] = sides(view);
+  return [winners.includes(left.id), winners.includes(right.id)];
+}
+
+/** `hot` for the winning sides (`winningSides`), `cold` for the others. */
+export function byWinner(
+  [left, right]: [boolean, boolean],
+  hot: number,
+  cold: number,
+): [number, number] {
+  return [left ? hot : cold, right ? hot : cold];
+}
+
 /** The strengths of the side glows of a screen: the winner's side burns brighter on the match end and the results. */
 export function glowStrengths(kind: ScreenKind, view: EventView): [number, number] {
-  const [left, right] = sides(view);
-  const winnerGlow = (winners: string[], hot: number, cold: number): [number, number] => [
-    winners.includes(left.id) ? hot : cold,
-    winners.includes(right.id) ? hot : cold,
-  ];
+  const won = winningSides(kind, view);
   switch (kind) {
     case 'start':
       return [0.26, 0.26];
@@ -126,12 +147,10 @@ export function glowStrengths(kind: ScreenKind, view: EventView): [number, numbe
       return [0.34, 0.34];
     case 'break':
       return [0.18, 0.18];
-    case 'matchEnd': {
-      const match = view.match!;
-      if (match.status === 'abandoned') return [0.14, 0.14];
-      return match.status === 'certified' ? winnerGlow(leaders(match), 0.42, 0.22) : [0.26, 0.26];
-    }
+    case 'matchEnd':
+      if (view.match!.status === 'abandoned') return [0.14, 0.14];
+      return won ? byWinner(won, 0.42, 0.22) : [0.26, 0.26];
     default:
-      return view.winners ? winnerGlow(view.winners, 0.46, 0.14) : [0.22, 0.22];
+      return won ? byWinner(won, 0.46, 0.14) : [0.22, 0.22];
   }
 }

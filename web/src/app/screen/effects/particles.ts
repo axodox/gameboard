@@ -155,6 +155,11 @@ export interface FrameUniforms {
   /** The size of the screen in reference px. */
   readonly width: number;
   readonly height: number;
+  /**
+   * Where the flame tongues in front fade out, so the members' names and scores stay readable (`clearAreas`): two
+   * rectangles, each its left, top, right and bottom edge in reference px.
+   */
+  readonly clear: Float32Array<ArrayBuffer>;
 }
 
 /**

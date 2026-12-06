@@ -13,6 +13,7 @@ import {
   screenOf,
   sideGlow,
   winnerOf,
+  winningSides,
 } from './screen-state';
 
 describe('screenOf', () => {
@@ -133,5 +134,21 @@ describe('the glows of the sides', () => {
     expect(
       glowStrengths('results', screenView({ teams: screenTeams(), winners: [orangeId, blueId] })),
     ).toEqual([0.46, 0.46]);
+  });
+});
+
+describe('winningSides', () => {
+  it('names the winning sides of a certified match and of the revealed results, for the glow and the effects', () => {
+    const certified = screenView({ match: screenMatch({ status: 'certified' }) });
+    expect(winningSides('matchEnd', certified)).toEqual([true, false]);
+    expect(
+      winningSides('matchEnd', screenView({ match: screenMatch({ status: 'ended' }) })),
+    ).toBeNull();
+    expect(winningSides('results', screenView({ winners: null }))).toBeNull();
+    expect(winningSides('results', screenView({ winners: [blueId] }))).toEqual([false, true]);
+    expect(
+      winningSides('results', screenView({ teams: screenTeams(), winners: [orangeId, blueId] })),
+    ).toEqual([true, true]);
+    expect(winningSides('scoreboard', certified)).toBeNull();
   });
 });

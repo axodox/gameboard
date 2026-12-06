@@ -46,8 +46,11 @@ export interface RendererOptions {
   readonly quality: Quality;
   /** The kinds to try, in order. */
   readonly kinds: readonly RendererKind[];
-  /** The GPU or the WebGL context was lost (a driver reset): the renderer no longer draws. */
-  readonly lost: () => void;
+  /**
+   * The GPU or the WebGL context of a kind was lost (a driver reset): its renderer no longer draws. It may come while
+   * the renderer is still being made, and for a kind which failed and was left for the next one.
+   */
+  readonly lost: (kind: RendererKind) => void;
 }
 
 /** Makes the renderers of the effects (`createRenderer`); a fake one in the tests. */
@@ -130,7 +133,7 @@ export const createRenderer: RendererFactory = async (host, { quality, kinds, lo
     const front = kind === '2d' ? null : addCanvas(host, 'front');
     try {
       const budget = budgets[kind][quality];
-      const made = await backends(kind, back, front, budget, lost);
+      const made = await backends(kind, back, front, budget, () => lost(kind));
       const layers = [made.back, made.front];
       const ratio = pixelRatio(kind, quality, window.devicePixelRatio);
       return {

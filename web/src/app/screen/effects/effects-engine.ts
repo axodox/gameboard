@@ -1,4 +1,4 @@
-import { AvatarFx, Emitter } from './emitter';
+import { AvatarFx, clearAreas, Emitter } from './emitter';
 import { EffectsRenderer, Quality } from './renderer';
 import { ScoreFx, SideFx } from './scene';
 
@@ -27,10 +27,17 @@ const noisePeriod = 600;
 /** Low quality spawns half the particles. */
 const qualityBudget: Record<Quality, number> = { high: 1, low: 0.5 };
 
+/** Frames at least this fast (s) are smooth at any refresh rate: 50 fps. */
+const smoothFrame = 1 / 50;
+/** How fast the baseline of `FrameBudget` drifts up (per second, relative), so it follows a slower display. */
+const baselineDrift = 0.02;
+
 /**
  * Keeps the effects smooth on a slow device: when frames take clearly longer than the fastest ones seen (the
  * display's refresh) for 2 seconds, fewer particles are spawned (down to a quarter); after 5 seconds of smooth frames
- * a few more again.
+ * a few more again. The baseline drifts up slowly, so a display whose refresh rate drops (the screen moved from a
+ * 144 Hz laptop panel to a 30 Hz TV) becomes the new normal; frames of 50 fps or more are never slow (a 120 Hz panel
+ * at 60 Hz does not lose any).
  */
 export class FrameBudget {
   /** The share of the usual particles to spawn. */
@@ -44,8 +51,8 @@ export class FrameBudget {
   add(dt: number): void {
     if (dt <= 0) return;
     this.average = this.average === null ? dt : this.average * 0.9 + dt * 0.1;
-    this.best = Math.min(this.best, this.average);
-    if (this.average > this.best * 1.4) {
+    this.best = Math.min(this.average, this.best * (1 + baselineDrift * dt));
+    if (this.average > Math.max(smoothFrame, this.best * 1.4)) {
       this.slow += dt;
       this.smooth = 0;
     } else {
@@ -121,6 +128,7 @@ export class EffectsEngine {
       time: this.time % noisePeriod,
       width: input.width,
       height: input.height,
+      clear: clearAreas(avatars, input.width),
     };
     back.frame(uniforms);
     front?.frame(uniforms);

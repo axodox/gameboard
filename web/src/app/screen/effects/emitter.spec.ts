@@ -1,4 +1,4 @@
-import { AvatarFx, EmitFrame, Emitter, EmitTarget } from './emitter';
+import { AvatarFx, clearAreas, EmitFrame, Emitter, EmitTarget } from './emitter';
 import { Kind, Rgb, Spawn } from './particles';
 import { ScoreFx, SideFx } from './scene';
 
@@ -196,5 +196,21 @@ describe('Emitter', () => {
     expect(
       emitter.run(frame({ avatars: [avatar()], live: true, sides: [side(orange, 1)] }), back, null),
     ).toEqual([]);
+  });
+
+  it('keeps the flame tongues clear of the members of each side, so their names and scores stay readable', () => {
+    const areas = clearAreas(
+      [
+        avatar({ x: 140, y: 800, radius: 40 }),
+        avatar({ x: 380, y: 800, radius: 40 }),
+        avatar({ x: 1780, y: 900, radius: 20 }),
+      ],
+      1920,
+    );
+    // From the left of the first ring to the right of the last one, from above the rings to below the role tags
+    expect([...areas]).toEqual([84, 756, 436, 904, 1752, 878, 1808, 952]);
+    // A side without members keeps nothing clear
+    const [, , , , left] = clearAreas([avatar({ x: 140, y: 800, radius: 40 })], 1920);
+    expect(left).toBeLessThan(-1000);
   });
 });

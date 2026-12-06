@@ -21,7 +21,7 @@ import { EventStart } from './event-start/event-start';
 import { MatchEnd } from './match-end/match-end';
 import { Results } from './results/results';
 import { Scoreboard } from './scoreboard/scoreboard';
-import { glowStrengths, screenOf, sideGlow } from './screen-state';
+import { glowStrengths, noTeamColor, screenOf, sideGlow } from './screen-state';
 import { ScreenSound } from './screen-sound';
 
 /** Whether a hot seat match is running or still to come, so the screen will play sounds. */
@@ -34,9 +34,6 @@ function hotSeatAhead(view: EventView): boolean {
       ['running', 'ended', 'next', 'upcoming'].includes(item.status),
   );
 }
-
-/** The glow color of a side without a team yet (before the event). */
-const noTeam = '#262D3B';
 
 /**
  * The big screen of an event (`/screen/:event`), following the event live in the screen view on the scaled HUD
@@ -85,7 +82,12 @@ export class ScreenPage {
     if (!kind) return 'var(--bg)';
     const view = this.live.view()!;
     const [left, right] = glowStrengths(kind, view);
-    return sideGlow(view.teams[0]?.color ?? noTeam, view.teams[1]?.color ?? noTeam, left, right);
+    return sideGlow(
+      view.teams[0]?.color ?? noTeamColor,
+      view.teams[1]?.color ?? noTeamColor,
+      left,
+      right,
+    );
   });
 
   /** "Tap to enable sound": over the scoreboard of a hot seat match, a button on the other screens. */

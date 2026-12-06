@@ -3,15 +3,17 @@ import { Kind } from './particles';
 /*
  * The shaders of the effects, in GLSL ES 3.0 (WebGL 2) and WGSL (WebGPU). Both do the same, with the particle layout
  * of `particles.ts` (three vec4: position and velocity; age, life, size and kind; color and seed) and the uniforms
- * of a frame (dt, time, width, height) followed by the motion table (a vec4 per kind):
+ * of a frame (dt, time, width, height; the two areas the flame tongues keep clear of, see `clearAreas`) followed by the
+ * motion table (a vec4 per kind):
  *
  * - The update moves each live particle: it rises, slows down with its drag and takes the speed of the wind, a slowly
  *   changing curl noise field blowing diagonally upwards towards the center of the screen, where the two teams'
  *   particles meet and swirl. `simulate.ts` is the same on the CPU, for the 2D fallback.
  * - The draw makes a quad per particle (six vertices, no vertex buffer): flames are noise animated teardrops in a
  *   white, yellow and team colored ramp, embers and sparks glowing capsules stretched along their velocity (a short
- *   motion trail), ash tumbling grey flakes, fog soft noisy puffs, halos a pulsing glow outside an avatar's ring.
- *   Fire is drawn additively (alpha 0 in premultiplied blending), ash and fog are blended over.
+ *   motion trail), ash tumbling grey flakes, fog soft noisy puffs, halos a pulsing glow outside an avatar's ring
+ *   (not at its bottom, where the score pill is). Fire is drawn additively (alpha 0 in premultiplied blending), ash
+ *   and fog are blended over.
  */
 
 /** The kinds as constants of the shaders (`FLAME`, `EMBER`, …, see `Kind`). */
@@ -82,6 +84,7 @@ layout(location = 1) in vec4 aLife;
 layout(location = 2) in vec4 aColor;
 uniform vec4 uFrame;
 out vec2 vQuad;
+out vec2 vPos;
 flat out vec2 vExtent;
 flat out vec3 vColor;
 flat out float vT;
@@ -132,6 +135,7 @@ void main() {
   bool dead = age >= life;
   gl_Position = dead ? vec4(0.0, 0.0, 2.0, 1.0) : vec4(p.x / uFrame.z * 2.0 - 1.0, 1.0 - p.y / uFrame.w * 2.0, 0.0, 1.0);
   vQuad = quad;
+  vPos = p;
   vExtent = extent;
   vColor = aColor.rgb;
   vT = t;
@@ -142,15 +146,26 @@ void main() {
 export const glslFragment = `#version 300 es
 precision highp float;
 in vec2 vQuad;
+in vec2 vPos;
 flat in vec2 vExtent;
 flat in vec3 vColor;
 flat in float vT;
 flat in int vKind;
 flat in float vSeed;
 uniform vec4 uFrame;
+uniform vec4 uClear[2];
 out vec4 outColor;
 ${glslKinds}
 ${glslNoise}
+// 1 inside the areas the tongues keep clear of (the members), fading to 0 within 40 px around them
+float clearing(vec2 p) {
+  float inside = 0.0;
+  for (int i = 0; i < 2; i++) {
+    vec2 d = max(uClear[i].xy - p, p - uClear[i].zw);
+    inside = max(inside, 1.0 - smoothstep(0.0, 40.0, max(d.x, d.y)));
+  }
+  return inside;
+}
 float fade(float t, float fadeIn, float fadeOut) {
   return smoothstep(0.0, fadeIn, t) * (1.0 - smoothstep(fadeOut, 1.0, t));
 }
@@ -171,6 +186,7 @@ void main() {
     float body = clamp(1.0 - d, 0.0, 1.0) * edges.x * edges.y;
     float gain = vKind == LICK ? 0.9 : vKind == TONGUE ? 0.45 : 0.7;
     vec3 c = fireRamp(body * (1.0 - 0.55 * vT), vColor) * pow(body, 1.3) * fade(vT, 0.1, 0.55) * gain;
+    if (vKind == TONGUE) c *= 1.0 - 0.85 * clearing(vPos);
     outColor = vec4(c, 0.0);
   } else if (vKind == EMBER || vKind == SPARK) {
     float seg = max(vExtent.y - vExtent.x, 0.0);
@@ -194,6 +210,9 @@ void main() {
     float ring = 1.0 / 1.75;
     float pulse = 0.82 + 0.18 * sin(time * (3.0 + vSeed * 2.0) + vSeed * 40.0);
     float glow = r < ring * 0.96 ? 0.0 : exp(-max(r - ring, 0.0) / (1.0 - ring) * 3.5) * (1.0 - smoothstep(0.9, 1.0, r));
+    // Not at the bottom of the ring, where the member's score pill overlaps it (0.63 radii below its center, in a quad
+    // of 1.75 radii): the pill stays dark and readable
+    glow *= smoothstep(-0.36, -0.12, uv.y);
     outColor = vec4(vColor * glow * pulse, 0.0);
   }
 }`;
@@ -220,7 +239,7 @@ fn wind(pos: vec2f, time: f32, view: vec2f) -> vec2f {
 
 const wgslTypes = `
 struct Particle { motion: vec4f, life: vec4f, color: vec4f };
-struct Frame { frame: vec4f, kinds: array<vec4f, 8> };
+struct Frame { frame: vec4f, clear: array<vec4f, 2>, kinds: array<vec4f, 8> };
 ${wgslKinds}`;
 
 /** WebGPU: moves the particles in a compute pass. */
@@ -260,9 +279,19 @@ struct Varyings {
   @location(3) @interpolate(flat) t: f32,
   @location(4) @interpolate(flat) kind: u32,
   @location(5) @interpolate(flat) seed: f32,
+  @location(6) pos: vec2f,
 };
 fn fade(t: f32, fadeIn: f32, fadeOut: f32) -> f32 {
   return smoothstep(0.0, fadeIn, t) * (1.0 - smoothstep(fadeOut, 1.0, t));
+}
+// 1 inside the areas the tongues keep clear of (the members), fading to 0 within 40 px around them
+fn clearing(p: vec2f) -> f32 {
+  var inside = 0.0;
+  for (var i = 0; i < 2; i++) {
+    let d = max(u.clear[i].xy - p, p - u.clear[i].zw);
+    inside = max(inside, 1.0 - smoothstep(0.0, 40.0, max(d.x, d.y)));
+  }
+  return inside;
 }
 fn fireRamp(h: f32, team: vec3f) -> vec3f {
   var c = mix(team * 0.5, team, smoothstep(0.0, 0.45, h));
@@ -323,6 +352,7 @@ fn vertexMain(@builtin(vertex_index) vertex: u32, @builtin(instance_index) insta
   result.t = t;
   result.kind = kind;
   result.seed = p.color.a;
+  result.pos = at;
   return result;
 }
 @fragment
@@ -337,7 +367,7 @@ fn fragmentMain(v: Varyings) -> @location(0) vec4f {
     let body = clamp(1.0 - d, 0.0, 1.0) * edges.x * edges.y;
     let gain = select(select(0.7, 0.45, v.kind == TONGUE), 0.9, v.kind == LICK);
     let c = fireRamp(body * (1.0 - 0.55 * v.t), v.color) * pow(body, 1.3) * fade(v.t, 0.1, 0.55) * gain;
-    return vec4f(c, 0.0);
+    return vec4f(c * select(1.0, 1.0 - 0.85 * clearing(v.pos), v.kind == TONGUE), 0.0);
   }
   if (v.kind == EMBER || v.kind == SPARK) {
     let seg = max(v.extent.y - v.extent.x, 0.0);
@@ -362,6 +392,8 @@ fn fragmentMain(v: Varyings) -> @location(0) vec4f {
   let r = length(uv);
   let ring = 1.0 / 1.75;
   let pulse = 0.82 + 0.18 * sin(time * (3.0 + v.seed * 2.0) + v.seed * 40.0);
-  let glow = select(exp(-max(r - ring, 0.0) / (1.0 - ring) * 3.5) * (1.0 - smoothstep(0.9, 1.0, r)), 0.0, r < ring * 0.96);
+  // Not at the bottom of the ring, where the member's score pill overlaps it (see the GLSL)
+  let glow = select(exp(-max(r - ring, 0.0) / (1.0 - ring) * 3.5) * (1.0 - smoothstep(0.9, 1.0, r)), 0.0, r < ring * 0.96)
+    * smoothstep(-0.36, -0.12, uv.y);
   return vec4f(v.color * glow * pulse, 0.0);
 }`;

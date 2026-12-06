@@ -82,7 +82,12 @@
 
   <footer>
     @for (side of sides(); track side.team.id; let index = $index) {
-      <div class="roster" [class.mirrored]="index === 1" [style.order]="index * 2 + 1">
+      <div
+        class="roster"
+        [class.mirrored]="index === 1"
+        [class.won]="side.won"
+        [style.order]="index * 2 + 1"
+      >
         <span class="label team-label"
           ><span class="ellipsis">{{ side.team.name }}</span>
           @if (side.won) {

@@ -30,8 +30,9 @@ describe('WebGpuBackend', () => {
       'device.createBuffer',
       { size: 100 * stride * 4, usage: 128 | 8 },
     ]);
-    expect(calls).toContainEqual(['device.createBuffer', { size: 16 + 32 * 4, usage: 64 | 8 }]);
-    expect(calls).toContainEqual(['queue.writeBuffer', expect.anything(), 16, motionTable()]);
+    // The frame, the two areas the flame tongues keep clear of, the motion table
+    expect(calls).toContainEqual(['device.createBuffer', { size: 48 + 32 * 4, usage: 64 | 8 }]);
+    expect(calls).toContainEqual(['queue.writeBuffer', expect.anything(), 48, motionTable()]);
     expect(names(calls)).toEqual(
       expect.arrayContaining(['device.createcomputePipeline', 'device.createrenderPipeline']),
     );
@@ -50,9 +51,17 @@ describe('WebGpuBackend', () => {
     expect(gpu.log).toEqual([
       ['queue.writeBuffer', expect.anything(), 2 * stride * 4, expect.any(Float32Array)],
     ]);
-    backend.frame({ dt: 0.016, time: 2, width: 1920, height: 1080 });
-    const [, , , frame] = gpu.log[1];
-    expect([...(frame as Float32Array)]).toEqual([0.016, 2, 1920, 1080].map(Math.fround));
+    const clear = [0, 700, 600, 1000, 1300, 700, 1900, 1000];
+    backend.frame({
+      dt: 0.016,
+      time: 2,
+      width: 1920,
+      height: 1080,
+      clear: new Float32Array(clear),
+    });
+    const [, , offset, frame] = gpu.log[1];
+    expect(offset).toBe(0);
+    expect([...(frame as Float32Array)]).toEqual([0.016, 2, 1920, 1080, ...clear].map(Math.fround));
     // 130 particles: three workgroups of 64
     expect(gpu.log).toContainEqual([
       'device.createCommandEncoder().beginComputePass().dispatchWorkgroups',

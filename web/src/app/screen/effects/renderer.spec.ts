@@ -73,7 +73,7 @@ describe('renderer', () => {
   it('says when the GPU was lost', async () => {
     await make();
     gpu.lose();
-    await vi.waitFor(() => expect(lost).toHaveBeenCalledTimes(1));
+    await vi.waitFor(() => expect(lost).toHaveBeenCalledExactlyOnceWith('webgpu'));
     lost.mockClear();
   });
 
@@ -94,7 +94,7 @@ describe('renderer', () => {
     expect(warn).toHaveBeenCalledWith('Effects: webgpu is not available.', expect.any(Error));
     // A lost WebGL context
     canvases()[1].dispatchEvent(new Event('webglcontextlost'));
-    expect(lost).toHaveBeenCalledTimes(1);
+    expect(lost).toHaveBeenCalledExactlyOnceWith('webgl2');
     lost.mockClear();
     renderer.destroy();
     expect(canvases()).toEqual([]);

@@ -17,11 +17,32 @@ describe('effects engine', () => {
       // Frames take twice as long as the display's refresh
       run(budget, 2.6, 1 / 30);
       expect(budget.scale).toBeCloseTo(0.8, 6);
-      run(budget, 30, 1 / 30);
+      run(budget, 13, 1 / 30);
       expect(budget.scale).toBe(0.25);
       run(budget, 5.2, 1 / 60);
       expect(budget.scale).toBeCloseTo(0.275, 6);
       run(budget, 120, 1 / 60);
+      expect(budget.scale).toBe(1);
+    });
+
+    it('keeps every particle when a 120 Hz display drops to 60 Hz', () => {
+      const budget = new FrameBudget();
+      run(budget, 10, 1 / 120);
+      // The window moved to the 60 Hz TV: frames take twice as long, but they are smooth
+      run(budget, 5, 1 / 60);
+      expect(budget.scale).toBe(1);
+      run(budget, 600, 1 / 60);
+      expect(budget.scale).toBe(1);
+    });
+
+    it('follows a display whose refresh rate dropped for good, so all the particles come back', () => {
+      const budget = new FrameBudget();
+      run(budget, 10, 1 / 60);
+      // A 4K TV at 30 Hz: at first the frames look slow
+      run(budget, 10, 1 / 30);
+      expect(budget.scale).toBeLessThan(0.5);
+      // Then the slower frames are the display's refresh
+      run(budget, 180, 1 / 30);
       expect(budget.scale).toBe(1);
     });
   });
@@ -79,6 +100,10 @@ describe('effects engine', () => {
       expect(steps[2][1]).toBeCloseTo(0.12, 6);
       expect(renderer.frontBackend.frames).toHaveLength(3);
       expect(renderer.backBackend.frames[0]).toMatchObject({ width: 1920, height: 1080 });
+      // The flame tongues keep clear of the members (the avatar on the left side)
+      expect([...renderer.frontBackend.frames[0].clear].slice(0, 4)).toEqual(
+        [100 - 38 * 1.4, 900 - 38 * 1.1, 100 + 38 * 1.4, 900 + 38 * 2.6].map(Math.fround),
+      );
     });
 
     it('starts the clock of the noise over every ten minutes', () => {

@@ -156,7 +156,8 @@ export class Results {
     }
     const winner = left.id === this.winners()[0] ? left : right;
     const loser = winner === left ? right : left;
-    const by = this.i18n.t('screen.byPoints', { count: winner.total! - loser.total! });
+    const margin = winner.total! - loser.total!;
+    const by = this.i18n.t('screen.byPoints', { count: margin, points: this.i18n.number(margin) });
     const matches =
       loser.matchesWon > winner.matchesWon
         ? this.i18n.t('screen.moreMatches', { team: loser.name, won: this.won() })

@@ -49,6 +49,7 @@ export class WebGl2Backend implements LayerBackend {
   private readonly feedback: WebGLTransformFeedback;
   private readonly updateFrame: WebGLUniformLocation | null;
   private readonly drawFrame: WebGLUniformLocation | null;
+  private readonly drawClear: WebGLUniformLocation | null;
   /** The buffer which holds the particles. */
   private current = 0;
 
@@ -71,6 +72,7 @@ export class WebGl2Backend implements LayerBackend {
     this.feedback = gl.createTransformFeedback();
     this.updateFrame = gl.getUniformLocation(this.updateProgram, 'uFrame');
     this.drawFrame = gl.getUniformLocation(this.drawProgram, 'uFrame');
+    this.drawClear = gl.getUniformLocation(this.drawProgram, 'uClear');
     gl.useProgram(this.updateProgram);
     gl.uniform4fv(gl.getUniformLocation(this.updateProgram, 'uKinds'), motionTable());
     gl.enable(gl.BLEND);
@@ -91,7 +93,7 @@ export class WebGl2Backend implements LayerBackend {
     canvas.height = height;
   }
 
-  frame({ dt, time, width, height }: FrameUniforms): void {
+  frame({ dt, time, width, height, clear }: FrameUniforms): void {
     const { gl } = this;
     const next = 1 - this.current;
     gl.useProgram(this.updateProgram);
@@ -112,6 +114,7 @@ export class WebGl2Backend implements LayerBackend {
     gl.clear(gl.COLOR_BUFFER_BIT);
     gl.useProgram(this.drawProgram);
     gl.uniform4f(this.drawFrame, dt, time, width, height);
+    gl.uniform4fv(this.drawClear, clear);
     gl.bindVertexArray(this.drawInputs[this.current]);
     gl.drawArraysInstanced(gl.TRIANGLES, 0, 6, this.capacity);
     gl.bindVertexArray(null);

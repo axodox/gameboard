@@ -59,6 +59,38 @@ const ringRadius = 38;
 
 const scaled = ([r, g, b]: Rgb, amount: number): Rgb => [r * amount, g * amount, b * amount];
 
+/**
+ * The area of a member around its ring, in ring radii from the ring's center: the ring with its licks, the score pill,
+ * the name and the role tags below (see `ScreenMember`).
+ */
+const memberArea = { side: 1.4, top: 1.1, bottom: 2.6 };
+/** An area which covers nothing. */
+const nowhere = [-1e5, -1e5, -1e5, -1e5];
+
+/**
+ * The areas the flame tongues in front keep clear of (`FrameUniforms.clear`): the members of each side of the screen
+ * (left and right of its center), so the tongues rising at the outer edges do not wash out their names and scores.
+ */
+export function clearAreas(avatars: readonly AvatarFx[], width: number): Float32Array<ArrayBuffer> {
+  const areas = [[...nowhere], [...nowhere]];
+  const seen = [false, false];
+  for (const { x, y, radius } of avatars) {
+    const side = x < width / 2 ? 0 : 1;
+    const edges = [
+      x - radius * memberArea.side,
+      y - radius * memberArea.top,
+      x + radius * memberArea.side,
+      y + radius * memberArea.bottom,
+    ];
+    const area = areas[side];
+    areas[side] = seen[side]
+      ? edges.map((edge, i) => (i < 2 ? Math.min(edge, area[i]) : Math.max(edge, area[i])))
+      : edges;
+    seen[side] = true;
+  }
+  return new Float32Array(areas.flat());
+}
+
 /** A number from 0 to 1 for a text, which stays the same for it (the phase of a halo's pulse). */
 function stableSeed(text: string): number {
   let hash = 7;
@@ -73,7 +105,7 @@ function stableSeed(text: string): number {
  *   one fewer, slower embers, and at last mostly drifting ash. Particles fly diagonally upwards towards the center.
  * - Each score event adds a burst of flames and embers on its team's side, a penalty a small puff of ash; a large
  *   score (or a team close to full heat) sends flame tongues up in front of the screen, at the outer edges, away from
- *   the clock and the scores.
+ *   the clock and the scores. They fade out over the members (`clearAreas`), so their names and scores stay readable.
  * - Avatars get a pulsing halo, burning ones flame tongues licking up from the upper half of the ring and a few
  *   sparks (stronger with their heat, flaring when the member scores), spies a drifting fog.
  *
@@ -217,7 +249,8 @@ export class Emitter {
 
   /**
    * Flame tongues rising from the bottom of a side in front of the screen, while its team is close to full heat or
-   * for a few seconds after a large score: at the outer edges, below the scores, clear of the clock in the middle.
+   * for a few seconds after a large score: at the outer edges, below the scores, clear of the clock in the middle. The
+   * shaders fade them out over the members (`clearAreas`).
    */
   private flamesInFront(
     frame: EmitFrame,

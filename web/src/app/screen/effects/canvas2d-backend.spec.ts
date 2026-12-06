@@ -16,7 +16,7 @@ describe('Canvas2dBackend', () => {
     );
   });
 
-  const uniforms = { dt: 0.02, time: 1, width: 1920, height: 1080 };
+  const uniforms = { dt: 0.02, time: 1, width: 1920, height: 1080, clear: new Float32Array(8) };
 
   it('sizes its canvas and draws it at the scale of the reference screen', () => {
     const backend = new Canvas2dBackend(context, 4);

@@ -37,7 +37,7 @@ describe('simulate', () => {
     writeParticle(state, 1, particle({ kind: Kind.halo, x: 100, y: 500, vx: 0, vy: 0 }));
     // A dead one only ages
     writeParticle(state, 2, particle({ x: 7, y: 8, life: 1 }), 2);
-    simulate(state, { dt: 0.1, time: 3, width: 1920, height: 1080 });
+    simulate(state, { dt: 0.1, time: 3, width: 1920, height: 1080, clear: new Float32Array(8) });
     // The flame rose and was blown to the right
     expect(state[1]).toBeLessThan(990);
     expect(state[0]).toBeGreaterThan(100);

@@ -46,6 +46,32 @@ async function warmth(page: Page): Promise<number[]> {
   }, shot);
 }
 
+/**
+ * How bright a part of the page is: the mean luminance (0 to 255) of a clip of a screenshot, read back in the page
+ * like `warmth`.
+ */
+async function brightness(
+  page: Page,
+  clip: { x: number; y: number; width: number; height: number },
+): Promise<number> {
+  const shot = (await page.screenshot({ clip })).toString('base64');
+  return page.evaluate(async (data) => {
+    const image = new Image();
+    image.src = `data:image/png;base64,${data}`;
+    await image.decode();
+    const canvas = document.createElement('canvas');
+    canvas.width = image.width;
+    canvas.height = image.height;
+    const context = canvas.getContext('2d')!;
+    context.drawImage(image, 0, 0);
+    const { data: pixels } = context.getImageData(0, 0, image.width, image.height);
+    let sum = 0;
+    for (let i = 0; i < pixels.length; i += 4)
+      sum += 0.2126 * pixels[i] + 0.7152 * pixels[i + 1] + 0.0722 * pixels[i + 2];
+    return sum / (pixels.length / 4);
+  }, shot);
+}
+
 test('draws with WebGPU when the browser has it, else WebGL 2, behind and in front of the screen', async ({
   page,
   baseURL,
@@ -137,3 +163,62 @@ test('the fire rises on the side of the team which scores', async ({ page, baseU
   expect(left).toBeGreaterThan(0.02);
   expect(left).toBeGreaterThan(right * 2);
 });
+
+for (const renderer of ['', 'webgl2'] as const) {
+  test(`keeps the score pill of a burning member dark, so the score stays readable${renderer ? ' (WebGL 2)' : ''}`, async ({
+    page,
+    browser,
+    baseURL,
+  }) => {
+    test.setTimeout(90_000);
+    const event = await createEvent(baseURL!, { actions: true });
+    const referee = await Referee.signIn(baseURL!, event);
+    await page.goto(`/screen/${event.eventId}${renderer ? `?renderer=${renderer}` : ''}`);
+    if (renderer) await expect(effects(page)).toHaveAttribute('data-renderer', renderer);
+    // The same screen without the effects, for the pill as the screen draws it
+    const plain = await browser.newContext({
+      viewport: { width: 1920, height: 1080 },
+    });
+    const plainPage = await plain.newPage();
+    await plainPage.goto(`/screen/${event.eventId}?effects=off`);
+    await referee.approveAndStart(event);
+    const match = (await referee.view()).match!;
+    const coins = match.game.rules.find((rule) => rule.name === 'Coins')!.id;
+    const client = await api(baseURL!);
+    const orange = new TeamPhone(client, event.eventId, event.orange);
+    // Anna plays the hot seat: she is the best member of the match and burns at full heat
+    for (let i = 0; i < 10; i++) {
+      await orange.score(match.itemId, coins);
+      await page.waitForTimeout(150);
+    }
+    const pill = (target: Page) => target.locator('app-screen-member .pill').first();
+    await expect(pill(page)).toHaveText('+100');
+    await expect(pill(plainPage)).toHaveText('+100');
+    // Inside the pill's border and round ends
+    const box = (await pill(page).boundingBox())!;
+    const inset = box.height / 2;
+    const clip = {
+      x: box.x + inset,
+      y: box.y + 3,
+      width: box.width - inset * 2,
+      height: box.height - 6,
+    };
+    const plainBox = (await pill(plainPage).boundingBox())!;
+    const plainLevel = await brightness(plainPage, {
+      ...clip,
+      x: plainBox.x + inset,
+      y: plainBox.y + 3,
+    });
+    // The halo pulses and flares with each score: the brightest of a few frames
+    let level = 0;
+    for (let i = 0; i < 6; i++) {
+      if (i % 2 === 0) await orange.score(match.itemId, coins);
+      await page.waitForTimeout(200);
+      level = Math.max(level, await brightness(page, clip));
+    }
+    await plain.close();
+    await client.dispose();
+    await referee.dispose();
+    expect(level).toBeLessThan(plainLevel + 12);
+  });
+}

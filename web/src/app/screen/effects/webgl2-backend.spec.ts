@@ -51,7 +51,8 @@ describe('WebGl2Backend', () => {
       3 * stride * 4,
       expect.any(Float32Array),
     ]);
-    backend.frame({ dt: 0.016, time: 2, width: 1920, height: 1080 });
+    const clear = new Float32Array([0, 700, 600, 1000, 1300, 700, 1900, 1000]);
+    backend.frame({ dt: 0.016, time: 2, width: 1920, height: 1080, clear });
     expect(names(gl.log)).toEqual(
       expect.arrayContaining([
         'gl.beginTransformFeedback',
@@ -62,6 +63,8 @@ describe('WebGl2Backend', () => {
       ]),
     );
     expect(gl.log).toContainEqual(['gl.uniform4f', expect.anything(), 0.016, 2, 1920, 1080]);
+    // The areas the flame tongues keep clear of, for the draw
+    expect(gl.log).toContainEqual(['gl.uniform4fv', expect.anything(), clear]);
     expect(gl.log).toContainEqual(['gl.drawArraysInstanced', 'TRIANGLES', 0, 6, 10]);
     expect(gl.log).toContainEqual(['gl.viewport', 0, 0, 300, 150]);
     // The next frame moves them back into the first buffer
@@ -69,7 +72,7 @@ describe('WebGl2Backend', () => {
       gl.log
         .filter(([name, , index]) => name === 'gl.bindBufferBase' && index === 0)
         .map(([, , , buffer]) => buffer);
-    backend.frame({ dt: 0.016, time: 2, width: 1920, height: 1080 });
+    backend.frame({ dt: 0.016, time: 2, width: 1920, height: 1080, clear });
     const [first, , second] = feedback();
     expect(first).not.toBe(second);
   });
