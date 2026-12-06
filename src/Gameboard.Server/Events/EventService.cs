@@ -65,8 +65,8 @@ public sealed class EventService(DataStore store, TimeProvider time, IEventPubli
     /// <summary>The same with the time of the command (the time based transitions are applied up to it first).</summary>
     /// <param name="requestId">
     /// An id the client gives the request (<c>X-Request-Id</c>). A request sent again with the same id (a retry after
-    /// a lost answer, an offline phone sending its queue) is not run again: it gets the result of the first run.
-    /// The last <see cref="RememberedRequests"/> ids per event are kept in memory. The result must not be null.
+    /// a lost answer, an offline phone sending its queue) is not run again: it gets the result of the first run, or
+    /// the <see cref="DomainException"/> it was refused with. The last <see cref="RememberedRequests"/> ids per event are kept in memory. The result must not be null.
     /// </param>
     public Task<T> UpdateAsync<T>(Guid id, Func<GameEvent, DateTimeOffset, T> command, Guid? requestId = null) =>
         RunAsync(id, Get, command, requestId);
@@ -105,15 +105,27 @@ public sealed class EventService(DataStore store, TimeProvider time, IEventPubli
         await state.Gate.WaitAsync();
         try
         {
-            var current = find(id);
-            // Request ids are per command (see EventCommands), so the result is of the same command
-            if (requestId is { } repeated && state.Results.TryGetValue(repeated, out var earlier)) return (T)earlier;
+            // Looked up first: the first run may have removed the event. Request ids are per command (see
+            // EventCommands), so the result is of the same command.
+            if (requestId is { } repeated && state.Results.TryGetValue(repeated, out var earlier))
+                return earlier is DomainException refused ? throw new DomainException(refused.Code, refused.Message) : (T)earlier;
 
+            var current = find(id);
             var now = time.GetUtcNow();
             var stored = JsonSerializer.SerializeToUtf8Bytes(current, DomainJson.Options);
             var copy = JsonSerializer.Deserialize<GameEvent>(stored, DomainJson.Options)!;
             copy.Advance(now);
-            var value = command(copy, now);
+            T value;
+            try
+            {
+                value = command(copy, now);
+            }
+            catch (DomainException rejected) when (requestId is { } refusedId)
+            {
+                // A retry gets the same answer, so it never runs a command which was refused when it was sent
+                state.Remember(refusedId, rejected);
+                throw;
+            }
 
             // Commands which change nothing (a phone signing in again, an entry sent twice) do not write the file
             var changed = !JsonSerializer.SerializeToUtf8Bytes(copy, DomainJson.Options).AsSpan().SequenceEqual(stored);
@@ -159,7 +171,7 @@ public sealed class EventService(DataStore store, TimeProvider time, IEventPubli
         /// <summary>The phase of the last published version (null before the first).</summary>
         public EventPhase? PublishedPhase { get; set; }
 
-        /// <summary>The results of the last requests with an id, under the lock.</summary>
+        /// <summary>The results (or the <see cref="DomainException"/>) of the last requests with an id, under the lock.</summary>
         public Dictionary<Guid, object> Results { get; } = [];
 
         public void Remember(Guid requestId, object result)

@@ -69,6 +69,26 @@ public sealed class MatchClockTests
     }
 
     [Fact]
+    public void A_change_of_time_is_at_most_an_hour()
+    {
+        var (ev, _, _, match) = data.Started(data.Platformer(hotSeat: false));
+        var tooMuch = TimeSpan.FromHours(1).Add(TimeSpan.FromSeconds(1));
+        Assert.Equal("time.tooMuch", Assert.Throws<DomainException>(() => ev.ChangeTime(tooMuch, At(1))).Code);
+        Assert.Equal("time.tooMuch", Assert.Throws<DomainException>(() => ev.ChangeTime(-tooMuch, At(1))).Code);
+        ev.ChangeTime(TimeSpan.FromHours(1), At(1));
+        Assert.Equal(TimeSpan.FromMinutes(25 + 60), match.TotalLength());
+
+        ev.RequestBreak(TimeSpan.FromMinutes(10), At(5));
+        Assert.Equal("time.tooMuch", Assert.Throws<DomainException>(() => ev.AdjustBreak(tooMuch, At(6))).Code);
+        ev.AdjustBreak(TimeSpan.FromHours(-1), At(6));
+        Assert.Equal("break.tooLong", Assert.Throws<DomainException>(() => ev.RequestBreak(TimeSpan.FromHours(5), At(7))).Code);
+
+        ev.EndMatch(EndReason.Referee, At(8));
+        Assert.Equal("time.tooMuch", Assert.Throws<DomainException>(() => ev.ResumeMatch(tooMuch, At(9))).Code);
+        ev.ResumeMatch(TimeSpan.FromMinutes(5), At(9));
+    }
+
+    [Fact]
     public void Ending_stops_the_clock_and_resuming_continues_from_there()
     {
         var (ev, _, _, match) = data.Started();

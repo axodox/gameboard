@@ -93,8 +93,16 @@ public sealed class TeamApiTests : IAsyncLifetime
         await CreateAsync(new { name = "Team Purple", color = "#8B7CFF", pin = "444444", members = new[] { new { id = Guid.NewGuid(), name = "Kata", photo = Photo() } } })
             .ProblemAsync(HttpStatusCode.BadRequest, "member.consent");
         Assert.Single(temp.Files(Photos)); // the rejected team's photo is not kept
-        await CreateAsync(new { name = "Team Purple", color = "#8B7CFF", pin = "444444" }).OkAsync();
-        await CreateAsync(new { name = "Team Red", color = "#FF0000", pin = "444444" }).ProblemAsync(HttpStatusCode.BadRequest, "registration.full");
+
+        // A team needs a member; names fit on the screens
+        var kata = new[] { new { id = Guid.NewGuid(), name = "Kata" } };
+        await CreateAsync(new { name = "Team Purple", color = "#8B7CFF", pin = "444444" }).ProblemAsync(HttpStatusCode.BadRequest, "team.noMembers");
+        await CreateAsync(new { name = "Team Purple", color = "#8B7CFF", pin = "444444", members = Array.Empty<object>() }).ProblemAsync(HttpStatusCode.BadRequest, "team.noMembers");
+        await CreateAsync(new { name = new string('P', 41), color = "#8B7CFF", pin = "444444", members = kata }).ProblemAsync(HttpStatusCode.BadRequest, "name.tooLong");
+        await CreateAsync(new { name = "Team Purple", color = "#8B7CFF", pin = "444444", members = new[] { new { id = Guid.NewGuid(), name = new string('K', 41) } } })
+            .ProblemAsync(HttpStatusCode.BadRequest, "name.tooLong");
+        await CreateAsync(new { name = new string('P', 40), color = "#8B7CFF", pin = "444444", members = kata }).OkAsync();
+        await CreateAsync(new { name = "Team Red", color = "#FF0000", pin = "444444", members = kata }).ProblemAsync(HttpStatusCode.BadRequest, "registration.full");
         await server.Client().PostAsJsonAsync($"/api/events/{Guid.NewGuid()}/teams", new { name = "x", color = "#FF0000", pin = "444444" })
             .ProblemAsync(HttpStatusCode.NotFound, "event.notFound");
     }
@@ -157,6 +165,8 @@ public sealed class TeamApiTests : IAsyncLifetime
         await phone.PutAsJsonAsync(url, new { members = new[] { new { id = bence, name = "Bence" }, new { id = bence, name = "Bence" } } })
             .ProblemAsync(HttpStatusCode.BadRequest, "member.orderInvalid");
         await phone.PutAsJsonAsync(url, new { members = new[] { new { id = bence, name = " " } } }).ProblemAsync(HttpStatusCode.BadRequest, "member.nameRequired");
+        await phone.PutAsJsonAsync(url, new { members = new[] { new { id = bence, name = new string('B', 41) } } }).ProblemAsync(HttpStatusCode.BadRequest, "name.tooLong");
+        await phone.PutAsJsonAsync(url, new { members = Array.Empty<object>() }).ProblemAsync(HttpStatusCode.BadRequest, "team.noMembers");
         Assert.Equal(2, server.Store.Events.Find(eventId)!.Teams[0].Members.Count);
         Assert.Single(temp.Files(Photos));
     }
@@ -188,6 +198,28 @@ public sealed class TeamApiTests : IAsyncLifetime
             .ProblemAsync(HttpStatusCode.BadRequest, "member.locked");
         await phone.PutAsJsonAsync(url, new { members = new object[] { new { id = bence, name = "Bence" }, new { id = anna, name = "Anna", isActive = false }, new { id = csaba, name = "Csaba" } } })
             .ProblemAsync(HttpStatusCode.BadRequest, "member.orderLocked");
+    }
+
+    [Fact]
+    public async Task The_first_match_needs_a_member_who_plays_in_every_team()
+    {
+        var ev = server.Store.Events.Find(eventId)!;
+        var (orange, blue, anna) = (ev.Teams[0].Id, ev.Teams[1].Id, ev.Teams[0].Members[0].Id);
+        var phone = server.Client(await server.TeamTokenAsync(eventId, orange, Steps.OrangePin));
+        var refereeToken = await server.RefereeTokenAsync(eventId);
+        var referee = server.Client(refereeToken);
+        await using var live = await LiveClient.JoinAsync(server, eventId, ViewRole.Referee, refereeToken);
+        await referee.PutAsJsonAsync($"/api/events/{eventId}/referee/teams/{orange}/approval", new { approved = true }).OkAsync();
+        await referee.PutAsJsonAsync($"/api/events/{eventId}/referee/teams/{blue}/approval", new { approved = true }).OkAsync();
+
+        // Team Orange's only member is switched off
+        await phone.PutAsJsonAsync($"/api/events/{eventId}/team/members", new { members = new[] { new { id = anna, name = "Anna", isActive = false } } }).OkAsync();
+        await live.WaitForAsync(v => v.Referee!.StartBlockedBy == "teams.noMembers");
+        await referee.PostAsync($"/api/events/{eventId}/referee/match/start", null).ProblemAsync(HttpStatusCode.BadRequest, "teams.noMembers");
+
+        await phone.PutAsJsonAsync($"/api/events/{eventId}/team/members", new { members = new[] { new { id = anna, name = "Anna" } } }).OkAsync();
+        await live.WaitForAsync(v => v.Referee!.StartBlockedBy is null);
+        await referee.PostAsync($"/api/events/{eventId}/referee/match/start", null).OkAsync();
     }
 
     [Fact]

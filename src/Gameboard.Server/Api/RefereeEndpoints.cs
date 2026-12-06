@@ -17,7 +17,7 @@ public static class RefereeEndpoints
         var referee = app.MapGroup("/api/events/{eventId:guid}/referee").RequireAuthorization(SessionPolicies.Referee);
 
         referee.MapGet("/view", (Guid eventId, EventService events, TimeProvider time) =>
-            EventViews.Build(events.Get(eventId), events.Revision(eventId), ViewRole.Referee, null, time.GetUtcNow()));
+            EventViews.Current(events, eventId, ViewRole.Referee, null, time.GetUtcNow()));
 
         // ----- Teams before the first match -----
         referee.MapPut("/teams/{teamId:guid}/approval", (Guid eventId, Guid teamId, ApprovalRequest request, EventCommands commands) =>

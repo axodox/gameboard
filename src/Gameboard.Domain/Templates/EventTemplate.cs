@@ -29,8 +29,9 @@ public sealed class EventTemplate
 
     public void Validate()
     {
-        if (string.IsNullOrWhiteSpace(Name)) throw new DomainException("template.nameRequired", "The template needs a name.");
-        if (MaxTeams < 2) throw new DomainException("template.maxTeams", "At least two teams are needed.");
+        Guard.Name(Name, "template.nameRequired", "The template needs a name.");
+        // The scoreboard shows two teams side by side
+        if (MaxTeams != 2) throw new DomainException("template.maxTeams", "This version plays with two teams.");
         foreach (var item in Agenda)
         {
             if ((item.Game is null) == (item.BreakDuration is null)) throw new DomainException("template.item", "An agenda item is either a match or a break.");

@@ -197,7 +197,7 @@ public sealed record ScoreEventView(Guid Id, DateTimeOffset Time, Guid TeamId, G
 /// <param name="Claims">Objective reports waiting for a decision, oldest first.</param>
 /// <param name="LastDecision">The most recent decision of the current match, which can be undone.</param>
 /// <param name="IsFinishPromptShown">Every team finished: "End the match now?".</param>
-/// <param name="StartBlockedBy">Why the first match cannot start yet (<c>teams.notEnough</c>, <c>teams.notApproved</c>).</param>
+/// <param name="StartBlockedBy">Why the first match cannot start yet (<c>teams.notEnough</c>, <c>teams.notApproved</c>, <c>teams.noMembers</c>).</param>
 public sealed record RefereeView(
     IReadOnlyList<ClaimView> Claims,
     ClaimView? LastDecision,
@@ -207,7 +207,6 @@ public sealed record RefereeView(
 public sealed record ClaimView(Guid EntryId, Guid TeamId, Guid RuleId, DateTimeOffset Time, ClaimStatus Status, DateTimeOffset? DecidedAt);
 
 /// <summary>An event on the games and events page.</summary>
-/// <param name="Totals">Team → event total (including the current match).</param>
 public sealed record EventSummary(
     Guid Id,
     Guid? TemplateId,
@@ -224,7 +223,8 @@ public sealed record EventSummary(
     int MatchCount,
     int MatchesPlayed);
 
-public sealed record TeamSummary(Guid Id, string Name, string Color, int Total);
+/// <param name="Total">The event total (including the current match); null between the finish and the reveal unless the admin asks.</param>
+public sealed record TeamSummary(Guid Id, string Name, string Color, int? Total);
 
 /// <summary>The answer to joining the live updates: the first view, or why it was refused.</summary>
 /// <param name="Error">A session code (<c>session.required</c>, <c>session.revoked</c>, …), <c>event.notFound</c> or <c>request.invalid</c>.</param>

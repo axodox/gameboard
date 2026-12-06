@@ -75,22 +75,20 @@ public sealed class LiveClient : IAsyncDisposable
         return result;
     }
 
-    /// <summary>The newest view received (the highest version, the later one of equal versions), as the web app keeps it.</summary>
+    /// <summary>
+    /// The newest view received, as the web app keeps it: the highest version, of equal versions (a phase changed by
+    /// time alone) the one built later by the server, whatever order they arrived in.
+    /// </summary>
     public EventView? Latest
     {
         get
         {
-            lock (sync)
-            {
-                EventView? latest = null;
-                foreach (var view in views)
-                {
-                    if (latest is null || view.Version >= latest.Version) latest = view;
-                }
-                return latest;
-            }
+            lock (sync) return views.Aggregate((EventView?)null, (latest, view) => latest is null || IsNewer(view, latest) ? view : latest);
         }
     }
+
+    public static bool IsNewer(EventView view, EventView than) =>
+        view.Version > than.Version || (view.Version == than.Version && view.ServerTime >= than.ServerTime);
 
     public int ViewCount
     {

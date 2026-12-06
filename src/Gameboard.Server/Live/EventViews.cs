@@ -1,6 +1,7 @@
 using Gameboard.Domain.Events;
 using Gameboard.Domain.Games;
 using Gameboard.Domain.Logic;
+using Gameboard.Server.Events;
 using Results = Gameboard.Domain.Logic.Results;
 
 namespace Gameboard.Server.Live;
@@ -10,6 +11,18 @@ public static class EventViews
 {
     /// <summary>The address a member photo is served at.</summary>
     public static string PhotoUrl(Guid eventId, string picture) => $"/api/events/{eventId}/photos/{picture}";
+
+    /// <summary>
+    /// The view of the event's current version (a snapshot asked for, or the answer of a join). The revision is read
+    /// before the event: a command saved in between makes the content newer than its version, which the push of that
+    /// version then replaces, never older (a client would keep stale content under the newer version).
+    /// </summary>
+    /// <param name="teamId">The team of a <see cref="ViewRole.Team"/> view.</param>
+    public static EventView Current(EventService events, Guid eventId, ViewRole role, Guid? teamId, DateTimeOffset now)
+    {
+        var revision = events.Revision(eventId);
+        return Build(events.Get(eventId), revision, role, teamId, now);
+    }
 
     /// <param name="teamId">The team of a <see cref="ViewRole.Team"/> view.</param>
     public static EventView Build(GameEvent ev, long version, ViewRole role, Guid? teamId, DateTimeOffset now)
@@ -45,13 +58,19 @@ public static class EventViews
     }
 
     /// <summary>The event's card on the games and events page.</summary>
-    public static EventSummary Summary(GameEvent ev, DateTimeOffset now)
+    /// <param name="admin">
+    /// Asked with the admin session: the totals are shown between the finish and the reveal too (the page is open to
+    /// anyone, and the winner stays a secret until the ceremony, as on the screen).
+    /// </param>
+    public static EventSummary Summary(GameEvent ev, DateTimeOffset now, bool admin)
     {
         var totals = Results.LiveTotals(ev);
+        var phase = ev.Phase(now);
+        var hideTotals = !admin && phase == EventPhase.Finished;
         return new EventSummary(
-            ev.Id, ev.TemplateId, ev.Name, ev.Description, ev.IsActive, ev.CreatedAt, ev.PlannedStart, ev.Phase(now),
+            ev.Id, ev.TemplateId, ev.Name, ev.Description, ev.IsActive, ev.CreatedAt, ev.PlannedStart, phase,
             ev.FinishedAt, ev.WinnerRevealedAt, ev.ArchivedAt,
-            ev.ActiveTeams.Select(team => new TeamSummary(team.Id, team.Name, team.Color, totals[team.Id])).ToList(),
+            ev.ActiveTeams.Select(team => new TeamSummary(team.Id, team.Name, team.Color, hideTotals ? null : totals[team.Id])).ToList(),
             ev.Matches.Count(m => m.IsActive),
             ev.Matches.Count(m => m.IsActive && m.IsComplete));
     }

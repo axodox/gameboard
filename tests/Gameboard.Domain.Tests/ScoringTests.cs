@@ -68,9 +68,48 @@ public sealed class ScoringTests
         var id = NewId();
         var coins = match.RuleNamed("Coins collected");
 
-        Assert.True(ev.AddScore(id, orange.Id, coins.Id, null, At(1)));
-        Assert.False(ev.AddScore(id, orange.Id, coins.Id, null, At(1, 2)));
+        Assert.True(ev.AddScore(ev.PhoneMatchId(), id, orange.Id, coins.Id, null, At(1)));
+        Assert.False(ev.AddScore(ev.PhoneMatchId(), id, orange.Id, coins.Id, null, At(1, 2)));
         Assert.Equal(1, match.ReportedCount(orange.Id, coins.Id));
+    }
+
+    [Fact]
+    public void A_command_made_in_an_earlier_match_does_not_land_in_the_next_one()
+    {
+        // Both matches play the same game, so the rule ids are the same
+        var (ev, orange, _, first) = data.Started();
+        var coins = first.RuleNamed("Coins collected");
+        var summit = first.RuleNamed("Reach the summit");
+        var counted = NewId();
+        Assert.True(ev.AddScore(first.Id, counted, orange.Id, coins.Id, null, At(1)));
+        var claim = ev.Report(orange, summit, At(2));
+        ev.DecideClaim(claim, approve: true, At(3));
+        ev.EndMatch(EndReason.Referee, At(5));
+        ev.Certify(At(6));
+
+        // During the break the next match has not started
+        var second = ev.Matches.Last();
+        Assert.Equal("score.locked", Assert.Throws<DomainException>(() => ev.AddScore(second.Id, NewId(), orange.Id, coins.Id, null, At(7))).Code);
+        Assert.Equal("match.notRunning", Assert.Throws<DomainException>(() => ev.CancelReport(second.Id, orange.Id, summit.Id, At(7))).Code);
+        Assert.Equal("score.matchOver", Assert.Throws<DomainException>(() => ev.AddScore(first.Id, NewId(), orange.Id, coins.Id, null, At(7))).Code);
+
+        ev.StartMatch(At(20));
+        // Entries counted in the first match and sent again are ignored, whichever match they name
+        Assert.False(ev.AddScore(first.Id, counted, orange.Id, coins.Id, null, At(21)));
+        Assert.False(ev.AddScore(second.Id, counted, orange.Id, coins.Id, null, At(21)));
+        Assert.False(ev.ReportObjective(first.Id, claim, orange.Id, summit.Id, At(21)));
+        // Commands made in the first match which did not arrive in time are refused
+        var over = new Action[]
+        {
+            () => ev.AddScore(first.Id, NewId(), orange.Id, coins.Id, null, At(21)),
+            () => ev.RemoveScore(first.Id, orange.Id, coins.Id, At(21)),
+            () => ev.ReportObjective(first.Id, NewId(), orange.Id, summit.Id, At(21)),
+            () => ev.CancelReport(first.Id, orange.Id, summit.Id, At(21))
+        };
+        Assert.All(over, command => Assert.Equal("score.matchOver", Assert.Throws<DomainException>(command).Code));
+        Assert.Equal("agenda.notFound", Assert.Throws<DomainException>(() => ev.AddScore(NewId(), NewId(), orange.Id, coins.Id, null, At(21))).Code);
+        Assert.Equal(0, second.Score(orange.Id).Total);
+        Assert.Equal(10 + 300, first.Score(orange.Id).Total);
     }
 
     [Fact]

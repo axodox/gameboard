@@ -79,17 +79,26 @@ public static class EventTestExtensions
 
     public static ScoringRule RuleNamed(this MatchItem match, string name) => match.Game.Rules.Single(r => r.Name == name);
 
+    /// <summary>The match a phone would score in: the current agenda item (the last match once all are played).</summary>
+    public static Guid PhoneMatchId(this GameEvent ev) => ev.CurrentItem?.Id ?? ev.Matches.Last().Id;
+
     public static void Add(this GameEvent ev, Team team, ScoringRule rule, DateTimeOffset now, int times = 1, Guid? member = null)
     {
-        for (var i = 0; i < times; i++) ev.AddScore(Guid.NewGuid(), team.Id, rule.Id, member, now);
+        for (var i = 0; i < times; i++) ev.AddScore(ev.PhoneMatchId(), Guid.NewGuid(), team.Id, rule.Id, member, now);
     }
 
     public static Guid Report(this GameEvent ev, Team team, ScoringRule rule, DateTimeOffset now)
     {
         var id = Guid.NewGuid();
-        ev.ReportObjective(id, team.Id, rule.Id, now);
+        ev.ReportObjective(ev.PhoneMatchId(), id, team.Id, rule.Id, now);
         return id;
     }
+
+    public static void RemoveScore(this GameEvent ev, Guid teamId, Guid ruleId, DateTimeOffset now) =>
+        ev.RemoveScore(ev.PhoneMatchId(), teamId, ruleId, now);
+
+    public static void CancelReport(this GameEvent ev, Guid teamId, Guid ruleId, DateTimeOffset now) =>
+        ev.CancelReport(ev.PhoneMatchId(), teamId, ruleId, now);
 
     public static Member MemberNamed(this Team team, string name) => team.Members.Single(m => m.Name == name);
 }

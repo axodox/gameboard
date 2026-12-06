@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.Http.Json;
+using Gameboard.Domain;
 using Gameboard.Domain.Events;
 using Gameboard.Domain.Logic;
 using Gameboard.Server.Api;
@@ -83,7 +84,7 @@ public sealed class MatchFlowTests : EventTest
         Assert.Equal((MatchStatus.Paused, 120d), (paused.Match!.Status, paused.Match.ElapsedSeconds));
         Assert.Null(paused.Match.QueuedPause);
         Assert.NotNull(paused.Match.Pause);
-        await ScoreAsync(Orange, TeamUrl, Rule("Coins collected").Id).ProblemAsync(HttpStatusCode.BadRequest, "score.locked");
+        await ScoreAsync(Orange, Rule("Coins collected").Id).ProblemAsync(HttpStatusCode.BadRequest, "score.locked");
 
         // +1 min on the running break, then it ends and the clock goes on
         await Referee.PostAsJsonAsync($"{RefereeUrl}/break/adjust", new { seconds = 60 }).OkAsync();
@@ -170,7 +171,7 @@ public sealed class MatchFlowTests : EventTest
         await using var referee = await LiveClient.JoinAsync(Server, EventId, ViewRole.Referee, RefereeToken);
         await StartMatchAsync();
         var coins = Rule("Coins collected").Id;
-        await ScoreAsync(Orange, TeamUrl, coins).OkAsync();
+        await ScoreAsync(Orange, coins).OkAsync();
         Wait(TimeSpan.FromMinutes(5));
         await Referee.PostAsJsonAsync($"{RefereeUrl}/match/end", new { }).OkAsync();
         Assert.Equal(EndReason.Referee, (await Screen.WaitForAsync(v => v.Phase == EventPhase.MatchEnded)).Match!.EndReason);
@@ -186,7 +187,7 @@ public sealed class MatchFlowTests : EventTest
 
         // A pending report blocks the certification
         var claim = Guid.NewGuid();
-        await Blue.PostAsJsonAsync($"{TeamUrl}/claims", new { entryId = claim, ruleId = Rule("Reach the summit").Id }).OkAsync();
+        await Blue.PostAsJsonAsync($"{MatchUrl}/claims", new { entryId = claim, ruleId = Rule("Reach the summit").Id }).OkAsync();
         await Referee.PostAsJsonAsync($"{RefereeUrl}/match/end", new { }).OkAsync();
         await Referee.PostAsJsonAsync($"{RefereeUrl}/match/certify", new { }).ProblemAsync(HttpStatusCode.BadRequest, "claims.pending");
         await Referee.PutAsJsonAsync($"{RefereeUrl}/claims/{claim}", new { approve = true }).OkAsync();
@@ -253,7 +254,7 @@ public sealed class MatchFlowTests : EventTest
         await using var phone = await LiveClient.JoinAsync(Server, EventId, ViewRole.Team, OrangeToken);
         await using var referee = await LiveClient.JoinAsync(Server, EventId, ViewRole.Referee, RefereeToken);
         await StartMatchAsync();
-        await ScoreAsync(Orange, TeamUrl, Rule("Coins collected").Id).OkAsync();
+        await ScoreAsync(Orange, Rule("Coins collected").Id).OkAsync();
         await Referee.PostAsJsonAsync($"{RefereeUrl}/match/end", new { }).OkAsync();
         await Referee.PostAsJsonAsync($"{RefereeUrl}/match/certify", new { }).OkAsync();
         await Referee.PostAsync($"{RefereeUrl}/finish", null).ProblemAsync(HttpStatusCode.BadRequest, "event.matchesLeft");
@@ -268,27 +269,41 @@ public sealed class MatchFlowTests : EventTest
         Assert.Equal(1, finished.Teams[0].MatchesWon);
         Assert.Null((await phone.WaitForAsync(v => v.Phase == EventPhase.Finished)).Teams[0].Total);
         Assert.Equal(10, (await referee.WaitForAsync(v => v.Phase == EventPhase.Finished)).Teams[0].Total);
-        await ScoreAsync(Orange, TeamUrl, Rule("Coins collected").Id).ProblemAsync(HttpStatusCode.BadRequest, "score.locked");
+        await ScoreAsync(Orange, Rule("Coins collected").Id).ProblemAsync(HttpStatusCode.BadRequest, "score.matchOver");
+        // The event cards are open to anyone: only the admin sees the totals before the reveal
+        Assert.All((await Server.Client().GetFromJsonAsync<List<EventSummary>>("/api/admin/events", DomainJson.Options))!.Single().Teams, t => Assert.Null(t.Total));
+        var admin = Server.Client(await Server.AdminTokenAsync());
+        Assert.Equal([10, 0], (await admin.GetFromJsonAsync<List<EventSummary>>("/api/admin/events", DomainJson.Options))!.Single().Teams.Select(t => t.Total));
 
         await Referee.PostAsync($"{RefereeUrl}/reveal", null).OkAsync();
         var revealed = await Screen.WaitForAsync(v => v.Phase == EventPhase.Revealed);
         Assert.Equal([OrangeId], revealed.Winners);
         Assert.Equal((10, 0), (revealed.Teams[0].Total, revealed.Teams[1].Total));
         await Referee.PostAsync($"{RefereeUrl}/reveal", null).ProblemAsync(HttpStatusCode.BadRequest, "event.revealed");
+        Assert.Equal([10, 0], (await Server.Client().GetFromJsonAsync<List<EventSummary>>("/api/admin/events", DomainJson.Options))!.Single().Teams.Select(t => t.Total));
     }
 
     [Fact]
     public async Task A_command_sent_again_with_its_request_id_runs_once()
     {
-        await StartMatchAsync();
-        var id = Guid.NewGuid().ToString();
-        for (var i = 0; i < 2; i++)
+        Task<HttpResponseMessage> AddTimeAsync(string id)
         {
-            using var request = new HttpRequestMessage(HttpMethod.Post, $"{RefereeUrl}/match/time") { Content = JsonContent.Create(new { seconds = 300 }) };
+            var request = new HttpRequestMessage(HttpMethod.Post, $"{RefereeUrl}/match/time") { Content = JsonContent.Create(new { seconds = 300 }) };
             request.Headers.Add(EventCommands.RequestIdHeader, id);
-            await Referee.SendAsync(request).OkAsync();
+            return Referee.SendAsync(request);
         }
+
+        // "+5 min" refused before the match: sent again once the match runs, it is refused again
+        var early = Guid.NewGuid().ToString();
+        await AddTimeAsync(early).ProblemAsync(HttpStatusCode.BadRequest, "match.notRunning");
+        await StartMatchAsync();
+        await AddTimeAsync(early).ProblemAsync(HttpStatusCode.BadRequest, "match.notRunning");
+
+        var id = Guid.NewGuid().ToString();
+        for (var i = 0; i < 2; i++) await AddTimeAsync(id).OkAsync();
         Assert.Equal(1800, (await Screen.WaitForAsync(v => v.Match!.LengthSeconds > 1500)).Match!.LengthSeconds);
+        // A change of time is at most an hour
+        await Referee.PostAsJsonAsync($"{RefereeUrl}/match/time", new { seconds = int.MaxValue }).ProblemAsync(HttpStatusCode.BadRequest, "time.tooMuch");
 
         // The same id with another command runs that command; a header which is not an id is refused
         using var other = new HttpRequestMessage(HttpMethod.Post, $"{RefereeUrl}/match/start");

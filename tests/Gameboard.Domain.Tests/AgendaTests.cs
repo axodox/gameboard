@@ -327,7 +327,12 @@ public sealed class AgendaTests
         var template = data.Template();
         template.Agenda.Insert(0, new Templates.TemplateItem { BreakDuration = TimeSpan.FromMinutes(5) });
         var ev = template.StartEvent(At(-60), T0);
-        foreach (var (name, color) in new[] { ("Orange", "#FF8A3D"), ("Blue", "#3DA5FF") }) ev.ApproveTeam(ev.CreateTeam(name, color, null).Id, true);
+        foreach (var (name, color) in new[] { ("Orange", "#FF8A3D"), ("Blue", "#3DA5FF") })
+        {
+            var team = ev.CreateTeam(name, color, null);
+            ev.AddMember(team.Id, "Anna");
+            ev.ApproveTeam(team.Id, true);
+        }
 
         ev.StartMatch(At(-5));
         Assert.Equal((At(-5), At(-5)), (FirstBreak(ev).StartedAt, FirstBreak(ev).EndedAt));

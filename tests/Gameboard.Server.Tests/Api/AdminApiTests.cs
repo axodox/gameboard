@@ -6,6 +6,7 @@ using Gameboard.Domain;
 using Gameboard.Domain.Events;
 using Gameboard.Domain.Games;
 using Gameboard.Domain.Templates;
+using Gameboard.Server.Api;
 using Gameboard.Server.Live;
 using Gameboard.Server.Security;
 
@@ -82,6 +83,9 @@ public sealed class AdminApiTests : IAsyncLifetime
         var empty = Sample.Template(Sample.Game());
         empty.Agenda.Clear();
         await PutAsync($"/api/admin/templates/{empty.Id}", empty).ProblemAsync(HttpStatusCode.BadRequest, "template.noMatch");
+        var crowded = Sample.Template(Sample.Game());
+        crowded.MaxTeams = 5; // the scoreboard shows two teams
+        await PutAsync($"/api/admin/templates/{crowded.Id}", crowded).ProblemAsync(HttpStatusCode.BadRequest, "template.maxTeams");
         Assert.Single((await server.Client().GetFromJsonAsync<List<EventTemplate>>("/api/admin/templates", DomainJson.Options))!);
         Assert.Equal(template.Name, (await server.Client().GetFromJsonAsync<EventTemplate>($"/api/admin/templates/{template.Id}", DomainJson.Options))!.Name);
         await server.Client().GetAsync($"/api/admin/templates/{Guid.NewGuid()}").ProblemAsync(HttpStatusCode.NotFound, "template.notFound");
@@ -141,8 +145,14 @@ public sealed class AdminApiTests : IAsyncLifetime
         Assert.Equal(("Winter games", Sample.T0.AddHours(1)), (changed.Name, changed.PlannedStart));
         Assert.Equal("/api/events/" + ev.Id + "/photos/" + photo + ".jpg", changed.Teams[0].Members[0].Photo);
 
-        // Remove and restore: the screens following it are told
-        await admin.DeleteAsync($"/api/admin/events/{ev.Id}").OkAsync();
+        // Remove and restore: the screens following it are told. A retry of the removal (its answer was lost) gets the same answer.
+        var removal = Guid.NewGuid().ToString();
+        for (var i = 0; i < 2; i++)
+        {
+            using var remove = new HttpRequestMessage(HttpMethod.Delete, $"/api/admin/events/{ev.Id}");
+            remove.Headers.Add(EventCommands.RequestIdHeader, removal);
+            Assert.Equal(HttpStatusCode.NoContent, (await admin.SendAsync(remove)).StatusCode);
+        }
         Assert.Equal("event.notFound", await screen.WaitForEndAsync());
         Assert.False((await server.Client().GetFromJsonAsync<List<EventSummary>>("/api/admin/events", DomainJson.Options))![0].IsActive);
         await server.Client().GetAsync($"/api/events/{ev.Id}").ProblemAsync(HttpStatusCode.NotFound, "event.notFound");

@@ -119,6 +119,8 @@ public sealed class ValidationTests
         template = data.Template();
         template.MaxTeams = 1;
         Assert.Equal("template.maxTeams", Code(template.Validate));
+        template.MaxTeams = 5; // the scoreboard has two panels
+        Assert.Equal("template.maxTeams", Code(template.Validate));
 
         template = data.Template();
         template.Agenda.RemoveAll(i => i.Game is not null);
@@ -140,8 +142,43 @@ public sealed class ValidationTests
         template.Agenda.Add(new TemplateItem { BreakDuration = TimeSpan.Zero });
         Assert.Equal("break.duration", Code(template.Validate));
 
+        template = data.Template();
+        template.Agenda.Add(new TemplateItem { BreakDuration = TimeSpan.FromHours(4) });
+        template.Validate();
+        template.Agenda[^1].BreakDuration = TimeSpan.FromHours(4).Add(TimeSpan.FromSeconds(1));
+        Assert.Equal("break.tooLong", Code(template.Validate));
+
         template = data.Template(data.Platformer(minutes: 0));
         Assert.Equal("game.matchLength", Code(template.Validate));
+    }
+
+    [Fact]
+    public void Names_fit_on_the_screens()
+    {
+        var name = new string('N', 40);
+        var tooLong = name + "N";
+        var game = data.Platformer();
+        game.Name = name;
+        game.Rules[0].Name = name;
+        game.Validate();
+        game.Name = tooLong;
+        Assert.Equal("name.tooLong", Code(game.Validate));
+        game.Name = name;
+        game.Rules[0].Name = tooLong;
+        Assert.Equal("name.tooLong", Code(game.Validate));
+
+        var template = data.Template();
+        template.Name = tooLong;
+        Assert.Equal("name.tooLong", Code(template.Validate));
+
+        var (ev, orange, _) = data.Event();
+        ev.MaxTeams = 3;
+        Assert.Equal("name.tooLong", Code(() => ev.CreateTeam(tooLong, "#36D399", null)));
+        Assert.Equal("name.tooLong", Code(() => ev.AddMember(orange.Id, tooLong)));
+        Assert.Equal("name.tooLong", Code(() => ev.UpdateMember(orange.Id, orange.Members[0].Id, tooLong, null, false)));
+        Assert.Equal("name.tooLong", Code(() => ev.UpdateDetails(tooLong, "", T0)));
+        // Surrounding spaces do not count
+        Assert.Equal(name, ev.AddMember(orange.Id, $"  {name}  ").Name);
     }
 
     [Fact]

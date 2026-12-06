@@ -42,9 +42,7 @@ public sealed class EventHub(EventService events, LiveUpdates live, SessionCheck
         live.Subscribe(Context.ConnectionId, new Subscription(eventId, role, session));
         try
         {
-            var revision = events.Revision(eventId);
-            var ev = events.Get(eventId);
-            return new JoinResult(EventViews.Build(ev, revision, role, session?.TeamId, time.GetUtcNow()), null);
+            return new JoinResult(EventViews.Current(events, eventId, role, session?.TeamId, time.GetUtcNow()), null);
         }
         catch (Domain.DomainException rejected)
         {

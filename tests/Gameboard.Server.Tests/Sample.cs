@@ -72,12 +72,12 @@ public static class Sample
         var coins = match.Game.Rules.Single(r => r.Name == "Coins collected");
         var summit = match.Game.Rules.Single(r => r.Name == "Reach the summit");
         var falls = match.Game.Rules.Single(r => r.Name == "Falls");
-        ev.AddScore(Guid.NewGuid(), orange.Id, coins.Id, null, T0.AddSeconds(20));
-        ev.AddScore(Guid.NewGuid(), orange.Id, coins.Id, null, T0.AddSeconds(30));
-        ev.RemoveScore(orange.Id, coins.Id, T0.AddSeconds(40));
-        ev.AddScore(Guid.NewGuid(), blue.Id, falls.Id, null, T0.AddSeconds(50));
+        ev.AddScore(match.Id, Guid.NewGuid(), orange.Id, coins.Id, null, T0.AddSeconds(20));
+        ev.AddScore(match.Id, Guid.NewGuid(), orange.Id, coins.Id, null, T0.AddSeconds(30));
+        ev.RemoveScore(match.Id, orange.Id, coins.Id, T0.AddSeconds(40));
+        ev.AddScore(match.Id, Guid.NewGuid(), blue.Id, falls.Id, null, T0.AddSeconds(50));
         var claim = Guid.NewGuid();
-        ev.ReportObjective(claim, orange.Id, summit.Id, T0.AddMinutes(2));
+        ev.ReportObjective(match.Id, claim, orange.Id, summit.Id, T0.AddMinutes(2));
         ev.DecideClaim(claim, true, T0.AddMinutes(2).AddSeconds(10));
         ev.ChangeTime(TimeSpan.FromMinutes(5), T0.AddMinutes(3));
         ev.RequestBreak(TimeSpan.FromMinutes(2), T0.AddMinutes(3).AddSeconds(30));

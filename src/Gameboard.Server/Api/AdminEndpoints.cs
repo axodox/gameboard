@@ -1,3 +1,4 @@
+using System.Security.Claims;
 using Gameboard.Domain;
 using Gameboard.Domain.Games;
 using Gameboard.Domain.Templates;
@@ -54,13 +55,14 @@ public static class AdminEndpoints
         edit.MapPost("/templates/{id:guid}/start", StartEventAsync);
 
         // ----- Events -----
-        admin.MapGet("/events", (EventService events, TimeProvider time) =>
+        admin.MapGet("/events", (ClaimsPrincipal user, EventService events, TimeProvider time) =>
         {
             var now = time.GetUtcNow();
-            return events.All.OrderByDescending(ev => ev.CreatedAt).Select(ev => EventViews.Summary(ev, now)).ToList();
+            var unlocked = user.Session()?.Role == SessionRole.Admin;
+            return events.All.OrderByDescending(ev => ev.CreatedAt).Select(ev => EventViews.Summary(ev, now, unlocked)).ToList();
         });
         edit.MapGet("/events/{eventId:guid}", (Guid eventId, EventService events, TimeProvider time) =>
-            EventViews.Build(events.Get(eventId), events.Revision(eventId), ViewRole.Admin, null, time.GetUtcNow()));
+            EventViews.Current(events, eventId, ViewRole.Admin, null, time.GetUtcNow()));
         edit.MapPut("/events/{eventId:guid}/details", (Guid eventId, EventDetailsRequest request, EventCommands commands) =>
             commands.RunAsync(eventId, (ev, _) => ev.UpdateDetails(request.Name, request.Description, request.PlannedStart)));
         edit.MapPost("/events/{eventId:guid}/agenda", (Guid eventId, AgendaRequest request, EventCommands commands, DataStore store) =>
@@ -107,6 +109,6 @@ public static class AdminEndpoints
 
         var saved = await events.CreateAsync(ev);
         if (saved.TemplateId.GetValueOrDefault() != id) throw new DomainException("event.idTaken", "Another event has this id.");
-        return Results.Created($"/api/admin/events/{saved.Id}", EventViews.Summary(saved, time.GetUtcNow()));
+        return Results.Created($"/api/admin/events/{saved.Id}", EventViews.Summary(saved, time.GetUtcNow(), admin: true));
     }
 }

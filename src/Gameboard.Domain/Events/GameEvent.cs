@@ -162,6 +162,15 @@ public sealed class GameEvent
         return member;
     }
 
+    /// <summary>
+    /// Checks that the team lists a member, after the team setup or edit screen saved its members (which it does all
+    /// at once).
+    /// </summary>
+    public void CheckMembers(Guid teamId)
+    {
+        if (Team(teamId).Members.Count == 0) throw new DomainException("team.noMembers", "Add at least one member.");
+    }
+
     /// <summary>Names and photos can be changed until the first match starts.</summary>
     public void UpdateMember(Guid teamId, Guid memberId, string name, string? picture, bool photoConsent)
     {
@@ -243,13 +252,17 @@ public sealed class GameEvent
         if (TeamsBlockingStart() is { } error) throw error;
     }
 
-    /// <summary>The first match needs at least two teams, all of them approved. Null when nothing blocks the start.</summary>
+    /// <summary>
+    /// The first match needs at least two teams, all of them approved and with a member who plays. Null when nothing
+    /// blocks the start.
+    /// </summary>
     public DomainException? TeamsBlockingStart()
     {
         if (AnyMatchStarted) return null;
         var teams = ActiveTeams.ToList();
         if (teams.Count < 2) return new DomainException("teams.notEnough", "At least two teams must join.");
         if (teams.Any(t => !t.IsApproved)) return new DomainException("teams.notApproved", "Approve every team first.");
+        if (teams.Any(t => !t.Members.Any(m => m.IsActive))) return new DomainException("teams.noMembers", "Every team needs a member who plays.");
         return null;
     }
 
@@ -270,6 +283,7 @@ public sealed class GameEvent
     public void ChangeTime(TimeSpan amount, DateTimeOffset now)
     {
         var match = RunningMatch(now);
+        Guard.TimeChange(amount);
         var left = match.TimeLeft(now);
         if (amount < -left) amount = -left;
         match.State.Extensions.Add(new TimeExtension { At = now, Amount = amount });
@@ -307,6 +321,7 @@ public sealed class GameEvent
     /// <summary>Changes the running break (during a match, or on the agenda) by <paramref name="amount"/>.</summary>
     public void AdjustBreak(TimeSpan amount, DateTimeOffset now)
     {
+        Guard.TimeChange(amount);
         if (CurrentMatch is { } match && match.ActivePause(now) is { } pause)
         {
             var end = pause.EndAt + amount;
@@ -339,6 +354,7 @@ public sealed class GameEvent
         var state = match.State;
         if (!state.IsEnded) throw new DomainException("match.notEnded", "The match has not ended.");
         if (addTime < TimeSpan.Zero) throw new DomainException("match.resumeTime", "Resuming cannot remove time.");
+        Guard.TimeChange(addTime);
         var timedOut = state.EndReason == EndReason.TimeUp || match.TimeLeft(now) <= TimeSpan.Zero;
         if (timedOut && addTime <= TimeSpan.Zero) throw new DomainException("match.resumeNeedsTime", "The time ran out, add time to resume.");
 
@@ -391,11 +407,14 @@ public sealed class GameEvent
 
     // ----- Scoring -----
 
+    // The phone's scoring commands name the match they were made in (matchId): a command it queued while offline
+    // must not land in the next match (see PhoneMatch).
+
     /// <summary>Adds an instance of a counted rule. Returns false if this entry was already received.</summary>
-    public bool AddScore(Guid entryId, Guid teamId, Guid ruleId, Guid? memberId, DateTimeOffset now)
+    public bool AddScore(Guid matchId, Guid entryId, Guid teamId, Guid ruleId, Guid? memberId, DateTimeOffset now)
     {
         if (IsKnownEntry(entryId)) return false;
-        var match = ScoringMatch(now);
+        var match = ScoringMatch(matchId, now);
         var team = Team(teamId);
         var rule = ActiveRule(match, ruleId);
         if (!rule.IsCounted) throw new DomainException("score.objective", "Objectives are reported, not counted.");
@@ -411,9 +430,9 @@ public sealed class GameEvent
     }
 
     /// <summary>The minus button: removes the last instance of the rule.</summary>
-    public void RemoveScore(Guid teamId, Guid ruleId, DateTimeOffset now)
+    public void RemoveScore(Guid matchId, Guid teamId, Guid ruleId, DateTimeOffset now)
     {
-        var match = ScoringMatch(now);
+        var match = ScoringMatch(matchId, now);
         Team(teamId);
         var rule = ActiveRule(match, ruleId);
         if (!rule.IsCounted) throw new DomainException("score.objective", "Cancel the report instead.");
@@ -422,10 +441,10 @@ public sealed class GameEvent
     }
 
     /// <summary>Reports an objective for the referee to decide. Returns false if this report was already received.</summary>
-    public bool ReportObjective(Guid entryId, Guid teamId, Guid ruleId, DateTimeOffset now)
+    public bool ReportObjective(Guid matchId, Guid entryId, Guid teamId, Guid ruleId, DateTimeOffset now)
     {
         if (IsKnownEntry(entryId)) return false;
-        var match = ScoringMatch(now);
+        var match = ScoringMatch(matchId, now);
         var team = Team(teamId);
         var rule = ActiveRule(match, ruleId);
         if (!rule.IsClaimed) throw new DomainException("claim.notObjective", "Only objectives are reported.");
@@ -440,9 +459,9 @@ public sealed class GameEvent
         return true;
     }
 
-    public void CancelReport(Guid teamId, Guid ruleId, DateTimeOffset now)
+    public void CancelReport(Guid matchId, Guid teamId, Guid ruleId, DateTimeOffset now)
     {
-        var match = CurrentMatch ?? throw new DomainException("match.notRunning", "No match is running.");
+        var match = PhoneMatch(matchId) ?? throw new DomainException("match.notRunning", "No match is running.");
         if (match.CurrentClaim(teamId, ruleId) is not { Claim: ClaimStatus.Pending } claim)
             throw new DomainException("claim.notPending", "Only a report waiting for the referee can be cancelled.");
         claim.RemovedAt = now;
@@ -465,8 +484,11 @@ public sealed class GameEvent
         entry.DecidedAt = null;
     }
 
-    /// <summary>Phones resend entries they are not sure about (after a reconnect); those are ignored.</summary>
-    private bool IsKnownEntry(Guid entryId) => CurrentMatch?.State.Log.Any(e => e.Id == entryId) ?? false;
+    /// <summary>
+    /// Phones resend entries they are not sure about (after a reconnect); those are ignored, also once the match they
+    /// were counted in is over.
+    /// </summary>
+    private bool IsKnownEntry(Guid entryId) => Matches.Any(m => m.State.Log.Any(e => e.Id == entryId));
 
     private ScoreEntry Claim(Guid entryId)
     {
@@ -738,12 +760,24 @@ public sealed class GameEvent
     }
 
     /// <summary>Teams can score only while the match time runs (not during breaks, not after the end).</summary>
-    private MatchItem ScoringMatch(DateTimeOffset now)
+    private MatchItem ScoringMatch(Guid matchId, DateTimeOffset now)
     {
-        var match = CurrentMatch;
-        if (match is null || match.Status(now) != MatchStatus.Running)
+        if (PhoneMatch(matchId) is not { } match || match.Status(now) != MatchStatus.Running)
             throw new DomainException("score.locked", "Scoring is locked.");
         return match;
+    }
+
+    /// <summary>
+    /// The current match if it is <paramref name="matchId"/>, null if that match is not the current one yet.
+    /// </summary>
+    /// <exception cref="DomainException">
+    /// <c>score.matchOver</c>: that match is over (certified, abandoned or excluded). <c>agenda.notFound</c>: no such item.
+    /// </exception>
+    private MatchItem? PhoneMatch(Guid matchId)
+    {
+        if (CurrentMatch is { } match && match.Id == matchId) return match;
+        if (Item(matchId).IsComplete) throw new DomainException("score.matchOver", "This match is over.");
+        return null;
     }
 
     private void EnsureNotFinished()

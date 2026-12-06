@@ -106,6 +106,8 @@ Tests: each command over HTTP with the resulting state checked through a SignalR
 
 Also checked against the running server: Edge contexts (admin desktop, 21:9 big screen, two team phones, two referee phones) with the SignalR browser client driving a whole event in real time, including double clicks and taps, an offline team phone resending its entry, a second referee phone, queued breaks, a scheduled start and time up. This found two bugs, both fixed and covered by tests: a match started at schedule was started again after it ended (an endless loop under the event lock), and one connection that took no updates held up every other connection of its event.
 
+Review and manual test fixes (each covered by tests, then repeated against the running server with Edge contexts): scoring commands name their match, so a queued or resent entry, minus or claim of an earlier match never counts in the next one; refused commands are replayed for their request id, and the id is looked up before the event (a retried removal gets its 204); snapshots read the revision before the event; limits on names, time changes, breaks and teams per template; teams need members; anonymous event cards hide the totals before the reveal.
+
 ## M5 · Web foundation
 
 - [ ] 5.1 Angular workspace, routes per screen (`/screen/:event`, `/team/:event`, `/referee/:event`, `/admin`), API client, served by the server in production, proxied in development.
@@ -207,3 +209,8 @@ Open points decided during the implementation (sensible defaults, change them if
 - **M4 · Rules are never deleted:** a new version of a game must keep every rule (`rule.deleted`); rules are deactivated instead, so played matches keep their breakdowns. The same check applies when the referee changes the game of an agenda item.
 - **M4 · Team colors:** `#RRGGBB` only (`team.colorInvalid`), as the screen derives its glow and contrast colors from them.
 - **M4 · Time up is the server's:** the referee ends a match with the reason `referee` (the default) or `allFinished`; `timeUp` is only set by the time running out (`request.invalid` otherwise).
+- **M4 · Scoring names its match:** the team phone's scoring commands are under `/team/matches/{match}`, the agenda item it scored in (from its view). A command for a match which is over gets `score.matchOver` and the phone drops it (or shows it as not counted); an entry id already counted in any match is ignored. An unknown match id is `agenda.notFound`.
+- **M4 · Refusals are replayed:** a command with an `X-Request-Id` which was refused (`DomainException`) is refused again when it is retried, even if it would work now (a tap made during a pause must not count after it). A failed save is not remembered.
+- **M4 · Equal versions:** of two views with the same `version` the client keeps the one with the later `serverTime` (a phase changed by time alone is published with the same revision).
+- **M4 · Limits:** names at most 40 characters, a change of time at most an hour, a break at most 4 hours, 2 teams per template (the two panel scoreboard). A team saves at least one member, and the first match needs a member who plays in every team.
+- **M4 · Event cards before the reveal:** `GET /api/admin/events` is anonymous, so between the finish and the reveal it leaves the totals out unless the request has the admin session.

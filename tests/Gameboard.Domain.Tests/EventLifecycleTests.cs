@@ -37,6 +37,26 @@ public sealed class EventLifecycleTests
     }
 
     [Fact]
+    public void Every_team_needs_a_member_who_plays()
+    {
+        var (ev, orange, blue) = data.Event();
+        ev.ApproveTeam(orange.Id, true);
+        ev.ApproveTeam(blue.Id, true);
+        foreach (var member in blue.Members) ev.SetMemberActive(blue.Id, member.Id, false);
+        Assert.Equal("teams.noMembers", ev.TeamsBlockingStart()!.Code);
+        Assert.Equal("teams.noMembers", Assert.Throws<DomainException>(() => ev.StartMatch(At(0))).Code);
+
+        // A team with no member at all, as a team setup or edit screen must not save it
+        ev.CheckMembers(blue.Id);
+        foreach (var member in blue.Members.ToList()) ev.DeleteMember(blue.Id, member.Id);
+        Assert.Equal("team.noMembers", Assert.Throws<DomainException>(() => ev.CheckMembers(blue.Id)).Code);
+
+        ev.AddMember(blue.Id, "Gergő");
+        Assert.Null(ev.TeamsBlockingStart());
+        ev.StartMatch(At(0));
+    }
+
+    [Fact]
     public void Approved_teams_cannot_be_removed_and_registration_closes_with_the_first_match()
     {
         var (ev, orange, blue) = data.Event();
@@ -205,7 +225,7 @@ public sealed class EventLifecycleTests
         Assert.Equal("score.objective", Assert.Throws<DomainException>(() => ev.Add(orange, summit, At(1))).Code);
         Assert.Equal("score.objective", Assert.Throws<DomainException>(() => ev.RemoveScore(orange.Id, summit.Id, At(1))).Code);
         Assert.Equal("claim.notObjective", Assert.Throws<DomainException>(() => ev.Report(orange, coins, At(1))).Code);
-        Assert.Equal("rule.notFound", Assert.Throws<DomainException>(() => ev.AddScore(Guid.NewGuid(), orange.Id, Guid.NewGuid(), null, At(1))).Code);
+        Assert.Equal("rule.notFound", Assert.Throws<DomainException>(() => ev.AddScore(ev.PhoneMatchId(), Guid.NewGuid(), orange.Id, Guid.NewGuid(), null, At(1))).Code);
         coins.IsActive = false;
         Assert.Equal("rule.notFound", Assert.Throws<DomainException>(() => ev.Add(orange, coins, At(1))).Code);
         coins.IsActive = true;
@@ -217,7 +237,7 @@ public sealed class EventLifecycleTests
         Assert.Equal("break.notRunning", Assert.Throws<DomainException>(() => ev.AdjustBreak(TimeSpan.FromMinutes(1), At(1, 30))).Code);
 
         var claim = ev.Report(orange, summit, At(1, 40));
-        Assert.False(ev.ReportObjective(claim, orange.Id, summit.Id, At(1, 41)));
+        Assert.False(ev.ReportObjective(ev.PhoneMatchId(), claim, orange.Id, summit.Id, At(1, 41)));
         Assert.Equal("claim.notDecided", Assert.Throws<DomainException>(() => ev.UndoDecision(claim)).Code);
         ev.DecideClaim(claim, true, At(1, 50));
         Assert.Equal("claim.decided", Assert.Throws<DomainException>(() => ev.DecideClaim(claim, false, At(1, 51))).Code);

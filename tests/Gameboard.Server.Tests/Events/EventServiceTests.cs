@@ -143,6 +143,25 @@ public sealed class EventServiceTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task A_refused_request_sent_again_is_refused_again_and_a_removal_is_answered_again()
+    {
+        // Refused while there was no reason to run it: sent again once it would work, it is still refused
+        var refused = Guid.NewGuid();
+        var allowed = false;
+        int Command(GameEvent e, DateTimeOffset _) => allowed ? ++e.MaxTeams : throw new DomainException("test.refused", "Not now.");
+        Assert.Equal("test.refused", (await Assert.ThrowsAsync<DomainException>(() => events.UpdateAsync(ev.Id, Command, refused))).Code);
+        allowed = true;
+        Assert.Equal("test.refused", (await Assert.ThrowsAsync<DomainException>(() => events.UpdateAsync(ev.Id, Command, refused))).Code);
+        Assert.Equal(ev.MaxTeams, events.Get(ev.Id).MaxTeams);
+
+        // The answer of a removal is lost: the retry gets it, although the event is gone now
+        var removal = Guid.NewGuid();
+        Assert.False(await events.UpdateAsync(ev.Id, (e, _) => e.IsActive = false, removal));
+        Assert.False(await events.UpdateAsync(ev.Id, (e, _) => e.IsActive = false, removal));
+        Assert.Equal("event.notFound", (await Assert.ThrowsAsync<DomainException>(() => events.UpdateAsync(ev.Id, (e, _) => true, Guid.NewGuid()))).Code);
+    }
+
+    [Fact]
     public async Task Events_are_created_once_and_restored()
     {
         var created = Sample.Template(Sample.Game()).StartEvent(Sample.T0, Sample.T0);

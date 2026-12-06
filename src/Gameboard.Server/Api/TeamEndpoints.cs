@@ -18,7 +18,7 @@ public static class TeamEndpoints
     {
         var ev = app.MapGroup("/api/events/{eventId:guid}");
         ev.MapGet("", (Guid eventId, EventService events, TimeProvider time) =>
-            EventViews.Build(events.Get(eventId), events.Revision(eventId), ViewRole.Screen, null, time.GetUtcNow()));
+            EventViews.Current(events, eventId, ViewRole.Screen, null, time.GetUtcNow()));
         ev.MapGet("/photos/{photoId:guid}.jpg", async (Guid eventId, Guid photoId, DataStore store, HttpContext http) =>
         {
             var photo = await store.Photos.ReadAsync(eventId, photoId) ?? throw new DomainException("photo.notFound", "No such photo.");
@@ -30,16 +30,19 @@ public static class TeamEndpoints
 
         var team = ev.MapGroup("/team").RequireAuthorization(SessionPolicies.Team);
         team.MapGet("/view", (Guid eventId, ClaimsPrincipal user, EventService events, TimeProvider time) =>
-            EventViews.Build(events.Get(eventId), events.Revision(eventId), ViewRole.Team, TeamOf(user), time.GetUtcNow()));
+            EventViews.Current(events, eventId, ViewRole.Team, TeamOf(user), time.GetUtcNow()));
         team.MapPut("/members", SaveMembersAsync);
-        team.MapPost("/scores", (Guid eventId, ScoreRequest request, ClaimsPrincipal user, EventCommands commands) =>
-            commands.RunAsync(eventId, (ev, now) => ev.AddScore(request.EntryId, TeamOf(user), request.RuleId, request.MemberId, now)));
-        team.MapPost("/rules/{ruleId:guid}/remove-last", (Guid eventId, Guid ruleId, ClaimsPrincipal user, EventCommands commands) =>
-            commands.RunAsync(eventId, (ev, now) => ev.RemoveScore(TeamOf(user), ruleId, now)));
-        team.MapPost("/claims", (Guid eventId, ClaimRequest request, ClaimsPrincipal user, EventCommands commands) =>
-            commands.RunAsync(eventId, (ev, now) => ev.ReportObjective(request.EntryId, TeamOf(user), request.RuleId, now)));
-        team.MapDelete("/claims/{ruleId:guid}", (Guid eventId, Guid ruleId, ClaimsPrincipal user, EventCommands commands) =>
-            commands.RunAsync(eventId, (ev, now) => ev.CancelReport(TeamOf(user), ruleId, now)));
+
+        // Scoring names the match the phone scored in, so a command it queued while offline never lands in the next match
+        var match = team.MapGroup("/matches/{matchId:guid}");
+        match.MapPost("/scores", (Guid eventId, Guid matchId, ScoreRequest request, ClaimsPrincipal user, EventCommands commands) =>
+            commands.RunAsync(eventId, (ev, now) => ev.AddScore(matchId, request.EntryId, TeamOf(user), request.RuleId, request.MemberId, now)));
+        match.MapPost("/rules/{ruleId:guid}/remove-last", (Guid eventId, Guid matchId, Guid ruleId, ClaimsPrincipal user, EventCommands commands) =>
+            commands.RunAsync(eventId, (ev, now) => ev.RemoveScore(matchId, TeamOf(user), ruleId, now)));
+        match.MapPost("/claims", (Guid eventId, Guid matchId, ClaimRequest request, ClaimsPrincipal user, EventCommands commands) =>
+            commands.RunAsync(eventId, (ev, now) => ev.ReportObjective(matchId, request.EntryId, TeamOf(user), request.RuleId, now)));
+        match.MapDelete("/claims/{ruleId:guid}", (Guid eventId, Guid matchId, Guid ruleId, ClaimsPrincipal user, EventCommands commands) =>
+            commands.RunAsync(eventId, (ev, now) => ev.CancelReport(matchId, TeamOf(user), ruleId, now)));
     }
 
     private static Guid TeamOf(ClaimsPrincipal user) => user.Session()!.TeamId!.Value;
@@ -61,6 +64,7 @@ public static class TeamEndpoints
             {
                 var team = ev.CreateTeam(request.Name, request.Color, hash);
                 foreach (var member in members) Add(ev, team.Id, member, pictures);
+                ev.CheckMembers(team.Id);
                 return new CreateTeamResponse(team.Id, sessions.StartSession(ev, team, request.DeviceId));
             });
         }
@@ -111,6 +115,7 @@ public static class TeamEndpoints
             if (member.IsActive != stored.IsActive) ev.SetMemberActive(teamId, member.Id, member.IsActive);
         }
         if (!team.Members.Select(m => m.Id).SequenceEqual(order)) ev.ReorderMembers(teamId, order, now);
+        ev.CheckMembers(teamId);
     }
 
     private static void Add(GameEvent ev, Guid teamId, MemberDraft member, Dictionary<Guid, string> pictures)

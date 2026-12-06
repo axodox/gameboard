@@ -1,6 +1,7 @@
 using System.Net.Http.Json;
 using Gameboard.Domain.Events;
 using Gameboard.Domain.Games;
+using Gameboard.Server.Events;
 using Gameboard.Server.Live;
 
 namespace Gameboard.Server.Tests.Api;
@@ -27,6 +28,20 @@ public abstract class EventTest : IAsyncLifetime
 
     protected string RefereeUrl => $"/api/events/{EventId}/referee";
     protected string TeamUrl => $"/api/events/{EventId}/team";
+
+    /// <summary>The scoring address of the match a team phone scores in now: the current agenda item, as its view shows it.</summary>
+    protected string MatchUrl => MatchUrlOf(PhoneMatchId);
+
+    protected string MatchUrlOf(Guid matchId) => $"{TeamUrl}/matches/{matchId}";
+
+    protected Guid PhoneMatchId
+    {
+        get
+        {
+            var ev = Server.Service<EventService>().Get(EventId);
+            return (ev.CurrentItem ?? ev.Matches.Last()).Id;
+        }
+    }
 
     /// <summary>The rules of the first match (the sample game).</summary>
     protected ScoringRule Rule(string name) => Event.Matches.First().Game.Rules.Single(r => r.Name == name);
@@ -60,8 +75,8 @@ public abstract class EventTest : IAsyncLifetime
     }
 
     /// <summary>Adds an instance of a counted rule for a team.</summary>
-    protected static Task<HttpResponseMessage> ScoreAsync(HttpClient team, string teamUrl, Guid ruleId, Guid? entryId = null, Guid? memberId = null) =>
-        team.PostAsJsonAsync($"{teamUrl}/scores", new { entryId = entryId ?? Guid.NewGuid(), ruleId, memberId });
+    protected Task<HttpResponseMessage> ScoreAsync(HttpClient team, Guid ruleId, Guid? entryId = null, Guid? memberId = null) =>
+        team.PostAsJsonAsync($"{MatchUrl}/scores", new { entryId = entryId ?? Guid.NewGuid(), ruleId, memberId });
 
     /// <summary>Moves the fake time on, which lets the ticker apply what became due.</summary>
     protected void Wait(TimeSpan time) => Server.Time.Advance(time);

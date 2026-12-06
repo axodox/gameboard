@@ -69,7 +69,7 @@ public sealed class AgendaTests : EventTest
     public async Task Played_matches_are_excluded_restored_and_replayed()
     {
         await StartMatchAsync();
-        await ScoreAsync(Orange, TeamUrl, Rule("Coins collected").Id).OkAsync();
+        await ScoreAsync(Orange, Rule("Coins collected").Id).OkAsync();
         await Referee.PostAsJsonAsync($"{RefereeUrl}/match/end", new { }).OkAsync();
         await Referee.PostAsJsonAsync($"{RefereeUrl}/match/certify", new { }).OkAsync();
         var first = Event.Agenda[0].Id;

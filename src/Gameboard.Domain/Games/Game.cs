@@ -53,7 +53,7 @@ public sealed class ScoringRule
     /// <summary>Checks the rule's settings, throws <see cref="DomainException"/> when invalid.</summary>
     public void Validate()
     {
-        if (string.IsNullOrWhiteSpace(Name)) throw new DomainException("rule.nameRequired", "A rule needs a name.");
+        Guard.Name(Name, "rule.nameRequired", "A rule needs a name.");
         switch (Type)
         {
             case RuleType.Negative when Points >= 0:
@@ -115,7 +115,7 @@ public sealed class Game
 
     public void Validate()
     {
-        if (string.IsNullOrWhiteSpace(Name)) throw new DomainException("game.nameRequired", "A game needs a name.");
+        Guard.Name(Name, "game.nameRequired", "A game needs a name.");
         if (MatchLength <= TimeSpan.Zero) throw new DomainException("game.matchLength", "The match length must be positive.");
         if (HotSeatInterval < TimeSpan.Zero || SpySwapInterval < TimeSpan.Zero) throw new DomainException("game.interval", "Intervals cannot be negative.");
         foreach (var rule in Rules) rule.Validate();

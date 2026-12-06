@@ -51,14 +51,17 @@ public sealed class GameboardServer : IAsyncDisposable
         return client;
     }
 
-    /// <summary>Saves an event which has not started yet, with Team Orange (PIN 111111) and Team Blue (PIN 222222).</summary>
+    /// <summary>
+    /// Saves an event which has not started yet, with Team Orange (PIN 111111, Anna) and Team Blue (PIN 222222, Gergő).
+    /// </summary>
     public async Task<GameEvent> AddEventAsync()
     {
         _ = Store; // starts the server
         var ev = Sample.Template(Sample.Game()).StartEvent(Sample.T0.AddHours(-1), Sample.T0);
         var orange = ev.CreateTeam("Team Orange", "#FF8A3D", Pin.Hash("111111"));
         ev.AddMember(orange.Id, "Anna");
-        ev.CreateTeam("Team Blue", "#3D8BFF", Pin.Hash("222222"));
+        var blue = ev.CreateTeam("Team Blue", "#3D8BFF", Pin.Hash("222222"));
+        ev.AddMember(blue.Id, "Gergő");
         await Store.Events.SaveAsync(ev);
         return ev;
     }
