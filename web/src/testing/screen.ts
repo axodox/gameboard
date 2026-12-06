@@ -18,6 +18,7 @@ import { FakeHubs } from './fake-hub';
 import { agendaBreak, agendaMatch, matchResult, refereeMatch } from './referee';
 import { blueId, blueTeam, orangeId, role, rule, ruleScore, settle } from './team';
 import { eventId, eventView, team } from './views';
+import { setWindow } from './window';
 
 /** A node of the fake audio graph: connecting returns the target, so calls chain like Web Audio's. */
 function node<T extends object>(extra: T) {
@@ -280,10 +281,12 @@ export class ScreenBed {
     return this.fixture.nativeElement as HTMLElement;
   }
 
-  /** The size of the browser window, before `open` (jsdom's 1024 × 768 until then: 120 × 90 rem on the stage). */
-  screen(width: number, height: number): void {
-    Object.defineProperty(window, 'innerWidth', { configurable: true, value: width });
-    Object.defineProperty(window, 'innerHeight', { configurable: true, value: height });
+  /**
+   * The size of the browser window and its page zoom (`setWindow`; jsdom's 1024 × 768 at 100 % until then: 120 × 90 rem
+   * on the stage). Before `open`, or after it: the stage follows the `resize` it fires.
+   */
+  screen(width: number, height: number, zoom = 1): void {
+    setWindow(width, height, zoom);
   }
 
   /** Switches the language of the page. */
