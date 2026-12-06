@@ -118,9 +118,16 @@ async function shootPhone(page: Page, info: TestInfo, name: string): Promise<voi
   await page.screenshot({ path: info.outputPath(`${name}.png`) });
 }
 
-/** Moves every screen's clock a minute ahead, until it shows `next` (see `skipMinute`). */
+/**
+ * Moves every screen's clock a minute ahead, until they all show `next` (see `skipMinute`): a view the server pushes
+ * while the later screens are moved sets the earlier ones back to the server's time, so they are moved again.
+ */
 async function skipScreensMinute(screens: BigScreen[], next: string | RegExp): Promise<void> {
-  for (const { page } of screens) await skipMinute(page, page.locator('app-hud-stage').getByText(next).first());
+  const shows = (page: Page) => page.locator('app-hud-stage').getByText(next).first();
+  await expect(async () => {
+    for (const { page } of screens) if (!(await shows(page).isVisible())) await skipMinute(page, shows(page));
+    for (const { page } of screens) await expect(shows(page)).toBeVisible({ timeout: 1000 });
+  }).toPass();
 }
 
 /** A team phone's action row ("Coins", …). */
