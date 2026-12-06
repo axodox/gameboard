@@ -41,8 +41,16 @@
               <div class="action-texts">
                 <span class="action-name">{{ row.rule.name }}</span>
                 <span class="action-sub">{{ row.sub }}</span>
+                @if (row.automatic) {
+                  <span class="auto-tag" [attr.title]="'rule.automaticHint' | t">{{
+                    'rule.automatic' | t
+                  }}</span>
+                }
               </div>
-              @if (!row.automatic) {
+              @if (row.automatic) {
+                <!-- Not corrected itself: the count stays in the column of the others -->
+                <span class="adjust-space" aria-hidden="true"></span>
+              } @else {
                 <button
                   type="button"
                   class="adjust"
@@ -62,9 +70,7 @@
                 }
               </div>
               @if (row.automatic) {
-                <span class="auto-tag" [attr.title]="'rule.automaticHint' | t">{{
-                  'rule.automatic' | t
-                }}</span>
+                <span class="adjust-space" aria-hidden="true"></span>
               } @else {
                 <button
                   type="button"

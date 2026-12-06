@@ -87,6 +87,10 @@
   color: var(--text);
   font-size: 20px;
 }
+.adjust-space {
+  flex: none;
+  width: 44px;
+}
 .adjust:disabled {
   color: var(--text-4);
   border-color: var(--surface-2);

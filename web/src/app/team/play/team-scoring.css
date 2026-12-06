@@ -285,6 +285,14 @@ svg {
 .plus.negative {
   background: var(--pink);
 }
+.minus-space {
+  flex: none;
+  width: 44px;
+}
+.plus-space {
+  flex: none;
+  width: 56px;
+}
 .rule button:disabled {
   background: var(--surface-2);
   border-color: var(--surface-2);

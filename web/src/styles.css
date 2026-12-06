@@ -134,11 +134,11 @@ a:hover {
   gap: 12px;
 }
 
-/* In place of the + and − of a rule the phones do not count (a streak, counted by the server): a quiet tag */
+/* A rule the phones do not count (a streak, counted by the server): a quiet tag below its name, no + and − */
 .auto-tag {
-  flex: none;
-  min-width: 44px;
-  padding: 4px 8px;
+  align-self: flex-start;
+  margin-top: 4px;
+  padding: 2px 8px;
   border: 1px dashed var(--line);
   border-radius: 10px;
   color: var(--text-3);
