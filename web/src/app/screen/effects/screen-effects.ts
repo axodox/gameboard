@@ -3,6 +3,7 @@ import {
   afterNextRender,
   ChangeDetectionStrategy,
   Component,
+  computed,
   DestroyRef,
   ElementRef,
   inject,
@@ -14,6 +15,7 @@ import { EventView } from '../../core/api/models';
 import { LiveConnection } from '../../core/live/live-connection';
 import { HudStage } from '../../shared/hud-stage/hud-stage';
 import { ScreenKind } from '../screen-state';
+import { AmbientGradient, ambientSides } from './ambient-gradient';
 import { EffectAvatars } from './effect-avatars';
 import { EffectsEngine } from './effects-engine';
 import { EffectsSettings } from './effects-settings';
@@ -64,12 +66,21 @@ const countEvery = 30;
  * (a driver reset) the next kind takes over. Every frame they follow the screen and the event: the teams' heat on the
  * scoreboard, its score events, and where the avatars are.
  *
+ * When no renderer works (or every kind was lost) and when the device switched the effects off, the screen is not
+ * left still: a calm gradient in the teams' colors drifts behind it instead (`AmbientGradient`, CSS only). Nothing
+ * else waits for the effects, so the screens, their animations and the sounds are the same either way.
+ *
  * The element says which renderer draws (`data-renderer`: `webgpu`, `webgl2`, `2d`, `off` or `none`) and how many
  * particles are alive (`data-particles`).
  */
 @Component({
   selector: 'app-screen-effects',
-  template: '',
+  imports: [AmbientGradient],
+  template: `
+    @if (calm()) {
+      <app-ambient-gradient [left]="ambient()[0]" [right]="ambient()[1]" />
+    }
+  `,
   styles: ':host { display: contents; }',
   host: { 'aria-hidden': 'true', '[attr.data-renderer]': 'renderer()' },
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -89,6 +100,9 @@ export class ScreenEffects {
 
   /** The kind of renderer drawing; `off` by the setting, `none` when the browser has none. */
   protected readonly renderer = signal<RendererKind | 'off' | 'none' | null>(null);
+  /** No particles are drawn: the gradient stands in for them. */
+  protected readonly calm = computed(() => this.renderer() === 'off' || this.renderer() === 'none');
+  protected readonly ambient = computed(() => ambientSides(this.kind(), this.view()));
   private current: EffectsRenderer | null = null;
   private engine: EffectsEngine | null = null;
   private handle: number | null = null;
@@ -106,6 +120,7 @@ export class ScreenEffects {
   private async start(kinds: readonly RendererKind[]): Promise<void> {
     const quality = this.settings.quality;
     if (quality === 'off') {
+      console.info('Effects: switched off on this device (?effects=off), a gradient is shown instead.');
       this.renderer.set('off');
       return;
     }
@@ -129,7 +144,10 @@ export class ScreenEffects {
       return this.start(after(made.kind));
     }
     this.renderer.set(made?.kind ?? 'none');
-    if (!made) return;
+    if (!made) {
+      console.warn('Effects: no renderer works in this browser, a gradient is shown instead.');
+      return;
+    }
     this.current = made;
     this.engine = new EffectsEngine(made, new Emitter(Math.random), quality);
     this.handle = this.frames.request(this.frame);

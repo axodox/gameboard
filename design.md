@@ -434,6 +434,7 @@ The scoreboard should look lively, and react to the game as it happens.
   - Driven by the score log: every score event adds a burst, the continuous stream follows the team's heat, penalties emit ash (see above).
   - Flames reaching onto the screen: when a team makes strong progress (heat close to 1, or a large objective), flame tongues rise from the bottom of its side in front of the panels for a few seconds, and fade back when the heat drops. They avoid the timer and the scores, so the important numbers stay readable.
   - Budget: a cap on live particles (scaled to the GPU, e.g. 2,000 to 20,000), a quality setting (high / low), and the 2D canvas fallback without the front layer if neither WebGPU nor WebGL 2 is available, so the effects stay smooth on the event laptop driving a large display.
+  - Last fallback: when no renderer works at all (or the effects are switched off), the screen is not left static: a calm animated gradient in the teams' colors (slowly drifting soft glows, CSS only) stands in for the particles, behind the content; it stands still with reduced motion. The celebrations of the particles are missing then, everything else on the screen is the same.
 
 #### Big screen scaling
 

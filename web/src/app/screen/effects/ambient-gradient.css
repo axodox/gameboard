@@ -1,0 +1,106 @@
+/*
+ * Behind the screens (like the canvas of the effects it stands in for, z-index 0) and letting every tap through.
+ * The glows are sized in `--u`, 1 px of the 1920 × 1080 layout scaled to the stage's smaller side (as the HUD), so
+ * they hug the sides on 21:9 screens and leave the middle dark on 4:3 ones too.
+ */
+:host {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  overflow: hidden;
+  pointer-events: none;
+  container-type: size;
+}
+.side {
+  --u: min(0.0926cqh, 0.0521cqw);
+  position: absolute;
+  inset: 0;
+}
+.right {
+  transform: scaleX(-1);
+}
+.glow {
+  position: absolute;
+  border-radius: 50%;
+  will-change: transform;
+  animation: drift ease-in-out infinite alternate;
+}
+/* A large glow on the side's edge, centered at mid height */
+.a {
+  width: calc(var(--u) * 1250);
+  height: calc(var(--u) * 1250);
+  left: calc(var(--u) * -560);
+  top: calc(50cqh - var(--u) * 625);
+  background: radial-gradient(closest-side, var(--glow), transparent);
+  animation-duration: 47s;
+}
+/* Paler ones towards the bottom corner and the top, drifting on their own */
+.b {
+  width: calc(var(--u) * 900);
+  height: calc(var(--u) * 900);
+  left: calc(var(--u) * -150);
+  top: calc(100cqh - var(--u) * 620);
+  background: radial-gradient(closest-side, var(--soft), transparent);
+  animation-name: drift-low;
+  animation-duration: 61s;
+}
+.c {
+  width: calc(var(--u) * 760);
+  height: calc(var(--u) * 760);
+  left: calc(var(--u) * 60);
+  top: calc(var(--u) * -430);
+  background: radial-gradient(closest-side, var(--soft), transparent);
+  animation-name: drift-high;
+  animation-duration: 53s;
+}
+/* The right side moves with its own timing, so the two do not mirror each other */
+.right .a {
+  animation-delay: -29s;
+}
+.right .b {
+  animation-delay: -17s;
+}
+.right .c {
+  animation-delay: -41s;
+}
+
+@keyframes drift {
+  0% {
+    transform: translate(0, 0) scale(1);
+  }
+  50% {
+    transform: translate(calc(var(--u) * 140), calc(var(--u) * -90)) scale(1.08);
+  }
+  100% {
+    transform: translate(calc(var(--u) * 60), calc(var(--u) * 110)) scale(0.94);
+  }
+}
+@keyframes drift-low {
+  0% {
+    transform: translate(0, 0) scale(1);
+  }
+  50% {
+    transform: translate(calc(var(--u) * 220), calc(var(--u) * -60)) scale(1.12);
+  }
+  100% {
+    transform: translate(calc(var(--u) * 90), calc(var(--u) * -170)) scale(0.92);
+  }
+}
+@keyframes drift-high {
+  0% {
+    transform: translate(0, 0) scale(1);
+  }
+  50% {
+    transform: translate(calc(var(--u) * 180), calc(var(--u) * 120)) scale(0.9);
+  }
+  100% {
+    transform: translate(calc(var(--u) * -40), calc(var(--u) * 200)) scale(1.1);
+  }
+}
+
+/* Still with reduced motion (the page's global rule would end the drift at once, this says so) */
+@media (prefers-reduced-motion: reduce) {
+  .glow {
+    animation: none;
+  }
+}

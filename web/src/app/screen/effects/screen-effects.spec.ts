@@ -34,6 +34,8 @@ describe('ScreenEffects', () => {
     });
     expect(effects().dataset['renderer']).toBe('webgpu');
     expect(effects().getAttribute('aria-hidden')).toBe('true');
+    // The particles draw: no gradient stands in for them
+    expect(bed.element.querySelector('app-ambient-gradient')).toBeNull();
     frames(29);
     expect(renderer().backBackend.frames).toHaveLength(29);
     expect(effects().dataset['particles']).toBeUndefined();
@@ -83,20 +85,42 @@ describe('ScreenEffects', () => {
     expect(kinds(renderer().frontBackend.writes)).toContain(Kind.lick);
   });
 
-  it('draws nothing when the device turned the effects off', async () => {
+  it('shows the gradient instead of the particles when the device turned the effects off', async () => {
+    const info = vi.spyOn(console, 'info').mockImplementation(() => undefined);
     localStorage.setItem(qualityKey, 'off');
     await bed.open(screenView());
     localStorage.removeItem(qualityKey);
     expect(effects().dataset['renderer']).toBe('off');
     expect(bed.renderers).toEqual([]);
     expect(bed.frames.pending.size).toBe(0);
+    expect(bed.get('app-ambient-gradient').querySelectorAll('.side')).toHaveLength(2);
+    expect(info).toHaveBeenCalledExactlyOnceWith(expect.stringContaining('switched off'));
   });
 
-  it('draws nothing when the browser cannot draw the effects', async () => {
+  it('shows the gradient in the teams’ colors when the browser cannot draw the effects', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     bed.makeRenderer = async () => null;
     await bed.open(screenView());
     expect(effects().dataset['renderer']).toBe('none');
     expect(bed.frames.pending.size).toBe(0);
+    expect(warn).toHaveBeenCalledExactlyOnceWith(expect.stringContaining('no renderer works'));
+    const [left, right] = Array.from(bed.get('app-ambient-gradient').querySelectorAll<HTMLElement>('.side'));
+    expect(left.style.getPropertyValue('--glow')).toBe('rgba(255, 138, 61, 0.24)');
+    expect(right.style.getPropertyValue('--glow')).toBe('rgba(61, 165, 255, 0.24)');
+    expect(right.classList).toContain('right');
+  });
+
+  it('shows the gradient once every kind of renderer was lost', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    bed.makeRenderer = async (kinds) => (kinds[0] === '2d' ? null : new FakeRenderer(kinds[0]));
+    await bed.open(screenView());
+    bed.renderers[0].options.lost('webgpu');
+    await settle(bed.fixture);
+    bed.renderers[1].options.lost('webgl2');
+    await settle(bed.fixture);
+    expect(bed.renderers[2].options.kinds).toEqual(['2d']);
+    expect(effects().dataset['renderer']).toBe('none');
+    expect(bed.element.querySelector('app-ambient-gradient')).not.toBeNull();
   });
 
   it('takes the next kind of renderer when the GPU is lost', async () => {
