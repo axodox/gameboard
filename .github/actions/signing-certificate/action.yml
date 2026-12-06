@@ -1,0 +1,28 @@
+# Imports the "CN=Gameboard" code signing certificate into the user's store, where package.ps1 finds it.
+name: Import the signing certificate
+description: Imports the code signing certificate (a base64 .pfx and its password) into Cert:\CurrentUser\My.
+
+inputs:
+  certificate:
+    description: The .pfx, base64 (the SIGNING_CERTIFICATE secret).
+    required: true
+  password:
+    description: Its password (the SIGNING_CERTIFICATE_PASSWORD secret).
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - shell: powershell
+      env:
+        CERTIFICATE: ${{ inputs.certificate }}
+        PASSWORD: ${{ inputs.password }}
+      run: |
+        $pfx = Join-Path $env:RUNNER_TEMP 'signing.pfx'
+        [IO.File]::WriteAllBytes($pfx, [Convert]::FromBase64String($env:CERTIFICATE))
+        try {
+            $password = ConvertTo-SecureString $env:PASSWORD -AsPlainText -Force
+            Import-PfxCertificate -FilePath $pfx -CertStoreLocation Cert:\CurrentUser\My -Password $password | Out-Null
+        } finally {
+            Remove-Item $pfx
+        }

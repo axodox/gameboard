@@ -1,6 +1,6 @@
 # Tests everything (test.ps1) and builds the signed MSIX packages of the desktop app for x64 and arm64.
 # The packages are attached to the run as artifacts: download one, unzip it and run Install.ps1 in it
-# (see "Installing the desktop app" in plan.md).
+# (see "Installing the desktop app" in plan.md). Pushes also publish a GitHub release with one .msixbundle of both.
 #
 # Signing: the packages are signed with the "CN=Gameboard" certificate from the repository secrets
 # SIGNING_CERTIFICATE (the .pfx, base64) and SIGNING_CERTIFICATE_PASSWORD, so a computer which trusts it once
@@ -67,16 +67,10 @@ jobs:
       # package.ps1 signs with the newest "CN=Gameboard" code signing certificate of the user
       - name: Import the signing certificate
         if: env.SIGNING_CERTIFICATE != ''
-        shell: powershell
-        run: |
-          $pfx = Join-Path $env:RUNNER_TEMP 'signing.pfx'
-          [IO.File]::WriteAllBytes($pfx, [Convert]::FromBase64String($env:SIGNING_CERTIFICATE))
-          try {
-              $password = ConvertTo-SecureString $env:SIGNING_CERTIFICATE_PASSWORD -AsPlainText -Force
-              Import-PfxCertificate -FilePath $pfx -CertStoreLocation Cert:\CurrentUser\My -Password $password | Out-Null
-          } finally {
-              Remove-Item $pfx
-          }
+        uses: ./.github/actions/signing-certificate
+        with:
+          certificate: ${{ env.SIGNING_CERTIFICATE }}
+          password: ${{ env.SIGNING_CERTIFICATE_PASSWORD }}
 
       - name: Warn about the missing signing certificate
         if: env.SIGNING_CERTIFICATE == ''
@@ -101,3 +95,70 @@ jobs:
           path: artifacts/${{ steps.package.outputs.folder }}/
           if-no-files-found: error
           retention-days: 30
+
+  # One .msixbundle of both packages (installs on x64 and arm64), published as a GitHub release v1.0.<run number>
+  # with its certificate and Install.ps1. It does not wait for the tests: test.ps1 runs before every push, and a
+  # flaky end to end test on the slower runner must not hold back the installer.
+  release:
+    name: Release
+    needs: package
+    # Pushes and manual runs only: pull requests publish nothing
+    if: github.event_name != 'pull_request'
+    runs-on: windows-latest
+    timeout-minutes: 20
+    permissions:
+      contents: write
+    env:
+      SIGNING_CERTIFICATE: ${{ secrets.SIGNING_CERTIFICATE }}
+      SIGNING_CERTIFICATE_PASSWORD: ${{ secrets.SIGNING_CERTIFICATE_PASSWORD }}
+    steps:
+      - uses: actions/checkout@v7
+
+      # Without the secret each package job signed with its own new certificate, and Windows refuses a bundle of
+      # packages signed differently from the bundle
+      - name: Require the signing certificate
+        if: env.SIGNING_CERTIFICATE == ''
+        shell: powershell
+        run: |
+          Write-Host '::error::SIGNING_CERTIFICATE is not set: a bundle needs its packages signed with the same certificate.'
+          exit 1
+
+      - name: Import the signing certificate
+        uses: ./.github/actions/signing-certificate
+        with:
+          certificate: ${{ env.SIGNING_CERTIFICATE }}
+          password: ${{ env.SIGNING_CERTIFICATE_PASSWORD }}
+
+      # Each package folder goes to artifacts/<its name>/, where package.ps1 -Bundle looks for it
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: Gameboard.Desktop_*_Test
+          path: artifacts
+
+      - name: Bundle the packages
+        shell: powershell
+        run: |
+          ./package.ps1 -Bundle -BuildNumber ${{ github.run_number }}
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Publish the release
+        shell: powershell
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $version = '1.0.${{ github.run_number }}.0'
+          $folder = "artifacts/Gameboard_${version}_Test"
+          $notes = Join-Path $env:RUNNER_TEMP 'notes.md'
+          Set-Content $notes -Encoding ASCII -Value @"
+          Built from ``${{ github.ref_name }}`` at ${{ github.sha }}.
+
+          **Installing** (Windows 10 / 11, x64 or arm64): download ``Gameboard_$version.zip``, unzip it, and run
+          ``powershell -ExecutionPolicy Bypass -File Install.ps1`` in the folder. It asks once for administrator rights
+          to trust the ``CN=Gameboard`` certificate, then installs the app. A computer which already trusts the
+          certificate can open ``Gameboard_$version.msixbundle`` directly. A newer build installs over an older one
+          and keeps the data.
+          "@
+          gh release create "v1.0.${{ github.run_number }}" `
+              "artifacts/Gameboard_$version.zip" "$folder/Gameboard_$version.msixbundle" "$folder/Gameboard_$version.cer" `
+              --target '${{ github.sha }}' --title "Gameboard 1.0.${{ github.run_number }}" --notes-file $notes --latest
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
