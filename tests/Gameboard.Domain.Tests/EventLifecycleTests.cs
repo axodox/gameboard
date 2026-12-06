@@ -118,6 +118,18 @@ public sealed class EventLifecycleTests
     }
 
     [Fact]
+    public void The_hot_seat_order_stays_locked_while_a_match_is_paused()
+    {
+        // Without hot seat a break pauses the match at once
+        var (ev, orange, _, match) = data.Started(data.Platformer(hotSeat: false));
+        ev.RequestBreak(TimeSpan.FromMinutes(5), At(1));
+        Assert.Equal(MatchStatus.Paused, match.Status(At(2)));
+
+        var reversed = orange.Members.Select(m => m.Id).Reverse().ToList();
+        Assert.Equal("member.orderLocked", Assert.Throws<DomainException>(() => ev.ReorderMembers(orange.Id, reversed, At(2))).Code);
+    }
+
+    [Fact]
     public void Phases_follow_the_event()
     {
         var (ev, orange, blue) = data.Event();
