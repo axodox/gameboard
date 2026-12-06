@@ -29,29 +29,25 @@ public sealed class SessionAuthenticationHandler(
     IOptionsMonitor<AuthenticationSchemeOptions> options,
     ILoggerFactory logger,
     UrlEncoder encoder,
-    SessionTokens tokens,
-    SessionService sessions)
+    SessionCheck sessions)
     : AuthenticationHandler<AuthenticationSchemeOptions>(options, logger, encoder)
 {
     public const string SchemeName = "Session";
-
-    private const string Bearer = "Bearer ";
 
     /// <summary>Why the request has no session; the challenge answers with it.</summary>
     private string failure = SessionErrors.Required;
 
     protected override Task<AuthenticateResult> HandleAuthenticateAsync()
     {
-        string? header = Request.Headers.Authorization;
-        if (header is null || !header.StartsWith(Bearer, StringComparison.OrdinalIgnoreCase)) return Task.FromResult(AuthenticateResult.NoResult());
+        if (SessionCheck.BearerToken(Request) is not { } token) return Task.FromResult(AuthenticateResult.NoResult());
 
-        var session = tokens.Read(header[Bearer.Length..].Trim());
-        if ((session is null ? SessionErrors.Invalid : sessions.Check(session)) is { } error)
+        var (session, error) = sessions.Read(token);
+        if (session is null)
         {
-            failure = error;
-            return Task.FromResult(AuthenticateResult.Fail(error));
+            failure = error!;
+            return Task.FromResult(AuthenticateResult.Fail(failure));
         }
-        var ticket = new AuthenticationTicket(new ClaimsPrincipal(new SessionIdentity(session!, SchemeName)), SchemeName);
+        var ticket = new AuthenticationTicket(new ClaimsPrincipal(new SessionIdentity(session, SchemeName)), SchemeName);
         return Task.FromResult(AuthenticateResult.Success(ticket));
     }
 

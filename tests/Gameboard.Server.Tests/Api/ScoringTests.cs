@@ -1,0 +1,147 @@
+using System.Net;
+using System.Net.Http.Json;
+using Gameboard.Domain.Events;
+using Gameboard.Domain.Logic;
+using Gameboard.Server.Live;
+
+namespace Gameboard.Server.Tests.Api;
+
+/// <summary>The team phones' scoring and objective reports, and the referee's decisions, seen on the live views.</summary>
+public sealed class ScoringTests : EventTest
+{
+    [Fact]
+    public async Task Scores_count_once_per_entry_and_the_minus_removes_the_last_one()
+    {
+        await using var phone = await LiveClient.JoinAsync(Server, EventId, ViewRole.Team, OrangeToken);
+        var coins = Rule("Coins collected").Id;
+        await ScoreAsync(Orange, TeamUrl, coins).ProblemAsync(HttpStatusCode.BadRequest, "score.locked");
+        await StartMatchAsync();
+
+        // The same entry sent again (a retry after a reconnect) is counted once
+        var entry = Guid.NewGuid();
+        await ScoreAsync(Orange, TeamUrl, coins, entry).OkAsync();
+        await ScoreAsync(Orange, TeamUrl, coins, entry).OkAsync();
+        var view = await Screen.WaitForAsync(v => Line(v, OrangeId, coins).Reported == 1);
+        Assert.Equal(10, view.Match!.Teams[0].Total);
+        // Hot seat: per member points go to the current player
+        var anna = Event.Teams[0].Members[0].Id;
+        Assert.Equal((anna, 10, CurrentRole.PlayerAndSpy), (view.Match.Teams[0].Members[0].MemberId, view.Match.Teams[0].Members[0].Score, view.Match.Teams[0].Members[0].Role));
+        Assert.Equal(new ScoreEventView(entry, Sample.T0, OrangeId, anna, 10), Assert.Single(view.Match.Log!));
+        Assert.Equal(10, view.Teams[0].Total);
+
+        // The team's phone sees its own report in detail, the other team's total only
+        var teamView = await phone.WaitForAsync(v => v.Match!.Teams[0].Total == 10);
+        Assert.NotNull(teamView.Match!.Teams[0].Rules);
+        Assert.Null(teamView.Match.Teams[1].Rules);
+        Assert.Null(teamView.Match.Log);
+
+        await Orange.PostAsync($"{TeamUrl}/rules/{coins}/remove-last", null).OkAsync();
+        await Screen.WaitForAsync(v => Line(v, OrangeId, coins).Reported == 0);
+        await Orange.PostAsync($"{TeamUrl}/rules/{coins}/remove-last", null).ProblemAsync(HttpStatusCode.BadRequest, "score.nothingToRemove");
+
+        // Limits, objectives, unknown and switched off rules
+        for (var i = 0; i < 20; i++) await ScoreAsync(Orange, TeamUrl, coins).OkAsync();
+        await ScoreAsync(Orange, TeamUrl, coins).ProblemAsync(HttpStatusCode.BadRequest, "score.limitReached");
+        await ScoreAsync(Orange, TeamUrl, Rule("Reach the summit").Id).ProblemAsync(HttpStatusCode.BadRequest, "score.objective");
+        await ScoreAsync(Orange, TeamUrl, Rule("Old rule").Id).ProblemAsync(HttpStatusCode.NotFound, "rule.notFound");
+        await ScoreAsync(Orange, TeamUrl, Guid.NewGuid()).ProblemAsync(HttpStatusCode.NotFound, "rule.notFound");
+        await Orange.PostAsJsonAsync($"{TeamUrl}/scores", new { ruleId = coins }).ProblemAsync(HttpStatusCode.BadRequest, "request.invalid");
+        Assert.Equal(200, (await Screen.WaitForAsync(v => Line(v, OrangeId, coins).Reported == 20)).Match!.Teams[0].Total);
+    }
+
+    [Fact]
+    public async Task Members_are_picked_for_per_member_rules_without_hot_seat()
+    {
+        // The second match is played without hot seat
+        var game = Event.Matches.Last().Game.Clone();
+        game.HotSeatInterval = TimeSpan.Zero;
+        game.SpySwapInterval = TimeSpan.Zero;
+        await Referee.PostAsJsonAsync($"{RefereeUrl}/agenda", new
+        {
+            changes = new object[] { new { op = "game", itemId = Event.Matches.First().Id, game } }
+        }).OkAsync();
+        await StartMatchAsync();
+
+        var anna = Event.Teams[0].Members[0].Id;
+        var enemies = Rule("Enemies defeated").Id;
+        await ScoreAsync(Orange, TeamUrl, enemies, memberId: anna).OkAsync();
+        await ScoreAsync(Orange, TeamUrl, enemies).OkAsync(); // "Team only"
+        var view = await Screen.WaitForAsync(v => Line(v, OrangeId, enemies).Reported == 2);
+        Assert.Equal(25, view.Match!.Teams[0].Members[0].Score);
+        Assert.Null(view.Match.Round);
+        Assert.Equal(CurrentRole.None, view.Match.Teams[0].Members[0].Role);
+
+        // A switched off member cannot score
+        await Orange.PutAsJsonAsync($"{TeamUrl}/members", new { members = new[] { new { id = anna, name = "Anna", isActive = false } } }).OkAsync();
+        await ScoreAsync(Orange, TeamUrl, enemies, memberId: anna).ProblemAsync(HttpStatusCode.BadRequest, "member.inactive");
+        await ScoreAsync(Orange, TeamUrl, enemies, memberId: Guid.NewGuid()).ProblemAsync(HttpStatusCode.NotFound, "member.notFound");
+    }
+
+    [Fact]
+    public async Task Objectives_are_reported_decided_and_undone()
+    {
+        await using var referee = await LiveClient.JoinAsync(Server, EventId, ViewRole.Referee, RefereeToken);
+        await StartMatchAsync();
+        var summit = Rule("Reach the summit").Id;
+        Wait(TimeSpan.FromSeconds(5));
+
+        var report = Guid.NewGuid();
+        await Orange.PostAsJsonAsync($"{TeamUrl}/claims", new { entryId = report, ruleId = summit }).OkAsync();
+        await Orange.PostAsJsonAsync($"{TeamUrl}/claims", new { entryId = report, ruleId = summit }).OkAsync(); // sent again
+        await Orange.PostAsJsonAsync($"{TeamUrl}/claims", new { entryId = Guid.NewGuid(), ruleId = summit }).ProblemAsync(HttpStatusCode.BadRequest, "claim.exists");
+        await Orange.PostAsJsonAsync($"{TeamUrl}/claims", new { entryId = Guid.NewGuid(), ruleId = Rule("Coins collected").Id }).ProblemAsync(HttpStatusCode.BadRequest, "claim.notObjective");
+        var pending = await referee.WaitForAsync(v => v.Referee!.Claims.Count == 1);
+        Assert.Equal((report, OrangeId, summit, ClaimStatus.Pending), (pending.Referee!.Claims[0].EntryId, pending.Referee.Claims[0].TeamId, pending.Referee.Claims[0].RuleId, pending.Referee.Claims[0].Status));
+        Assert.Equal((ClaimStatus.Pending, 0), (Line(pending, OrangeId, summit).Claim, Line(pending, OrangeId, summit).Points));
+
+        // Reported by mistake: the team cancels, until the referee decided
+        await Orange.DeleteAsync($"{TeamUrl}/claims/{summit}").OkAsync();
+        await referee.WaitForAsync(v => v.Referee!.Claims.Count == 0);
+        await Orange.DeleteAsync($"{TeamUrl}/claims/{summit}").ProblemAsync(HttpStatusCode.BadRequest, "claim.notPending");
+
+        var second = Guid.NewGuid();
+        await Orange.PostAsJsonAsync($"{TeamUrl}/claims", new { entryId = second, ruleId = summit }).OkAsync();
+        Wait(TimeSpan.FromSeconds(5));
+        await Referee.PutAsJsonAsync($"{RefereeUrl}/claims/{second}", new { approve = true }).OkAsync();
+        var approved = await referee.WaitForAsync(v => v.Referee!.LastDecision?.EntryId == second);
+        Assert.Equal((ClaimStatus.Approved, 300, true, 100), (Line(approved, OrangeId, summit).Claim, Line(approved, OrangeId, summit).Points, Line(approved, OrangeId, summit).IsFirst, Line(approved, OrangeId, summit).Bonus));
+        Assert.Equal(Sample.T0.AddSeconds(10), approved.Match!.Log!.Single().Time); // at the decision
+        await Referee.PutAsJsonAsync($"{RefereeUrl}/claims/{second}", new { approve = false }).ProblemAsync(HttpStatusCode.BadRequest, "claim.decided");
+        await Orange.DeleteAsync($"{TeamUrl}/claims/{summit}").ProblemAsync(HttpStatusCode.BadRequest, "claim.notPending");
+
+        // Undo, then reject: the bonus is free for the other team
+        await Referee.DeleteAsync($"{RefereeUrl}/claims/{second}").OkAsync();
+        await referee.WaitForAsync(v => v.Referee!.Claims.Count == 1 && v.Referee.LastDecision is null);
+        await Referee.DeleteAsync($"{RefereeUrl}/claims/{second}").ProblemAsync(HttpStatusCode.BadRequest, "claim.notDecided");
+        await Referee.PutAsJsonAsync($"{RefereeUrl}/claims/{second}", new { approve = false }).OkAsync();
+        var rejected = await Screen.WaitForAsync(v => Line(v, OrangeId, summit).Claim == ClaimStatus.Rejected);
+        Assert.Empty(rejected.Match!.Log!);
+        await Referee.PutAsJsonAsync($"{RefereeUrl}/claims/{Guid.NewGuid()}", new { approve = true }).ProblemAsync(HttpStatusCode.NotFound, "claim.notFound");
+    }
+
+    [Fact]
+    public async Task All_teams_finishing_prompts_the_referee()
+    {
+        await using var referee = await LiveClient.JoinAsync(Server, EventId, ViewRole.Referee, RefereeToken);
+        await StartMatchAsync();
+        var finish = Rule("Finish the level").Id;
+        var orangeClaim = Guid.NewGuid();
+        var blueClaim = Guid.NewGuid();
+        await Orange.PostAsJsonAsync($"{TeamUrl}/claims", new { entryId = orangeClaim, ruleId = finish }).OkAsync();
+        await Blue.PostAsJsonAsync($"{TeamUrl}/claims", new { entryId = blueClaim, ruleId = finish }).OkAsync();
+        await Referee.PutAsJsonAsync($"{RefereeUrl}/claims/{orangeClaim}", new { approve = true }).OkAsync();
+        await Referee.PutAsJsonAsync($"{RefereeUrl}/claims/{blueClaim}", new { approve = true }).OkAsync();
+        await referee.WaitForAsync(v => v.Referee!.IsFinishPromptShown);
+
+        await Referee.PostAsync($"{RefereeUrl}/match/keep-playing", null).OkAsync();
+        await referee.WaitForAsync(v => !v.Referee!.IsFinishPromptShown);
+
+        await Referee.PostAsJsonAsync($"{RefereeUrl}/match/end", new { reason = "timeUp" }).ProblemAsync(HttpStatusCode.BadRequest, "request.invalid");
+        await Referee.PostAsJsonAsync($"{RefereeUrl}/match/end", new { reason = "allFinished" }).OkAsync();
+        var ended = await Screen.WaitForAsync(v => v.Phase == EventPhase.MatchEnded);
+        Assert.Equal((MatchStatus.Ended, EndReason.AllFinished, Sample.T0), (ended.Match!.Status, ended.Match.EndReason, ended.Match.EndedAt));
+        Assert.True(ended.Match.IsTiePending is false && ended.Match.EndsAt is null);
+        await ScoreAsync(Orange, TeamUrl, Rule("Coins collected").Id).ProblemAsync(HttpStatusCode.BadRequest, "score.locked");
+        await Referee.PostAsync($"{RefereeUrl}/match/keep-playing", null).OkAsync(); // nothing to dismiss any more, harmless
+    }
+}

@@ -1,5 +1,3 @@
-using System.Security.Cryptography;
-using System.Text;
 using Gameboard.Domain;
 using Gameboard.Domain.Events;
 using Gameboard.Server.Events;
@@ -98,24 +96,6 @@ public sealed class SessionService(DataStore store, EventService events, Session
     /// </param>
     public string StartSession(GameEvent ev, Team team, Guid? deviceId = null) => Start(ev, new TeamSeat(team), deviceId);
 
-    // ----- Checking sessions -----
-
-    /// <summary>Null if the session is the current one, otherwise why it is not (a <see cref="SessionErrors"/> code).</summary>
-    public string? Check(Session session)
-    {
-        if (session.Role == SessionRole.Admin)
-            return store.Settings.AdminPinHash is { } hash && AdminStamp(hash) == session.Id ? null : SessionErrors.Ended;
-
-        // A removed event or team, or a reset PIN, leaves no current session: the phone has to sign in from the start
-        if (store.Events.Find(session.EventId!.Value) is not { IsActive: true } ev) return SessionErrors.Ended;
-        var current = session.Role == SessionRole.Referee
-            ? ev.RefereeSessionId
-            : ev.ActiveTeams.Where(t => t.Id == session.TeamId!.Value).Select(t => t.SessionId).FirstOrDefault();
-        return current is null ? SessionErrors.Ended
-            : current.ToString() == session.Id ? null
-            : SessionErrors.Revoked;
-    }
-
     // ----- Shared -----
 
     private async Task<string> SetPinAsync(Guid eventId, Guid? teamId, string? pin, Guid? deviceId)
@@ -195,10 +175,7 @@ public sealed class SessionService(DataStore store, EventService events, Session
         return tokens.Create(new Session(seat.Role, id.ToString(), ev.Id, seat.TeamId));
     }
 
-    private string AdminToken(string hash) => tokens.Create(new Session(SessionRole.Admin, AdminStamp(hash)));
-
-    /// <summary>Identifies the admin PIN in the admin tokens without revealing anything about it.</summary>
-    private static string AdminStamp(string hash) => Convert.ToBase64String(SHA256.HashData(Encoding.UTF8.GetBytes(hash)), 0, 12);
+    private string AdminToken(string hash) => tokens.Create(new Session(SessionRole.Admin, SessionCheck.AdminStamp(hash)));
 
     private static string AttemptKey(Guid eventId, Guid? teamId) => $"{eventId}/{teamId?.ToString() ?? "referee"}";
 

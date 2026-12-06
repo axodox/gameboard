@@ -13,6 +13,7 @@ public static class SecurityServices
         services.AddSingleton<PinAttempts>();
         services.AddSingleton<SessionTokens>();
         services.AddSingleton<SessionService>();
+        services.AddSingleton<SessionCheck>();
         services.AddSingleton<CertificateAuthority>();
 
         services.AddHttpContextAccessor();

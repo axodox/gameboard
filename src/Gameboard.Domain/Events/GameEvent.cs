@@ -122,6 +122,9 @@ public sealed class GameEvent
         name = Guard.Name(name, "team.nameRequired", "The team needs a name.");
         if (ActiveTeams.Any(t => string.Equals(t.Name, name, StringComparison.CurrentCultureIgnoreCase)))
             throw new DomainException("team.nameTaken", "Another team has this name.");
+        // A color of the preset list (#RRGGBB): the effects are drawn in it
+        if (color.Length != 7 || color[0] != '#' || !color.Skip(1).All(char.IsAsciiHexDigit))
+            throw new DomainException("team.colorInvalid", "Pick one of the team colors.");
         if (ActiveTeams.Any(t => string.Equals(t.Color, color, StringComparison.OrdinalIgnoreCase)))
             throw new DomainException("team.colorTaken", "Another team has this color.");
 
@@ -145,13 +148,17 @@ public sealed class GameEvent
         team.IsActive = false;
     }
 
-    public Member AddMember(Guid teamId, string name, string? picture = null, bool photoConsent = false)
+    /// <param name="id">The id the phone chose for the member (so it can refer to it before the answer arrives), or a new one.</param>
+    public Member AddMember(Guid teamId, string name, string? picture = null, bool photoConsent = false, Guid? id = null)
     {
         EnsureNotFinished();
         name = Guard.Name(name, "member.nameRequired", "The member needs a name.");
         Guard.PhotoConsent(picture, photoConsent);
-        var member = new Member { Name = name, Picture = picture, PhotoConsent = photoConsent };
-        Team(teamId).Members.Add(member);
+        var team = Team(teamId);
+        if (id is { } taken && Teams.SelectMany(t => t.Members).Any(m => m.Id == taken))
+            throw new DomainException("member.idTaken", "Another member has this id.");
+        var member = new Member { Id = id ?? Guid.NewGuid(), Name = name, Picture = picture, PhotoConsent = photoConsent };
+        team.Members.Add(member);
         return member;
     }
 
@@ -237,7 +244,7 @@ public sealed class GameEvent
     }
 
     /// <summary>The first match needs at least two teams, all of them approved. Null when nothing blocks the start.</summary>
-    private DomainException? TeamsBlockingStart()
+    public DomainException? TeamsBlockingStart()
     {
         if (AnyMatchStarted) return null;
         var teams = ActiveTeams.ToList();
@@ -515,20 +522,22 @@ public sealed class GameEvent
         item.Duration = duration;
     }
 
-    public MatchItem AddMatch(Game game)
+    /// <param name="id">The id the agenda draft gave the new item (later changes of the draft refer to it), or a new one.</param>
+    public MatchItem AddMatch(Game game, Guid? id = null)
     {
         EnsureNotFinished();
         game.Validate();
-        var item = new MatchItem { Game = game.Clone() };
+        var item = new MatchItem { Id = NewItemId(id), Game = game.Clone() };
         Agenda.Add(item);
         return item;
     }
 
-    public BreakItem AddBreak(TimeSpan duration)
+    /// <param name="id">See <see cref="AddMatch"/>.</param>
+    public BreakItem AddBreak(TimeSpan duration, Guid? id = null)
     {
         EnsureNotFinished();
         Guard.BreakDuration(duration);
-        var item = new BreakItem { Duration = duration };
+        var item = new BreakItem { Id = NewItemId(id), Duration = duration };
         Agenda.Add(item);
         return item;
     }
@@ -538,6 +547,7 @@ public sealed class GameEvent
     {
         if (UpcomingItem(itemId) is not MatchItem item) throw new DomainException("agenda.notMatch", "Only matches have a game.");
         game.Validate();
+        game.CheckReplaces(item.Game);
         item.Game = game.Clone();
     }
 
@@ -550,14 +560,21 @@ public sealed class GameEvent
     }
 
     /// <summary>Plays a match again: a copy goes after the current item, the original is excluded.</summary>
-    public MatchItem ReplayMatch(Guid itemId)
+    /// <param name="replayId">See <see cref="AddMatch"/>.</param>
+    public MatchItem ReplayMatch(Guid itemId, Guid? replayId = null)
     {
         EnsureNotFinished();
         if (Item(itemId) is not MatchItem { IsComplete: true } original) throw new DomainException("agenda.notPlayed", "Only played matches can be replayed.");
-        var replay = new MatchItem { Game = original.Game.Clone(), ReplayOfId = original.Id };
+        var replay = new MatchItem { Id = NewItemId(replayId), Game = original.Game.Clone(), ReplayOfId = original.Id };
         original.IsActive = false;
         Agenda.Insert(FirstUpcomingIndex, replay);
         return replay;
+    }
+
+    private Guid NewItemId(Guid? id)
+    {
+        if (id is { } taken && Agenda.Any(i => i.Id == taken)) throw new DomainException("agenda.idTaken", "Another agenda item has this id.");
+        return id ?? Guid.NewGuid();
     }
 
     private AgendaItem UpcomingItem(Guid itemId)
@@ -567,6 +584,29 @@ public sealed class GameEvent
         if (item.IsStarted) throw new DomainException("agenda.started", "Started items cannot be changed.");
         return item;
     }
+
+    // ----- Organizer -----
+
+    /// <summary>The organizer changes the event's name, description, or (before the first match) its planned start.</summary>
+    public void UpdateDetails(string name, string description, DateTimeOffset plannedStart)
+    {
+        EnsureNotFinished();
+        name = Guard.Name(name, "event.nameRequired", "The event needs a name.");
+        if (plannedStart != PlannedStart && AnyMatchStarted)
+            throw new DomainException("event.started", "The planned start cannot change once a match started.");
+        Name = name;
+        Description = description.Trim();
+        PlannedStart = plannedStart;
+    }
+
+    /// <summary>Hides the event (restorable). A running event has to be finished first.</summary>
+    public void Remove()
+    {
+        if (IsRunning) throw new DomainException("event.running", "Finish the event first.");
+        IsActive = false;
+    }
+
+    public void Restore() => IsActive = true;
 
     // ----- Finish -----
 
@@ -620,7 +660,7 @@ public sealed class GameEvent
         {
             case MatchItem { IsStarted: true } match when match.State.EndedAt is null:
                 return AdvanceMatch(match, now);
-            case MatchItem match when match.StartAtSchedule && TeamsBlockingStart() is null && ScheduledStart(match) is { } due && due <= now:
+            case MatchItem { IsStarted: false } match when match.StartAtSchedule && TeamsBlockingStart() is null && ScheduledStart(match) is { } due && due <= now:
                 StartAt(match, due);
                 return true;
             case BreakItem { IsStarted: false } item:

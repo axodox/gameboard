@@ -67,7 +67,7 @@ public static class FakeTimeExtensions
 }
 
 /// <summary>Collects the messages logged, to check what recovery reports.</summary>
-public sealed class TestLogger : ILogger
+public class TestLogger : ILogger
 {
     private readonly List<string> messages = [];
 
@@ -88,3 +88,6 @@ public sealed class TestLogger : ILogger
         lock (messages) messages.Add(formatter(state, exception));
     }
 }
+
+/// <summary>A <see cref="TestLogger"/> for the services which take the logger of their type.</summary>
+public sealed class TestLogger<T> : TestLogger, ILogger<T>;

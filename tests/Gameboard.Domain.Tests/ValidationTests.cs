@@ -95,6 +95,19 @@ public sealed class ValidationTests
     }
 
     [Fact]
+    public void A_new_version_of_a_game_keeps_every_rule()
+    {
+        var game = data.Platformer();
+        var next = game.Clone();
+        next.Rules[0].IsActive = false;
+        next.Rules.Add(Rule(RuleType.Positive, 5));
+        next.CheckReplaces(game);
+
+        next.Rules.RemoveAt(1);
+        Assert.Equal("rule.deleted", Code(() => next.CheckReplaces(game)));
+    }
+
+    [Fact]
     public void Templates_need_a_name_two_teams_and_a_match()
     {
         data.Template().Validate();

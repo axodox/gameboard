@@ -103,6 +103,16 @@ public sealed class Game
         return copy;
     }
 
+    /// <summary>
+    /// Checks that this new version of a game keeps every rule of <paramref name="previous"/>: rules are removed with
+    /// their <see cref="ScoringRule.IsActive"/> flag, so references to them (streaks, score entries) cannot break.
+    /// </summary>
+    public void CheckReplaces(Game previous)
+    {
+        if (previous.Rules.Any(old => Rules.All(rule => rule.Id != old.Id)))
+            throw new DomainException("rule.deleted", "Rules cannot be deleted, switch them off instead.");
+    }
+
     public void Validate()
     {
         if (string.IsNullOrWhiteSpace(Name)) throw new DomainException("game.nameRequired", "A game needs a name.");

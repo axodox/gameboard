@@ -96,13 +96,15 @@ Also checked against the running server: curl and OpenSSL over the LAN address w
 
 ## M4 · Server API and live updates
 
-- [ ] 4.1 Admin REST API: games, rules, templates, events (CRUD, remove / restore, start, archive, PIN resets).
-- [ ] 4.2 Team commands: create team, sign in, edit members and order, add / remove score, report / cancel objective.
-- [ ] 4.3 Referee commands: approve / remove team, start match (now / at schedule), time changes, breaks, claims, end / undo / abandon, overtime, certify, agenda edits, finish, reveal.
-- [ ] 4.4 SignalR hub: role based views (big screen, team, referee), full snapshot on connect, change notifications, reconnect resync, idempotent score entries (client ids).
-- [ ] 4.5 Ticker: applies time based transitions (time up, hot seat rounds, queued breaks, scheduled starts) using `TimeProvider`.
+- [x] 4.1 Admin REST API: games, rules, templates, events (CRUD, remove / restore, start, archive, PIN resets).
+- [x] 4.2 Team commands: create team, sign in, edit members and order, add / remove score, report / cancel objective.
+- [x] 4.3 Referee commands: approve / remove team, start match (now / at schedule), time changes, breaks, claims, end / undo / abandon, overtime, certify, agenda edits, finish, reveal.
+- [x] 4.4 SignalR hub: role based views (big screen, team, referee), full snapshot on connect, change notifications, reconnect resync, idempotent score entries (client ids).
+- [x] 4.5 Ticker: applies time based transitions (time up, hot seat rounds, queued breaks, scheduled starts) using `TimeProvider`.
 
 Tests: each command over HTTP with the resulting state checked through a SignalR client; time based transitions with fake time; a duplicate score entry is ignored; a revoked session gets "signed in elsewhere".
+
+Also checked against the running server: Edge contexts (admin desktop, 21:9 big screen, two team phones, two referee phones) with the SignalR browser client driving a whole event in real time, including double clicks and taps, an offline team phone resending its entry, a second referee phone, queued breaks, a scheduled start and time up. This found two bugs, both fixed and covered by tests: a match started at schedule was started again after it ended (an endless loop under the event lock), and one connection that took no updates held up every other connection of its event.
 
 ## M5 · Web foundation
 
@@ -195,3 +197,13 @@ Open points decided during the implementation (sensible defaults, change them if
 - **M3 · Shared lockout kept:** the lockout is per team, referee and admin, not per device or IP address, so a phone sending 5 wrong PINs a minute can keep a seat locked (phones already signed in are not affected). Keying it by device would let an attacker switch devices, and by IP address does not help on a shared Wi-Fi with NAT. The organizer's way out is a PIN reset, which also clears the lockout: per team and referee on the admin page, and "Reset admin PIN" in the desktop app for the admin.
 - **M3 · Bad requests:** a request body which cannot be read gives a problem with the code `request.invalid` (`400`, or `415` for another content type than JSON) in every environment.
 - **M3 · Commands on copies:** `EventService.UpdateAsync` runs every command on a copy of the event under the event's lock, and writes it only if it changed. M4 adds `Advance(now)` and the push of the changes.
+- **M4 · Request ids in memory:** the answers to `X-Request-Id` requests are kept for the last 200 requests per event, in memory: a restart forgets them (the phones' entries stay idempotent through their entry ids). An id is scoped to its endpoint, so a client reusing one by mistake cannot get the answer of another command.
+- **M4 · Full snapshots:** every update is the complete view of the role, not a diff, and a connection that falls behind gets only the latest one. Views are small (a few kB), and a phone which missed anything is right again with the next message.
+- **M4 · Totals before the reveal:** once the event is finished, the screen and team views leave out the event totals and the winners until the referee reveals them (matches won stay visible); the referee and admin views have them.
+- **M4 · Member photos:** JPEG only, at most 1 MB as sent (the phone crops and compresses), base64 inside the member draft so a draft is one request. Each new photo gets a new id and file name; replaced and removed photos are deleted.
+- **M4 · Template start:** "Start event" plans the event for today at the template's start time in the local time zone of the server machine; the organizer can change it in the details.
+- **M4 · Library reads are anonymous:** the games and events page is read only until it is unlocked, so the library and event summaries are readable without a session; changing anything and the admin view of an event need the admin session.
+- **M4 · Admin connections:** a live admin connection's session is checked when it joins and whenever its event changes, so after an admin PIN reset it is dropped with the next change of that event (its commands are refused at once).
+- **M4 · Rules are never deleted:** a new version of a game must keep every rule (`rule.deleted`); rules are deactivated instead, so played matches keep their breakdowns. The same check applies when the referee changes the game of an agenda item.
+- **M4 · Team colors:** `#RRGGBB` only (`team.colorInvalid`), as the screen derives its glow and contrast colors from them.
+- **M4 · Time up is the server's:** the referee ends a match with the reason `referee` (the default) or `allFinished`; `timeUp` is only set by the time running out (`request.invalid` otherwise).

@@ -19,6 +19,8 @@ public sealed class EventLifecycleTests
         Assert.Equal("team.nameTaken", Assert.Throws<DomainException>(() => ev.CreateTeam(" team orange ", "#36D399", null)).Code);
         Assert.Equal("team.colorTaken", Assert.Throws<DomainException>(() => ev.CreateTeam("Team Green", "#ff8a3d", null)).Code);
         Assert.Equal("team.nameRequired", Assert.Throws<DomainException>(() => ev.CreateTeam("  ", "#36D399", null)).Code);
+        foreach (var color in new[] { "green", "#36D39", "#36D3990", "36D3990", "#36D39G" })
+            Assert.Equal("team.colorInvalid", Assert.Throws<DomainException>(() => ev.CreateTeam("Team Green", color, null)).Code);
         Assert.Equal("Team Green", ev.CreateTeam(" Team Green ", "#36D399", null).Name);
     }
 
@@ -290,6 +292,57 @@ public sealed class EventLifecycleTests
         Assert.Equal("event.archived", Assert.Throws<DomainException>(() => ev.Archive(At(31))).Code);
         Assert.Equal("event.archived", Assert.Throws<DomainException>(() => ev.RevealWinner(At(32))).Code);
         Assert.Null(ev.WinnerRevealedAt);
+    }
+
+    [Fact]
+    public void Members_take_the_id_the_phone_gave_them()
+    {
+        var (ev, orange, blue) = data.Event();
+        var id = Guid.NewGuid();
+
+        Assert.Equal(id, ev.AddMember(orange.Id, "Fanni", id: id).Id);
+        // Ids are unique in the whole event
+        Assert.Equal("member.idTaken", Assert.Throws<DomainException>(() => ev.AddMember(blue.Id, "Kata", id: id)).Code);
+        Assert.Equal(4, blue.Members.Count);
+    }
+
+    [Fact]
+    public void The_organizer_edits_the_details_and_the_planned_start_until_the_first_match()
+    {
+        var (ev, orange, blue) = data.Event();
+        ev.UpdateDetails("  Winter games ", " Snow ", At(30));
+        Assert.Equal(("Winter games", "Snow", At(30)), (ev.Name, ev.Description, ev.PlannedStart));
+        Assert.Equal("event.nameRequired", Assert.Throws<DomainException>(() => ev.UpdateDetails(" ", "", At(30))).Code);
+
+        ev.ApproveTeam(orange.Id, true);
+        ev.ApproveTeam(blue.Id, true);
+        ev.StartMatch(At(0));
+        ev.UpdateDetails("Winter cup", "", At(30));
+        Assert.Equal("Winter cup", ev.Name);
+        Assert.Equal("event.started", Assert.Throws<DomainException>(() => ev.UpdateDetails("Winter cup", "", At(40))).Code);
+        Assert.Equal(At(30), ev.PlannedStart);
+    }
+
+    [Fact]
+    public void Events_are_removed_and_restored_but_not_while_running()
+    {
+        var (ev, _, _, _) = data.Started();
+        Assert.Equal("event.running", Assert.Throws<DomainException>(ev.Remove).Code);
+        Assert.True(ev.IsActive);
+
+        ev.EndMatch(EndReason.Referee, At(1));
+        ev.Certify(At(2));
+        ev.RemoveItem(ev.Matches.Last().Id);
+        ev.Finish(At(3));
+        ev.Remove();
+        Assert.False(ev.IsActive);
+        ev.Restore();
+        Assert.True(ev.IsActive);
+
+        // Before the first match an event is not running either
+        var (fresh, _, _) = data.Event();
+        fresh.Remove();
+        Assert.False(fresh.IsActive);
     }
 
     [Fact]

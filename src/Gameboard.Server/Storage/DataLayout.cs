@@ -7,7 +7,7 @@ namespace Gameboard.Server.Storage;
 /// <code>
 /// settings.json
 /// games/{id}.json, templates/{id}.json, events/{id}.json
-/// photos/{event id}/{member id}.jpg
+/// photos/{event id}/{photo id}.jpg
 /// certificates/{name}.pfx (or .cer, .crt, .pem, .key)
 /// </code>
 /// </summary>
@@ -24,7 +24,7 @@ public static partial class DataLayout
 
     public static string PhotoFolder(Guid eventId) => $"{Photos}/{eventId}";
 
-    public static string Photo(Guid eventId, Guid memberId) => $"{PhotoFolder(eventId)}/{memberId}.jpg";
+    public static string Photo(Guid eventId, Guid photoId) => $"{PhotoFolder(eventId)}/{photoId}.jpg";
 
     public static string Certificate(string fileName) => $"{Certificates}/{fileName}";
 

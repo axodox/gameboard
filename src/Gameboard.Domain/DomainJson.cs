@@ -21,18 +21,27 @@ public static class DomainJson
     {
         var options = new JsonSerializerOptions(JsonSerializerDefaults.Web)
         {
-            TypeInfoResolver = new DefaultJsonTypeInfoResolver { Modifiers = { SkipComputedProperties } },
             WriteIndented = forFiles,
             // The files are never embedded in HTML, so only what JSON itself requires is escaped ("Gergő", not "Gerg\u0151")
-            Encoder = forFiles ? JavaScriptEncoder.UnsafeRelaxedJsonEscaping : null,
-            // A hand edited "rules": null fails on reading, naming the file, instead of breaking later
-            RespectNullableAnnotations = true,
-            // Hand edited or merged files may not have the agenda item "kind" first
-            AllowOutOfOrderMetadataProperties = true
+            Encoder = forFiles ? JavaScriptEncoder.UnsafeRelaxedJsonEscaping : null
         };
-        options.Converters.Add(new JsonStringEnumConverter(JsonNamingPolicy.CamelCase));
+        Configure(options);
         options.MakeReadOnly();
         return options;
+    }
+
+    /// <summary>
+    /// Applies the domain settings to <paramref name="options"/> (made with <see cref="JsonSerializerDefaults.Web"/>),
+    /// so the API and the live updates send the model the way it is stored.
+    /// </summary>
+    public static void Configure(JsonSerializerOptions options)
+    {
+        options.TypeInfoResolver = new DefaultJsonTypeInfoResolver { Modifiers = { SkipComputedProperties } };
+        // A hand edited "rules": null fails on reading, naming the file, instead of breaking later
+        options.RespectNullableAnnotations = true;
+        // Hand edited or merged files may not have the agenda item "kind" first
+        options.AllowOutOfOrderMetadataProperties = true;
+        options.Converters.Add(new JsonStringEnumConverter(JsonNamingPolicy.CamelCase));
     }
 
     /// <summary>

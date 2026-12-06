@@ -44,6 +44,22 @@ public sealed class AgendaTests
     }
 
     [Fact]
+    public async Task A_match_started_at_schedule_ends_with_the_time_and_stays_ended()
+    {
+        var (ev, _, _, _) = data.Started();
+        ev.EndMatch(EndReason.Referee, At(25));
+        ev.Certify(At(25));
+        ev.SetStartAtSchedule(true, At(26));
+        var match = SecondMatch(ev);
+        var end = At(35) + match.Game.MatchLength;
+
+        // It used to be started again at its scheduled time once ended, over and over (guarded so a regression fails)
+        await Task.Run(() => ev.Advance(end.AddMinutes(1))).WaitAsync(TimeSpan.FromSeconds(10));
+        Assert.Equal((At(35), end, EndReason.TimeUp), (match.State.StartedAt, match.State.EndedAt, match.State.EndReason));
+        Assert.Equal(EventPhase.MatchEnded, ev.Phase(end.AddMinutes(1)));
+    }
+
+    [Fact]
     public void Extending_the_break_moves_the_scheduled_start()
     {
         var (ev, _, _, _) = data.Started();
@@ -214,6 +230,31 @@ public sealed class AgendaTests
         Assert.NotSame(tuned, added.Game);
         Assert.Equal("agenda.notMatch", Assert.Throws<DomainException>(() => ev.UpdateMatchGame(addedBreak.Id, tuned)).Code);
         Assert.Throws<DomainException>(() => ev.AddBreak(TimeSpan.Zero));
+
+        // Rules of the match's copy are switched off, never deleted
+        var withoutRule = added.Game.Clone();
+        withoutRule.Rules.RemoveAt(0);
+        Assert.Equal("rule.deleted", Assert.Throws<DomainException>(() => ev.UpdateMatchGame(added.Id, withoutRule)).Code);
+    }
+
+    [Fact]
+    public void New_items_take_the_id_the_draft_gave_them()
+    {
+        var (ev, orange, _, first) = data.Started();
+        var matchId = Guid.NewGuid();
+        var breakId = Guid.NewGuid();
+        var replayId = Guid.NewGuid();
+
+        Assert.Equal(matchId, ev.AddMatch(data.Platformer(), matchId).Id);
+        Assert.Equal(breakId, ev.AddBreak(TimeSpan.FromMinutes(5), breakId).Id);
+        Assert.Equal("agenda.idTaken", Assert.Throws<DomainException>(() => ev.AddBreak(TimeSpan.FromMinutes(5), matchId)).Code);
+        Assert.Equal("agenda.idTaken", Assert.Throws<DomainException>(() => ev.AddMatch(data.Platformer(), breakId)).Code);
+
+        ev.EndMatch(EndReason.Referee, At(5));
+        ev.Certify(At(6));
+        Assert.Equal("agenda.idTaken", Assert.Throws<DomainException>(() => ev.ReplayMatch(first.Id, matchId)).Code);
+        Assert.True(first.IsActive); // a rejected replay changes nothing
+        Assert.Equal(replayId, ev.ReplayMatch(first.Id, replayId).Id);
     }
 
     [Fact]
@@ -286,7 +327,7 @@ public sealed class AgendaTests
         var template = data.Template();
         template.Agenda.Insert(0, new Templates.TemplateItem { BreakDuration = TimeSpan.FromMinutes(5) });
         var ev = template.StartEvent(At(-60), T0);
-        foreach (var name in new[] { "Orange", "Blue" }) ev.ApproveTeam(ev.CreateTeam(name, name, null).Id, true);
+        foreach (var (name, color) in new[] { ("Orange", "#FF8A3D"), ("Blue", "#3DA5FF") }) ev.ApproveTeam(ev.CreateTeam(name, color, null).Id, true);
 
         ev.StartMatch(At(-5));
         Assert.Equal((At(-5), At(-5)), (FirstBreak(ev).StartedAt, FirstBreak(ev).EndedAt));

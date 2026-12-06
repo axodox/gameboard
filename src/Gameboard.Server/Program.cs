@@ -1,4 +1,7 @@
+using Gameboard.Domain;
+using Gameboard.Server.Api;
 using Gameboard.Server.Events;
+using Gameboard.Server.Live;
 using Gameboard.Server.Security;
 using Gameboard.Server.Storage;
 
@@ -10,8 +13,21 @@ builder.Services.AddSingleton(services => new DataStore(
     builder.Configuration.GetValue("Storage:DataFolder", DataStore.DefaultFolder),
     services.GetRequiredService<TimeProvider>(),
     services.GetRequiredService<ILogger<DataStore>>()));
+builder.Services.AddSingleton<LiveUpdates>();
+builder.Services.AddSingleton<IEventPublisher>(services => services.GetRequiredService<LiveUpdates>());
 builder.Services.AddSingleton<EventService>();
+builder.Services.AddSingleton<EventCommands>();
+builder.Services.AddSingleton<MemberPhotos>();
+builder.Services.AddSingleton<Library>();
+builder.Services.AddHostedService<Ticker>();
 builder.Services.AddGameboardSecurity();
+builder.Services.AddSignalR().AddJsonProtocol(options => DomainJson.Configure(options.PayloadSerializerOptions));
+// The API sends and reads the model the way it is stored; a body without a required property is a bad request
+builder.Services.ConfigureHttpJsonOptions(options =>
+{
+    DomainJson.Configure(options.SerializerOptions);
+    options.SerializerOptions.RespectRequiredConstructorParameters = true;
+});
 builder.WebHost.UseGameboardHttps();
 
 var app = builder.Build();
@@ -30,5 +46,9 @@ app.UseAuthorization();
 
 app.MapGet("/", () => "Hello World!");
 app.MapSecurityEndpoints();
+app.MapAdminEndpoints();
+app.MapTeamEndpoints();
+app.MapRefereeEndpoints();
+app.MapHub<EventHub>(EventHub.Path);
 
 app.Run();

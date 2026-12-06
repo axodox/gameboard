@@ -9,7 +9,7 @@ namespace Gameboard.Server.Security;
 /// A random id the phone keeps in its storage: signing in again from the same phone keeps its session
 /// (see <see cref="SessionService.StartSession"/>).
 /// </param>
-public sealed record PinRequest(string? Pin, Guid? DeviceId = null);
+public sealed record PinRequest(string? Pin = null, Guid? DeviceId = null);
 
 public sealed record PinStatus(bool IsSet);
 
