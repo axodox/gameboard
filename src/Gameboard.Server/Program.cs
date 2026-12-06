@@ -1,3 +1,5 @@
+using Gameboard.Server.Events;
+using Gameboard.Server.Security;
 using Gameboard.Server.Storage;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -8,6 +10,9 @@ builder.Services.AddSingleton(services => new DataStore(
     builder.Configuration.GetValue("Storage:DataFolder", DataStore.DefaultFolder),
     services.GetRequiredService<TimeProvider>(),
     services.GetRequiredService<ILogger<DataStore>>()));
+builder.Services.AddSingleton<EventService>();
+builder.Services.AddGameboardSecurity();
+builder.WebHost.UseGameboardHttps();
 
 var app = builder.Build();
 
@@ -15,7 +20,13 @@ var app = builder.Build();
 var store = app.Services.GetRequiredService<DataStore>();
 await store.LoadAsync();
 app.Logger.LogInformation("Data folder: {Folder}", store.Folder);
+await app.InitializeSecurityAsync();
+
+app.UseExceptionHandler();
+app.UseAuthentication();
+app.UseAuthorization();
 
 app.MapGet("/", () => "Hello World!");
+app.MapSecurityEndpoints();
 
 app.Run();

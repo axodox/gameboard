@@ -85,12 +85,14 @@ Pure C# in `Gameboard.Domain`. Methods take the current time as a parameter, so 
 
 ## M3 · Security and sessions
 
-- [ ] 3.1 PIN hashing (PBKDF2), minimum 6 digits, attempt limit and lockout.
-- [ ] 3.2 Sessions: a signed token per device; one active session per team and for the referee (signing in revokes the other); admin PIN for editing.
-- [ ] 3.3 PIN reset by the organizer (team, referee), first-run admin PIN, admin PIN reset from the desktop.
-- [ ] 3.4 Self-signed root certificate (long lived) and the server certificate signed by it.
+- [x] 3.1 PIN hashing (PBKDF2), minimum 6 digits, attempt limit and lockout.
+- [x] 3.2 Sessions: a signed token per device; one active session per team and for the referee (signing in revokes the other); admin PIN for editing.
+- [x] 3.3 PIN reset by the organizer (team, referee), first-run admin PIN, admin PIN reset from the desktop.
+- [x] 3.4 Self-signed root certificate (long lived) and the server certificate signed by it.
 
 Tests: wrong PINs lock out, a second sign in revokes the first session, reset lets the next phone set a PIN, admin endpoints need the admin session, certificate chain validates.
+
+Also checked against the running server: curl and OpenSSL over the LAN address with only the exported root trusted, and Chromium (Edge) phone contexts driving every sign in workflow (two phones, lockout, offline, reset, double tap).
 
 ## M4 · Server API and live updates
 
@@ -182,3 +184,9 @@ Open points decided during the implementation (sensible defaults, change them if
 - **M2 · Import limits:** at most 64 MB per file and 1 GB in all (uncompressed sizes, checked before anything is written); photos and documents are far smaller. Certificate files are limited to `.pfx`, `.cer`, `.crt`, `.pem` and `.key`.
 - **M2 · Validation on load:** documents are checked for JSON syntax, ids and null where the model does not allow it. Domain rules (`Game.Validate`, `EventTemplate.Validate`) are not run on load: they apply to commands, and a draft saved by a later module (e.g. a template without matches yet) must not stop the server from starting.
 - **M2 · Archived events:** besides the time based transitions, revealing the winner and reordering members are refused after archiving (`event.archived`); member order also cannot change once the event is finished.
+- **M3 · PIN rules:** 6 to 12 digits (0-9 only). After 5 wrong PINs in a row, signing in to the same team, referee or admin is locked for 1 minute, whichever phone tries (an attacker could otherwise switch phones); the count starts again afterwards. Counts are kept in memory, a restart clears them. Setting a PIN (first run, after a reset) has no attempt limit, as anyone may do it then by design.
+- **M3 · Session tokens:** HMAC-SHA256 signed tokens (session key in `settings.json`, exported with the data), no expiry: phones must stay signed in for the whole event, and the session check (current session id, admin PIN stamp) revokes them. "Lock" on the admin page only forgets the token in the browser.
+- **M3 · Device id:** sign in requests may carry a `deviceId` (a random id kept in the phone's local storage), which becomes the session id. The same phone signing in again (double tap, retry after a lost answer, second tab) keeps its session; another phone still signs it out. Without it every sign in starts a new session.
+- **M3 · Session errors:** `401 session.required` (no token), `session.invalid` (not signed by this server), `session.revoked` ("Signed in on another phone"), `session.ended` (PIN reset, team or event removed, admin PIN reset: sign in from the start), `403 session.forbidden` (another role or event). `DomainException` codes ending in `.notFound` are `404`, the others `400`.
+- **M3 · HTTPS only:** the website listens on the port of `settings.json` (default 7100) with HTTPS only, on every address; the launch profile no longer sets addresses. The root is valid for 20 years and recreated only when it expired; the server certificate (397 days, RSA 2048) is created when the first connection comes in, for `localhost`, the machine name and the addresses the machine has at that moment (an address gained later needs a restart). A damaged `root.pfx` stops the start with its name rather than being replaced, as the phones trust it.
+- **M3 · Commands on copies:** `EventService.UpdateAsync` runs every command on a copy of the event under the event's lock, and writes it only if it changed. M4 adds `Advance(now)` and the push of the changes.

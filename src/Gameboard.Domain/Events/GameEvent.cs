@@ -42,6 +42,9 @@ public sealed class GameEvent
     /// <summary>Null until the first phone opening the referee link sets it (or after the organizer reset it).</summary>
     public string? RefereePinHash { get; set; }
 
+    /// <summary>The one signed in referee phone, null when none is (a PIN reset signs it out).</summary>
+    public Guid? RefereeSessionId { get; set; }
+
     public List<Team> Teams { get; set; } = [];
     public List<AgendaItem> Agenda { get; set; } = [];
 

@@ -26,6 +26,8 @@ public static partial class DataLayout
 
     public static string Photo(Guid eventId, Guid memberId) => $"{PhotoFolder(eventId)}/{memberId}.jpg";
 
+    public static string Certificate(string fileName) => $"{Certificates}/{fileName}";
+
     /// <summary>
     /// True for the files which belong to the data. Temporary files of interrupted writes (<c>x.new.json</c>) and
     /// anything else (stray files, <c>..</c> or rooted paths in an imported zip) are not.

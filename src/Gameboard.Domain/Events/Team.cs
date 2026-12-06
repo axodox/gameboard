@@ -28,6 +28,9 @@ public sealed class Team
     /// <summary>Null after the organizer reset it: the next phone picking the team sets a new one.</summary>
     public string? PinHash { get; set; }
 
+    /// <summary>The one signed in team phone, null when none is (a PIN reset signs it out).</summary>
+    public Guid? SessionId { get; set; }
+
     public bool IsApproved { get; set; }
 
     /// <summary>Member order is the hot seat order, spies go in reverse order.</summary>

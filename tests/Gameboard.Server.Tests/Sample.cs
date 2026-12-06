@@ -55,7 +55,9 @@ public static class Sample
     {
         var ev = Template(game ?? Game()).StartEvent(T0.AddHours(-1), T0);
         ev.RefereePinHash = "referee-hash";
+        ev.RefereeSessionId = Guid.NewGuid();
         var orange = ev.CreateTeam("Team Orange", "#FF8A3D", "orange-hash");
+        orange.SessionId = Guid.NewGuid();
         ev.AddMember(orange.Id, "Anna", "anna.jpg", photoConsent: true);
         ev.AddMember(orange.Id, "Bence");
         ev.AddMember(orange.Id, "Csaba");

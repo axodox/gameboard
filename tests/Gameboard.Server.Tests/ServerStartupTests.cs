@@ -35,14 +35,15 @@ public sealed class ServerStartupTests : IDisposable
             var loaded = server.Services.GetRequiredService<DataStore>();
             Assert.Equal(temp.Data, loaded.Folder);
             Assert.Equal(game.Name, loaded.Games.Find(game.Id)!.Name);
-            Assert.Equal([$"games/{game.Id}.json", "settings.json"], temp.Files("data"));
+            Assert.Equal(["certificates/root.pfx", $"games/{game.Id}.json", "settings.json"], temp.Files("data"));
 
             // The data folder is locked while the server runs
             var time = new FakeTimeProvider();
             await Assert.ThrowsAsync<DataFolderInUseException>(() => time.Complete(DataStore.ImportAsync(new MemoryStream(), temp.Data, time)));
         }
 
-        // Stopping the server unlocks it
+        // Stopping the server unlocks it (the app disposes its services on its own thread, shortly after the factory)
+        await GameboardServer.WaitForUnlockAsync(temp);
         using var restarted = new DataStore(temp.Data, new FakeTimeProvider());
         await restarted.LoadAsync();
         Assert.NotNull(restarted.Games.Find(game.Id));

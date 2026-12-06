@@ -25,6 +25,7 @@ public sealed class DataStore : IDisposable
     private readonly FileRetry retry;
     private readonly TimeProvider time;
     private readonly Func<string, string> nameOf;
+    private readonly SemaphoreSlim settingsGate = new(1, 1);
     private volatile AppSettings settings = new();
     private FileStream? folderLock;
 
@@ -89,6 +90,32 @@ public sealed class DataStore : IDisposable
 
     public Task SaveSettingsAsync(AppSettings value) =>
         files.WriteAsync(PathOf(DataLayout.Settings), StoredJson.Serialize(value), () => settings = value);
+
+    /// <summary>
+    /// Saves the settings <paramref name="change"/> makes of the current ones. Updates run one at a time, so two of
+    /// them (setting the admin PIN in two browsers) cannot both start from the same settings.
+    /// If <paramref name="change"/> throws, nothing is saved.
+    /// </summary>
+    public async Task UpdateSettingsAsync(Func<AppSettings, AppSettings> change)
+    {
+        await settingsGate.WaitAsync();
+        try
+        {
+            await SaveSettingsAsync(change(settings));
+        }
+        finally
+        {
+            settingsGate.Release();
+        }
+    }
+
+    /// <summary>A file of the <see cref="DataLayout.Certificates"/> folder, null if there is none.</summary>
+    public Task<byte[]?> ReadCertificateAsync(string fileName) => files.ReadAsync(PathOf(DataLayout.Certificate(fileName)));
+
+    public Task SaveCertificateAsync(string fileName, byte[] content) => files.WriteAsync(PathOf(DataLayout.Certificate(fileName)), content);
+
+    /// <summary>The full path of a certificate file (errors name it).</summary>
+    public string CertificatePath(string fileName) => PathOf(DataLayout.Certificate(fileName));
 
     /// <summary>
     /// Writes a zip of the data folder to <paramref name="destination"/>. Each file is read under its lock, so a file
