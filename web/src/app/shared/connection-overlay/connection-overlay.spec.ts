@@ -8,6 +8,11 @@ import { Audience, ConnectionOverlay } from './connection-overlay';
 /** The signals of a live connection the popups read. */
 class FakeLive {
   readonly state = signal<LiveState>('connected');
+  readonly lookingAgain = signal(false);
+  retries = 0;
+  retryNow(): void {
+    this.retries++;
+  }
   readonly attempt = signal(0);
   readonly retryIn = signal<number | null>(null);
   readonly endedCode = signal<string | null>(null);
@@ -18,13 +23,14 @@ class FakeLive {
   providers: [{ provide: LiveConnection, useClass: FakeLive }],
   template: `<app-connection-overlay
     [audience]="audience()"
-    teamName="Team Orange"
+    [teamName]="teamName()"
     (signInAgain)="signIns = signIns + 1"
   />`,
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 class Host {
   readonly audience = signal<Audience>('team');
+  readonly teamName = signal('Team Orange');
   signIns = 0;
 }
 
@@ -97,6 +103,14 @@ describe('ConnectionOverlay', () => {
     expect(text('#live-text')).toContain('Team Orange was opened on another phone');
     element.querySelector<HTMLButtonElement>('button.action')!.click();
     expect(fixture.componentInstance.signIns).toBe(1);
+
+    // Without the name of the team (a phone which never got its view)
+    fixture.componentInstance.teamName.set('');
+    await fixture.whenStable();
+    expect(text('#live-text')).toMatch(/^This team was opened on another phone/);
+    TestBed.inject(I18n).use('hu');
+    await fixture.whenStable();
+    expect(text('#live-text')).toMatch(/^A csapatot megnyitották egy másik telefonon/);
   });
 
   it('tells the referee phone that it was signed in on another phone', async () => {
@@ -109,7 +123,7 @@ describe('ConnectionOverlay', () => {
     await show('ended', { code: 'session.ended' });
     expect(text('#live-title')).toBe('Signed out');
     expect(text('#live-text')).toContain('reset the team PIN');
-    await show('ended', { code: 'session.invalid', audience: 'referee' });
+    await show('ended', { code: 'session.ended', audience: 'referee' });
     expect(text('#live-text')).toContain('reset the referee PIN');
     // Admin sessions are not limited to one browser: any end is the admin PIN reset
     await show('ended', { code: 'session.revoked', audience: 'admin' });
@@ -117,10 +131,29 @@ describe('ConnectionOverlay', () => {
     expect(text('button.action')).toBe('Sign in again');
   });
 
-  it('tells that the event was removed, with the way back where there is one', async () => {
+  it('says that a session which is not valid here needs a new sign in', async () => {
+    for (const code of ['session.invalid', 'session.forbidden']) {
+      await show('ended', { code });
+      expect(text('#live-title')).toBe('Signed out');
+      expect(text('#live-text')).toBe(
+        'This sign in is not valid for this event on this server. Sign in again.',
+      );
+      expect(text('button.action')).toBe('Sign in again');
+    }
+  });
+
+  it('tells that the event was removed, with Try again and the way back where there is one', async () => {
     await show('ended', { code: 'event.notFound' });
     expect(text('#live-title')).toBe('Event not found');
-    expect(element.querySelector('.action')).toBeNull();
+    expect(element.querySelector('svg circle')).not.toBeNull();
+    expect(element.querySelector('a.action')).toBeNull();
+    const retry = element.querySelector<HTMLButtonElement>('button.action')!;
+    expect(retry.textContent?.trim()).toBe('Try again');
+    retry.click();
+    expect(live.retries).toBe(1);
+    live.lookingAgain.set(true);
+    await fixture.whenStable();
+    expect(retry.disabled).toBe(true);
 
     await show('ended', { code: 'event.notFound', audience: 'admin' });
     expect(element.querySelector('a.action')?.getAttribute('href')).toBe('/admin');
@@ -128,5 +161,12 @@ describe('ConnectionOverlay', () => {
     await show('ended', { code: 'request.invalid', audience: 'screen' });
     expect(text('#live-title')).toBe('Event not found');
     expect(text('a.action')).toBe('Games and events');
+    expect(text('button.action')).toBe('Try again');
+  });
+
+  it('shows a phone for the ended sessions', async () => {
+    await show('ended', { code: 'session.revoked' });
+    expect(element.querySelector('svg rect')).not.toBeNull();
+    expect(element.querySelector('svg circle')).toBeNull();
   });
 });

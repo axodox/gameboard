@@ -195,3 +195,18 @@ export async function renameEvent(baseURL: string, event: TestEvent, name: strin
   );
   await client.dispose();
 }
+
+/** Removes the event as the organizer, or restores it. */
+export async function setEventRemoved(
+  baseURL: string,
+  event: TestEvent,
+  removed: boolean,
+): Promise<void> {
+  const client = await api(baseURL);
+  const headers = { Authorization: `Bearer ${event.adminToken}` };
+  const path = `/api/admin/events/${event.eventId}`;
+  await ok(
+    removed ? client.delete(path, { headers }) : client.post(`${path}/restore`, { headers }),
+  );
+  await client.dispose();
+}

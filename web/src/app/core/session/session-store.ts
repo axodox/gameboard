@@ -35,10 +35,27 @@ export class SessionStore {
     this.storage.set(key(role, eventId), token);
   }
 
+  /**
+   * The name of the team signed in on this phone, as it was last seen: "Signed in on another phone" names it also
+   * when the phone opens the page with a session which was revoked meanwhile (and gets no view to read it from).
+   */
+  teamName(eventId: string): string | null {
+    return this.storage.get(nameKey(eventId));
+  }
+
+  saveTeamName(eventId: string, name: string): void {
+    this.storage.set(nameKey(eventId), name);
+  }
+
   /** Forgets the sign in (signed out, or the session ended on the server). */
   forget(role: SessionRole, eventId?: string): void {
     this.storage.remove(key(role, eventId));
+    if (role === 'team') this.storage.remove(nameKey(eventId!));
   }
+}
+
+function nameKey(eventId: string): string {
+  return `${key('team', eventId)}.name`;
 }
 
 function key(role: SessionRole, eventId: string | undefined): string {

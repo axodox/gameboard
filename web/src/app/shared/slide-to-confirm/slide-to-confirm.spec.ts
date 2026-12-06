@@ -9,6 +9,7 @@ import { SlideToConfirm } from './slide-to-confirm';
     color="#FF8A3D"
     [direction]="direction()"
     [disabled]="disabled()"
+    [busy]="busy()"
     [(done)]="done"
   />`,
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -16,6 +17,7 @@ import { SlideToConfirm } from './slide-to-confirm';
 class Host {
   readonly direction = signal<'right' | 'left'>('right');
   readonly disabled = signal(false);
+  readonly busy = signal(false);
   readonly done = signal(false);
 }
 
@@ -36,7 +38,10 @@ describe('SlideToConfirm', () => {
     });
     vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(300);
     vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(48);
-    vi.spyOn(HTMLElement.prototype, 'offsetLeft', 'get').mockReturnValue(3);
+    // A right slider's knob is 3 px from the left end, a left slider's 3 px from the right end
+    vi.spyOn(HTMLElement.prototype, 'offsetLeft', 'get').mockImplementation(() =>
+      host.direction() === 'left' ? 300 - 48 - 3 : 3,
+    );
     fixture = TestBed.createComponent(Host);
     host = fixture.componentInstance;
     await fixture.whenStable();
@@ -129,9 +134,49 @@ describe('SlideToConfirm', () => {
     pointer('pointerdown', 280);
     pointer('pointerup', 280 + travel);
     expect(host.done()).toBe(false);
+    // The knob starts at the right end, and has the same way to go
+    pointer('pointerdown', 280);
+    pointer('pointermove', 270);
+    await fixture.whenStable();
+    expect(value()).toBe('4');
+    pointer('pointerup', 280 - travel / 2);
+    expect(host.done()).toBe(false);
     pointer('pointerdown', 280);
     pointer('pointerup', 280 - travel);
     expect(host.done()).toBe(true);
+  });
+
+  it('goes back when it is disabled while dragged', async () => {
+    pointer('pointerdown', 20);
+    pointer('pointermove', 20 + travel / 2);
+    host.disabled.set(true);
+    await fixture.whenStable();
+    pointer('pointermove', 20 + travel);
+    await fixture.whenStable();
+    expect(value()).toBe('0');
+    expect(knob.classList.contains('dragging')).toBe(false);
+
+    host.disabled.set(false);
+    await fixture.whenStable();
+    pointer('pointerdown', 20);
+    host.disabled.set(true);
+    await fixture.whenStable();
+    pointer('pointerup', 20 + travel);
+    expect(host.done()).toBe(false);
+    expect(value()).toBe('0');
+  });
+
+  it('says that the confirmed action is being sent', async () => {
+    host.busy.set(true);
+    key('End');
+    await fixture.whenStable();
+    expect(text()).toBe('Sending…');
+    expect(knob.querySelector('.spinner')).not.toBeNull();
+
+    host.busy.set(false);
+    await fixture.whenStable();
+    expect(text()).toBe('Confirmed');
+    expect(knob.querySelector('.spinner')).toBeNull();
   });
 
   it('does nothing while disabled', async () => {

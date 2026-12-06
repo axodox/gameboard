@@ -87,4 +87,76 @@ describe('ConfirmSheet', () => {
     expect(element.querySelector('[role=slider]')?.getAttribute('aria-valuenow')).toBe('0');
     expect(cancelButton().disabled).toBe(false);
   });
+
+  it('says that the action is being sent instead of confirmed', async () => {
+    const step = deferred<void>();
+    void open(() => step.promise);
+    await fixture.whenStable();
+    slide();
+    await fixture.whenStable();
+    expect(element.querySelector('.text')?.textContent?.trim()).toBe('Sending…');
+    step.resolve();
+  });
+
+  describe('focus', () => {
+    let opener: HTMLButtonElement;
+    const knob = () => element.querySelector<HTMLElement>('[role=slider]')!;
+    const tab = (shiftKey = false, key = 'Tab') => {
+      const event = new KeyboardEvent('keydown', {
+        key,
+        shiftKey,
+        bubbles: true,
+        cancelable: true,
+      });
+      document.activeElement!.dispatchEvent(event);
+      return event.defaultPrevented;
+    };
+
+    beforeEach(() => {
+      opener = document.createElement('button');
+      document.body.append(opener);
+      opener.focus();
+    });
+
+    afterEach(() => opener.remove());
+
+    it('moves into the sheet when it opens, and back to the opener when it closes', async () => {
+      await open();
+      expect(document.activeElement).toBe(cancelButton());
+      confirmation.cancel();
+      await fixture.whenStable();
+      expect(document.activeElement).toBe(opener);
+    });
+
+    it('stays inside the open sheet with Tab and Shift+Tab', async () => {
+      expect(tab()).toBe(false);
+      await open();
+      // Cancel, then the knob, then round again
+      expect(tab()).toBe(false);
+      knob().focus();
+      expect(tab()).toBe(true);
+      expect(document.activeElement).toBe(cancelButton());
+      expect(tab(true)).toBe(true);
+      expect(document.activeElement).toBe(knob());
+      expect(tab(true)).toBe(false);
+      expect(tab(false, 'a')).toBe(false);
+
+      // From the page behind, Tab comes back to the sheet
+      opener.focus();
+      expect(tab()).toBe(true);
+      expect(document.activeElement).toBe(cancelButton());
+    });
+
+    it('keeps the focus where it is while the action runs', async () => {
+      const step = deferred<void>();
+      void open(() => step.promise);
+      await fixture.whenStable();
+      knob().focus();
+      slide();
+      await fixture.whenStable();
+      expect(tab()).toBe(true);
+      expect(document.activeElement).toBe(knob());
+      step.resolve();
+    });
+  });
 });

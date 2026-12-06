@@ -1,5 +1,5 @@
 import { DOCUMENT } from '@angular/common';
-import { computed, effect, inject, Injectable, signal } from '@angular/core';
+import { computed, DestroyRef, effect, inject, Injectable, signal } from '@angular/core';
 import { ApiError } from '../api/api-error';
 import { DeviceStorage } from '../storage/device-storage';
 import { formatClock, formatNumber, formatSigned, formatTimeOfDay } from './format';
@@ -25,7 +25,7 @@ export function isLanguage(value: unknown): value is Language {
  * The language of the UI, switched at runtime: every text and number on the page follows it at once. The choice
  * of the device is remembered (the phone sign in pages and the games and events page have the EN / HU toggle);
  * without one the default of the settings window applies (`initialize`). The big screen follows the choice made in
- * the same browser, as it is the same device.
+ * the same browser, as it is the same device, also when it is made in another tab or window meanwhile.
  */
 @Injectable({ providedIn: 'root' })
 export class I18n {
@@ -38,8 +38,15 @@ export class I18n {
   private readonly plurals = computed(() => new Intl.PluralRules(this.locale()));
 
   constructor() {
-    const root = inject(DOCUMENT).documentElement;
-    effect(() => (root.lang = this.current()));
+    const document = inject(DOCUMENT);
+    effect(() => (document.documentElement.lang = this.current()));
+    // Another tab of the browser switched the language (this tab's own changes raise no storage event)
+    const window = document.defaultView!;
+    const switched = (event: StorageEvent) => {
+      if (event.key === storageKey && isLanguage(event.newValue)) this.current.set(event.newValue);
+    };
+    window.addEventListener('storage', switched);
+    inject(DestroyRef).onDestroy(() => window.removeEventListener('storage', switched));
   }
 
   /** The language the device picked before, null without a choice. */

@@ -1,3 +1,4 @@
+import { DOCUMENT } from '@angular/common';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -16,8 +17,9 @@ export const pinMaxLength = 12;
 
 /**
  * The numeric keypad of the sign in pages (team and referee PINs). It edits `pin`; a physical keyboard works too
- * (digits, Backspace, Enter for `submitted`), unless a text field has the focus. The page shows the digits with
- * `app-pin-dots` and puts the keypad with its submit button in the fixed footer.
+ * (digits, Backspace, Enter for `submitted`), unless a text field has the focus or a modal dialog (the confirmation
+ * sheet, a connection popup) is open. The page shows the digits with `app-pin-dots` and puts the keypad with its
+ * submit button in the fixed footer. On a phone held sideways the keys go in two rows, so the PIN stays in view.
  */
 @Component({
   selector: 'app-pin-keypad',
@@ -87,11 +89,22 @@ export const pinMaxLength = 12;
         height: 52px;
       }
     }
+    @media (max-height: 480px) and (orientation: landscape) {
+      :host {
+        grid-template-columns: repeat(6, minmax(0, 1fr));
+        gap: 8px;
+      }
+      button {
+        height: 44px;
+        font-size: 22px;
+      }
+    }
   `,
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class PinKeypad {
   protected readonly i18n = inject(I18n);
+  private readonly document = inject(DOCUMENT);
   readonly pin = model('');
   readonly disabled = input(false);
   readonly submitted = output<void>();
@@ -111,6 +124,7 @@ export class PinKeypad {
     const target = event.target as HTMLElement | null;
     if (
       target?.closest('input, textarea, select, [contenteditable]') ||
+      this.document.querySelector('[aria-modal="true"]') ||
       event.ctrlKey ||
       event.metaKey ||
       event.altKey

@@ -45,7 +45,7 @@ public sealed class LiveUpdates(IHubContext<EventHub> hub, SessionCheck sessions
             foreach (var (connectionId, follower) in followers.Where(f => f.Value.Subscription.EventId == ev.Id).ToList())
             {
                 var subscription = follower.Subscription;
-                var error = !ev.IsActive ? "event.notFound" : subscription.Session is { } session ? sessions.Check(session) : null;
+                var error = !ev.IsActive ? EventService.NotFoundCode : subscription.Session is { } session ? sessions.Check(session) : null;
                 if (error is not null)
                 {
                     // The last message of the connection: it is not following the event any more

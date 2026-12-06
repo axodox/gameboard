@@ -15,7 +15,8 @@ public sealed record ClientSettings(Language DefaultLanguage);
 /// </summary>
 /// <remarks>
 /// The files come from the folder of the <see cref="RootSetting"/> setting (relative to the content root), by default
-/// <c>wwwroot</c>, where publishing puts the build. Development points it at <c>web/dist</c>; with the Angular dev
+/// <c>wwwroot</c>, where publishing puts the build. Other addresses opened in the browser get the app with <c>404</c>
+/// (its "Page not found"). Development points it at <c>web/dist</c>; with the Angular dev
 /// server (<c>npm start</c> in <c>web/</c>), that one serves the app and passes the API calls on to this server.
 /// </remarks>
 public static class WebApp
@@ -49,6 +50,31 @@ public static class WebApp
         app.UseStaticFiles(options);
         // A catch-all parameter is optional, so "/screen/{**path}" also matches "/screen"
         foreach (var route in Routes) app.MapFallbackToFile($"/{route}/{{**path}}", IndexFile, options);
+        app.Use((context, next) => ServePageNotFound(context, next, files.GetFileInfo(IndexFile)));
+    }
+
+    /// <summary>
+    /// A mistyped address opened in the browser (no endpoint, no file) gets the app with <c>404</c>, which shows its
+    /// "Page not found". The API, the hub, files and requests which do not ask for a page keep their problems, so a
+    /// wrong API call or a missing script is never answered with HTML. An address with an endpoint (an API call
+    /// which found nothing) has written its own answer.
+    /// </summary>
+    private static async Task ServePageNotFound(HttpContext context, Func<Task> next, IFileInfo index)
+    {
+        await next();
+        var request = context.Request;
+        if (context.Response.StatusCode != StatusCodes.Status404NotFound
+            || context.GetEndpoint() is not null
+            || !(HttpMethods.IsGet(request.Method) || HttpMethods.IsHead(request.Method))
+            || request.Path.StartsWithSegments("/api")
+            || request.Path.StartsWithSegments("/hubs")
+            || Path.HasExtension(request.Path.Value)
+            || !request.GetTypedHeaders().Accept.Any(type => type.MediaType.Equals("text/html", StringComparison.OrdinalIgnoreCase)))
+            return;
+
+        context.Response.ContentType = "text/html";
+        context.Response.Headers[HeaderNames.CacheControl] = "no-cache";
+        await context.Response.SendFileAsync(index);
     }
 
     /// <summary>

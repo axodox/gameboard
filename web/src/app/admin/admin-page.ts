@@ -47,7 +47,7 @@ import { LanguageToggle } from '../shared/language-toggle/language-toggle';
               @for (team of event.teams; track team.id) {
                 <span class="team">
                   <span class="dot" [style.background]="team.color"></span>
-                  {{ team.name }}
+                  <span class="name">{{ team.name }}</span>
                   @if (team.total !== null) {
                     <b class="num">{{ team.total | num }}</b>
                   }
@@ -135,8 +135,16 @@ import { LanguageToggle } from '../shared/language-toggle/language-toggle';
       display: flex;
       align-items: center;
       gap: 6px;
+      min-width: 0;
+    }
+    /* Names of up to 40 characters without a space break anywhere rather than run off the card */
+    .name,
+    h3 {
+      min-width: 0;
+      overflow-wrap: anywhere;
     }
     .dot {
+      flex: none;
       width: 10px;
       height: 10px;
       border-radius: 50%;

@@ -2,7 +2,7 @@ import { DOCUMENT } from '@angular/common';
 import { computed, DestroyRef, inject, Injectable, signal } from '@angular/core';
 import { EventView, JoinResult, ViewRole } from '../api/models';
 import { Clock } from '../time/clock';
-import { Hub, HUB_FACTORY } from './hub';
+import { Hub, HUB_FACTORY, serverTimeoutMs } from './hub';
 
 /**
  * - `idle`: not started (or stopped).
@@ -10,7 +10,8 @@ import { Hub, HUB_FACTORY } from './hub';
  * - `connected`: following the event.
  * - `reconnecting`: the connection was lost (or never came up): waiting for the next attempt, or trying.
  * - `ended`: the server stopped this connection for good (`endedCode`): signed in on another phone, the session
- *   ended, the event was removed. Only starting again (after signing in again) helps.
+ *   ended, the event was removed. Only starting again (after signing in again) helps; a removed event is looked
+ *   for again now and then, as the organizer may restore it.
  */
 export type LiveState = 'idle' | 'connecting' | 'connected' | 'reconnecting' | 'ended';
 
@@ -18,6 +19,12 @@ export type LiveState = 'idle' | 'connecting' | 'connected' | 'reconnecting' | '
 export function reconnectDelay(attempt: number): number {
   return Math.min(1000 * 2 ** (attempt - 1), 10_000);
 }
+
+/** How long connecting and joining may take before the attempt counts as lost (a server which does not answer). */
+export const joinTimeoutMs = serverTimeoutMs;
+
+/** How often a page whose event was not found looks for it again. */
+export const lookAgainMs = 10_000;
 
 /**
  * Whether `view` is newer than `than`: a higher version, or of equal versions (a phase which changed with time
@@ -57,6 +64,7 @@ export class LiveConnection {
   private readonly retryAt = signal<number | null>(null);
   private readonly now = signal(0);
   private readonly ended = signal<string | null>(null);
+  private readonly looking = signal(false);
 
   /** The newest view, null until the first one arrives (it stays while reconnecting). */
   readonly view = this.latest.asReadonly();
@@ -70,6 +78,8 @@ export class LiveConnection {
   });
   /** Why the server ended the connection (`session.revoked`, `session.ended`, `event.notFound`, …). */
   readonly endedCode = this.ended.asReadonly();
+  /** Looking for a removed event again (`retryNow`), while the state stays `ended`. */
+  readonly lookingAgain = this.looking.asReadonly();
 
   private target: Target | null = null;
   private hub: Hub | null = null;
@@ -77,6 +87,7 @@ export class LiveConnection {
   private fresh = true;
   private offset = 0;
   private retryTimer?: ReturnType<typeof setTimeout>;
+  private joinTimer?: ReturnType<typeof setTimeout>;
   private countdown?: ReturnType<typeof setInterval>;
 
   constructor() {
@@ -118,9 +129,11 @@ export class LiveConnection {
     this.closeHub();
   }
 
-  /** Tries to reconnect now instead of at the end of the wait. */
+  /** Tries to reconnect (or to find a removed event) now instead of at the end of the wait. */
   retryNow(): void {
-    if (this.currentState() === 'reconnecting' && this.hub === null) void this.connect();
+    if (this.hub === null && (this.currentState() === 'reconnecting' || this.eventGone())) {
+      void this.connect();
+    }
   }
 
   /**
@@ -132,6 +145,7 @@ export class LiveConnection {
     this.ended.set(code);
     this.currentState.set('ended');
     this.closeHub();
+    if (this.eventGone()) this.lookAgainLater();
   }
 
   /** The server's time now, in ms (the device's clock may be off): what the countdowns count with. */
@@ -142,7 +156,9 @@ export class LiveConnection {
   private async connect(): Promise<void> {
     const target = this.target!;
     this.clearTimers();
-    this.currentState.set(this.attemptNumber() === 0 ? 'connecting' : 'reconnecting');
+    // Looking for a removed event keeps its popup until the event is back
+    if (this.eventGone()) this.looking.set(true);
+    else this.currentState.set(this.attemptNumber() === 0 ? 'connecting' : 'reconnecting');
     const hub = this.createHub(target.token);
     this.hub = hub;
     this.fresh = true;
@@ -154,6 +170,8 @@ export class LiveConnection {
     });
     hub.onclose(() => this.lost(hub));
 
+    // A server which accepts the connection but does not answer would leave the attempt running for good
+    this.joinTimer = setTimeout(() => this.lost(hub), joinTimeoutMs);
     let result: JoinResult;
     try {
       await hub.start();
@@ -164,11 +182,14 @@ export class LiveConnection {
     }
     // Stopped, ended or lost while joining
     if (hub !== this.hub) return;
+    clearTimeout(this.joinTimer);
     if (result.error) {
       this.end(result.error);
       return;
     }
     this.accept(result.view!);
+    this.ended.set(null);
+    this.looking.set(false);
     this.attemptNumber.set(0);
     this.currentState.set('connected');
   }
@@ -177,6 +198,11 @@ export class LiveConnection {
   private lost(hub: Hub): void {
     if (hub !== this.hub) return;
     this.closeHub();
+    if (this.eventGone()) {
+      // The server cannot be reached either: the popup of the removed event stays, the next look is later
+      this.lookAgainLater();
+      return;
+    }
     const attempt = this.attemptNumber() + 1;
     this.attemptNumber.set(attempt);
     this.currentState.set('reconnecting');
@@ -186,6 +212,14 @@ export class LiveConnection {
     this.now.set(this.clock.now());
     this.countdown = setInterval(() => this.now.set(this.clock.now()), 250);
     this.retryTimer = setTimeout(() => void this.connect(), delay);
+  }
+
+  private eventGone(): boolean {
+    return this.currentState() === 'ended' && this.ended() === 'event.notFound';
+  }
+
+  private lookAgainLater(): void {
+    this.retryTimer = setTimeout(() => void this.connect(), lookAgainMs);
   }
 
   private accept(view: EventView): void {
@@ -198,6 +232,7 @@ export class LiveConnection {
 
   private closeHub(): void {
     this.clearTimers();
+    this.looking.set(false);
     const hub = this.hub;
     this.hub = null;
     // Stopping a connection which is already down is harmless; its close event is ignored (it is not `this.hub`)
@@ -206,6 +241,7 @@ export class LiveConnection {
 
   private clearTimers(): void {
     clearTimeout(this.retryTimer);
+    clearTimeout(this.joinTimer);
     clearInterval(this.countdown);
     this.retryAt.set(null);
   }

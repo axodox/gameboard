@@ -35,4 +35,17 @@ describe('SessionStore', () => {
     expect(sessions.token('admin')).toBeNull();
     expect(sessions.token('referee', 'e1')).toBe('referee-token');
   });
+
+  it('remembers the name of the team signed in, until the team signs out', () => {
+    expect(sessions.teamName('e1')).toBeNull();
+    sessions.save('team', 'e1', 'team-token');
+    sessions.saveTeamName('e1', 'Team Orange');
+    expect(sessions.teamName('e1')).toBe('Team Orange');
+    expect(sessions.teamName('e2')).toBeNull();
+
+    sessions.forget('referee', 'e1');
+    expect(sessions.teamName('e1')).toBe('Team Orange');
+    sessions.forget('team', 'e1');
+    expect(sessions.teamName('e1')).toBeNull();
+  });
 });

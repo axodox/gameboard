@@ -80,4 +80,34 @@ describe('ControllerPage', () => {
     expect(hubs.last.token).toBeNull();
     expect(hubs.last.joins).toEqual([['Join', eventId, 'screen']]);
   });
+
+  it('names the team when the session was revoked before the phone got a view, as it was last seen', async () => {
+    const sessions = TestBed.inject(SessionStore);
+    sessions.save('team', eventId, 'team-token');
+    hubs.autoJoin = [eventView({ role: 'team', teamId: team().id })];
+    await open('team');
+    expect(sessions.teamName(eventId)).toBe('Team Orange');
+
+    // Reloaded with the revoked session (a browser restoring a discarded tab)
+    fixture.destroy();
+    fixture = TestBed.createComponent(ControllerPage);
+    element = fixture.nativeElement as HTMLElement;
+    hubs.autoJoin = [];
+    await open('team');
+    hubs.last.started.resolve();
+    hubs.last.joined.resolve({ view: null, error: 'session.revoked' });
+    await new Promise((resolve) => setTimeout(resolve));
+    await fixture.whenStable();
+    expect(text('#live-text')).toMatch(/^Team Orange was opened on another phone/);
+  });
+
+  it('words the popup without a name when the phone never saw its team', async () => {
+    TestBed.inject(SessionStore).save('team', eventId, 'team-token');
+    await open('team');
+    hubs.last.started.resolve();
+    hubs.last.joined.resolve({ view: null, error: 'session.revoked' });
+    await new Promise((resolve) => setTimeout(resolve));
+    await fixture.whenStable();
+    expect(text('#live-text')).toMatch(/^This team was opened on another phone/);
+  });
 });

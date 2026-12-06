@@ -33,6 +33,22 @@ describe('I18n', () => {
     expect(i18n.deviceChoice()).toBeNull();
   });
 
+  it('follows a switch made in another tab of the browser', () => {
+    const storage = (key: string | null, newValue: string | null) =>
+      window.dispatchEvent(new StorageEvent('storage', { key, newValue }));
+    storage('gameboard.language', 'hu');
+    expect(i18n.language()).toBe('hu');
+    storage('gameboard.language', 'de');
+    storage('gameboard.language', null);
+    storage('other', 'en');
+    storage(null, null);
+    expect(i18n.language()).toBe('hu');
+
+    TestBed.resetTestingModule();
+    storage('gameboard.language', 'en');
+    expect(i18n.language()).toBe('hu');
+  });
+
   it('switches at runtime and remembers the choice on the device', () => {
     i18n.use('hu');
     expect(i18n.language()).toBe('hu');

@@ -156,7 +156,10 @@ public sealed class EventService(DataStore store, TimeProvider time, IEventPubli
 
     private EventState State(Guid id) => states.GetOrAdd(id, _ => new EventState());
 
-    private static DomainException NotFound() => new("event.notFound", "No such event.");
+    /// <summary>The code of a missing or removed event.</summary>
+    public const string NotFoundCode = "event.notFound";
+
+    private static DomainException NotFound() => new(NotFoundCode, "No such event.");
 
     /// <summary>The lock of an event and what is remembered about it in memory.</summary>
     private sealed class EventState

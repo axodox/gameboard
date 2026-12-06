@@ -33,6 +33,8 @@ export const en = {
     '{team} was opened on another phone with the team PIN, so this one was signed out. Only one phone can control a team at a time. If the organizer reset the team PIN, the next phone sets a new one.',
   'live.signedOut.referee':
     'Someone signed in as referee on another phone, so this one was signed out. Only one phone can referee at a time. If the organizer reset the referee PIN, you need the new one.',
+  'live.signedOut.anyTeam':
+    'This team was opened on another phone with the team PIN, so this one was signed out. Only one phone can control a team at a time. If the organizer reset the team PIN, the next phone sets a new one.',
   'live.ended.title': 'Signed out',
   'live.ended.team':
     'The organizer reset the team PIN, or the team was removed from the event. Sign in again: after a reset, the next phone sets a new PIN.',
@@ -40,12 +42,14 @@ export const en = {
     'The organizer reset the referee PIN. Sign in again: the next phone that opens the referee link sets a new PIN.',
   'live.ended.admin':
     'The admin PIN was reset in the Gameboard settings. Unlock editing with the new PIN.',
+  'live.invalid': 'This sign in is not valid for this event on this server. Sign in again.',
   'live.eventGone.title': 'Event not found',
   'live.eventGone.text': 'It was removed, or the link is wrong. Ask the organizer for the QR code.',
   'live.signInAgain': 'Sign in again',
   'live.toLibrary': 'Games and events',
 
   'slide.done': 'Confirmed',
+  'slide.busy': 'Sending…',
 
   'pin.digitsEntered': { one: '1 digit entered', other: '{count} digits entered' },
   'pin.digit': 'Digit {digit}',

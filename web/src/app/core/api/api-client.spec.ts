@@ -117,6 +117,41 @@ describe('ApiClient', () => {
     expect(ApiClient.retryDelays.reduce((a, b) => a + b)).toBe(15_500);
   });
 
+  it('sends a command again with the same request id when an attempt gets no answer in time', async () => {
+    vi.useFakeTimers();
+    const answer = api.post('/api/score', { entryId: 'e' });
+    const first = http.expectOne('/api/score');
+    await vi.advanceTimersByTimeAsync(ApiClient.attemptTimeout - 1);
+    expect(first.cancelled).toBe(false);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(first.cancelled).toBe(true);
+    await vi.advanceTimersByTimeAsync(500);
+    const second = http.expectOne('/api/score');
+    expect(second.request.headers.get('X-Request-Id')).toBe(
+      first.request.headers.get('X-Request-Id'),
+    );
+    second.flush(null, { status: 204, statusText: 'No Content' });
+    await expect(answer).resolves.toBeNull();
+  });
+
+  it('fails as offline when the attempts hang until the patience is over', async () => {
+    vi.useFakeTimers();
+    let failure: unknown = null;
+    void api.get('/api/x').catch((e: unknown) => (failure = e));
+    // 5 s, a 0.5 s wait, 5 s, a 1 s wait, then the last attempt until 16 s
+    for (const wait of [5000 + 500, 5000 + 1000]) {
+      http.expectOne('/api/x');
+      await vi.advanceTimersByTimeAsync(wait);
+    }
+    const last = http.expectOne('/api/x');
+    await vi.advanceTimersByTimeAsync(ApiClient.patience - 11_500 - 1);
+    expect(last.cancelled).toBe(false);
+    expect(failure).toBeNull();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(last.cancelled).toBe(true);
+    expect((failure as ApiError | null)?.isOffline).toBe(true);
+  });
+
   it('retries 502 and 504 like no answer', async () => {
     vi.useFakeTimers();
     const answer = api.get('/api/x');

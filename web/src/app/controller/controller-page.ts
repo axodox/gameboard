@@ -45,11 +45,7 @@ import { PhoneLayout } from '../shared/phone-layout/phone-layout';
         <p class="loading">{{ 'common.loading' | t }}</p>
       }
     </app-phone-layout>
-    <app-connection-overlay
-      [audience]="role()"
-      [teamName]="team()?.name ?? ''"
-      (signInAgain)="signOut()"
-    />
+    <app-connection-overlay [audience]="role()" [teamName]="teamName()" (signInAgain)="signOut()" />
   `,
   styles: `
     header {
@@ -57,6 +53,8 @@ import { PhoneLayout } from '../shared/phone-layout/phone-layout';
       flex-direction: column;
       gap: 4px;
       padding-top: 12px;
+      /* Names of up to 40 characters without a space break anywhere rather than run off the screen */
+      overflow-wrap: anywhere;
     }
     .top {
       display: flex;
@@ -65,6 +63,7 @@ import { PhoneLayout } from '../shared/phone-layout/phone-layout';
       gap: 12px;
     }
     .sub {
+      min-width: 0;
       font-size: 13px;
       color: var(--text-3);
     }
@@ -110,6 +109,11 @@ export class ControllerPage {
     const view = this.live.view();
     return view?.teams.find((team) => team.id === view.teamId) ?? null;
   });
+  /** The team signed in on this phone: from its view, or as it was last seen (the session may end before a view). */
+  protected readonly teamName = computed(() => {
+    this.signIns();
+    return this.team()?.name ?? this.sessions.teamName(this.event()) ?? '';
+  });
   protected readonly title = computed(() => this.team()?.name ?? this.live.view()?.name ?? '');
   /** The session the phone follows the event with, null in the public view. */
   protected readonly signedIn = computed(() => {
@@ -126,6 +130,10 @@ export class ControllerPage {
     effect(() => {
       const [event, role, token] = [this.event(), this.role(), this.token()];
       untracked(() => this.live.start(event, token ? role : 'screen', token));
+    });
+    effect(() => {
+      const name = this.team()?.name;
+      if (name) this.sessions.saveTeamName(this.event(), name);
     });
   }
 

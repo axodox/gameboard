@@ -4,14 +4,22 @@ import { TranslatePipe } from '../../core/i18n/pipes';
 import { TranslationKey } from '../../core/i18n/translations/en';
 import { LiveConnection } from '../../core/live/live-connection';
 
+interface EndedTexts {
+  title: TranslationKey;
+  text: TranslationKey;
+  eventGone: boolean;
+}
+
 /** Who a page is for: picks the texts of the popups, and `screen` sizes them for the big screen (HUD rem). */
 export type Audience = 'screen' | 'team' | 'referee' | 'admin';
 
 /**
  * The popups of the live connection (`LiveConnection` of the page), over a dimmed page:
  * - "Reconnecting…" with the attempt and the countdown, which goes away on its own once the connection is back;
- * - "Signed in on another phone" (or "Signed out" when the session ended), with "Sign in again" (`signInAgain`);
- * - "Event not found" when the event was removed.
+ * - "Signed in on another phone" (or "Signed out" when the session ended or is not valid), with "Sign in again"
+ *   (`signInAgain`);
+ * - "Event not found" when the event was removed, with "Try again" (the page also looks again on its own, as the
+ *   organizer may restore it) and, on the big screen and the admin pages, the way back to the games and events.
  */
 @Component({
   selector: 'app-connection-overlay',
@@ -50,18 +58,35 @@ export type Audience = 'screen' | 'team' | 'referee' | 'admin';
           aria-describedby="live-text"
         >
           <div class="panel">
-            <svg aria-hidden="true" viewBox="0 0 24 24">
-              <rect x="6" y="2" width="12" height="20" rx="2.5"></rect>
-              <path d="M10 18h4"></path>
-            </svg>
+            @if (ended().eventGone) {
+              <svg aria-hidden="true" viewBox="0 0 24 24">
+                <circle cx="11" cy="11" r="7"></circle>
+                <path d="M20 20l-4-4M8.5 8.5l5 5M13.5 8.5l-5 5"></path>
+              </svg>
+            } @else {
+              <svg aria-hidden="true" viewBox="0 0 24 24">
+                <rect x="6" y="2" width="12" height="20" rx="2.5"></rect>
+                <path d="M10 18h4"></path>
+              </svg>
+            }
             <span id="live-title" class="title num">{{ ended().title | t }}</span>
             <span id="live-text" class="text">{{ ended().text | t: { team: teamName() } }}</span>
-            @if (ended().action === 'signIn') {
+            @if (ended().eventGone) {
+              <button
+                type="button"
+                class="action"
+                [disabled]="live.lookingAgain()"
+                (click)="live.retryNow()"
+              >
+                {{ 'common.tryAgain' | t }}
+              </button>
+              @if (audience() === 'screen' || audience() === 'admin') {
+                <a class="action secondary" routerLink="/admin">{{ 'live.toLibrary' | t }}</a>
+              }
+            } @else {
               <button type="button" class="action" (click)="signInAgain.emit()">
                 {{ 'live.signInAgain' | t }}
               </button>
-            } @else if (ended().action === 'library') {
-              <a class="action" routerLink="/admin">{{ 'live.toLibrary' | t }}</a>
             }
           </div>
         </div>
@@ -134,6 +159,14 @@ export type Audience = 'screen' | 'team' | 'referee' | 'admin';
       align-items: center;
       text-decoration: none;
     }
+    .action:disabled {
+      opacity: 0.6;
+    }
+    .action.secondary {
+      margin-top: 0;
+      background: var(--surface-2);
+      color: var(--text);
+    }
     /* The big screen: the same popup, sized in HUD rem */
     :host(.screen) .panel {
       max-width: 38.75rem;
@@ -184,25 +217,30 @@ export class ConnectionOverlay {
     () => `live.reconnecting.${this.audience()}` as TranslationKey,
   );
 
-  /** The texts and the way out of an ended connection. */
-  protected readonly ended = computed(() => {
+  /** The texts of an ended connection, and whether it ended because the event is gone (else: sign in again). */
+  protected readonly ended = computed<EndedTexts>(() => {
     const code = this.live.endedCode();
     const audience = this.audience();
     if (code === 'event.notFound' || audience === 'screen') {
       // The screen view needs no session: only a removed event ends it
-      return {
-        title: 'live.eventGone.title',
-        text: 'live.eventGone.text',
-        action: audience === 'screen' || audience === 'admin' ? 'library' : 'none',
-      } as const;
+      return { title: 'live.eventGone.title', text: 'live.eventGone.text', eventGone: true };
     }
     if (code === 'session.revoked' && audience !== 'admin') {
       return {
         title: 'live.signedOut.title',
-        text: `live.signedOut.${audience}`,
-        action: 'signIn',
-      } as const;
+        // A phone opened with a session which was already revoked may not know its team
+        text:
+          audience === 'team' && !this.teamName()
+            ? 'live.signedOut.anyTeam'
+            : `live.signedOut.${audience}`,
+        eventGone: false,
+      };
     }
-    return { title: 'live.ended.title', text: `live.ended.${audience}`, action: 'signIn' } as const;
+    // Admin sessions are not limited to one browser: any end is the admin PIN reset
+    if (code === 'session.ended' || audience === 'admin') {
+      return { title: 'live.ended.title', text: `live.ended.${audience}`, eventGone: false };
+    }
+    // Not signed by this server (new data, a reinstall), or the session of another event
+    return { title: 'live.ended.title', text: 'live.invalid', eventGone: false };
   });
 }

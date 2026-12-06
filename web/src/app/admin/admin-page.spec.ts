@@ -64,7 +64,8 @@ describe('AdminPage', () => {
     expect(text('h3')).toEqual(['Friday team building', 'Old event']);
     expect(text('.phase')).toEqual(['Match running', 'Final results']);
     expect(text('.meta')).toEqual(['17:30', '17:30 · removed']);
-    expect(text('.team')).toEqual(['Team Orange 3,040', 'Team Blue']);
+    expect(text('.team .name')).toEqual(['Team Orange', 'Team Blue']);
+    expect(text('.team b')).toEqual(['3,040']);
     expect(element.querySelectorAll('.removed').length).toBe(1);
     const links = Array.from(element.querySelectorAll('article')[0].querySelectorAll('a')).map(
       (a) => a.getAttribute('href'),

@@ -34,9 +34,13 @@ Pop-Location
 Install-NodePackages 'e2e'
 Push-Location e2e
 $env:GAMEBOARD_E2E_NO_BUILD = '1'
-Invoke-Checked npx @('playwright', 'test')
-Remove-Item Env:GAMEBOARD_E2E_NO_BUILD
-Pop-Location
+try {
+    Invoke-Checked npx @('playwright', 'test')
+} finally {
+    # Also when the tests fail: a later "npx playwright test" in the same window must build the server again
+    Remove-Item Env:GAMEBOARD_E2E_NO_BUILD
+    Pop-Location
+}
 
 # file -> line -> $true when fully covered (hit, and every branch taken) in at least one report
 $lines = @{}

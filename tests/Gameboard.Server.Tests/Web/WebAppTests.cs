@@ -12,6 +12,8 @@ public sealed class WebAppTests : IDisposable
 {
     private const string Index = "<!doctype html><title>Gameboard</title>";
     private const string Script = "console.log('app');";
+    /// <summary>What a browser accepts when it opens an address.</summary>
+    private const string BrowserAccept = "text/html,application/xhtml+xml,*/*;q=0.8";
 
     private readonly TempFolder temp = new();
 
@@ -60,6 +62,39 @@ public sealed class WebAppTests : IDisposable
         await (await client.GetAsync("/missing.js")).ProblemAsync(HttpStatusCode.NotFound);
         await (await client.GetAsync("/other")).ProblemAsync(HttpStatusCode.NotFound);
         Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/api/admin/pin")).StatusCode);
+    }
+
+    [Theory]
+    [InlineData("GET", "/nope")]
+    [InlineData("HEAD", "/nope")]
+    [InlineData("GET", "/teams/9b1f0d4e-3c1a-4c55-9a43-2f5e0f6b7a10")]
+    public async Task A_mistyped_address_opened_in_the_browser_shows_the_app_page_not_found(string method, string url)
+    {
+        await using var server = new GameboardServer(temp, environment: "Production", webRoot: temp.PathOf("web"));
+        var request = new HttpRequestMessage(new HttpMethod(method), url);
+        request.Headers.Accept.ParseAdd(BrowserAccept);
+
+        var response = await server.Client().SendAsync(request);
+
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+        Assert.Equal("text/html", response.Content.Headers.ContentType?.MediaType);
+        Assert.True(response.Headers.CacheControl?.NoCache);
+        if (method == "GET") Assert.Equal(Index, await response.Content.ReadAsStringAsync());
+    }
+
+    [Theory]
+    [InlineData("GET", "/api/unknown")] // the API
+    [InlineData("GET", "/api/admin/games/9b1f0d4e-3c1a-4c55-9a43-2f5e0f6b7a10")] // an endpoint which found nothing
+    [InlineData("GET", "/hubs/unknown")]
+    [InlineData("GET", "/missing.js")] // a file
+    [InlineData("POST", "/nope")]
+    public async Task Calls_and_files_which_are_not_found_keep_their_problems_even_when_they_accept_a_page(string method, string url)
+    {
+        await using var server = new GameboardServer(temp, environment: "Production", webRoot: temp.PathOf("web"));
+        var request = new HttpRequestMessage(new HttpMethod(method), url);
+        request.Headers.Accept.ParseAdd(BrowserAccept);
+
+        await (await server.Client().SendAsync(request)).ProblemAsync(HttpStatusCode.NotFound);
     }
 
     [Fact]

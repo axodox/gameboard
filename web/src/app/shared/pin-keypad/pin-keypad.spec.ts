@@ -100,6 +100,18 @@ describe('PinKeypad', () => {
     expect(host.pin()).toBe('');
   });
 
+  it('leaves the keys to a modal dialog over the page', () => {
+    const sheet = document.createElement('section');
+    sheet.setAttribute('aria-modal', 'true');
+    document.body.append(sheet);
+    expect(press('5').defaultPrevented).toBe(false);
+    press('Enter');
+    expect(host.pin()).toBe('');
+    sheet.remove();
+    press('5');
+    expect(host.pin()).toBe('5');
+  });
+
   it('takes nothing while disabled', async () => {
     host.pin.set('123456');
     host.disabled.set(true);

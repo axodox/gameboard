@@ -40,5 +40,23 @@ describe('DeviceStorage', () => {
     storage.set('key', 'mine');
     localStorage.setItem('key', 'other tab');
     expect(storage.get('key')).toBe('other tab');
+    // Another tab signed out: the value is gone here too
+    localStorage.removeItem('key');
+    expect(storage.get('key')).toBeNull();
+  });
+
+  it('keeps a value in memory when the local storage is full, instead of its older value there', () => {
+    storage.set('key', 'old');
+    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new DOMException('full', 'QuotaExceededError');
+    });
+    storage.set('key', 'new');
+    expect(storage.get('key')).toBe('new');
+    expect(localStorage.getItem('key')).toBeNull();
+
+    vi.restoreAllMocks();
+    storage.set('key', 'newer');
+    localStorage.removeItem('key');
+    expect(storage.get('key')).toBeNull();
   });
 });

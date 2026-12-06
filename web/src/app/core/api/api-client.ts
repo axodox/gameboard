@@ -1,7 +1,8 @@
 import { HttpClient, HttpErrorResponse, HttpHeaders } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
-import { firstValueFrom } from 'rxjs';
+import { firstValueFrom, timeout, TimeoutError } from 'rxjs';
 import { newId } from '../ids';
+import { Clock } from '../time/clock';
 import { ApiError, Problem } from './api-error';
 
 export interface RequestOptions {
@@ -18,7 +19,9 @@ type Method = 'GET' | 'POST' | 'PUT' | 'DELETE';
 
 /**
  * The REST API of the server. Requests which get no answer (the phone lost the Wi-Fi for a moment, the server
- * restarts) are sent again a few times, commands with the same request id, so they never count twice. Answers
+ * restarts) are sent again a few times, commands with the same request id, so they never count twice. An attempt
+ * which hangs (a connection to a server which went away, which the browser may keep for minutes) counts as no
+ * answer after `attemptTimeout`, and the request fails as offline once `patience` is over. Answers
  * with an error become an `ApiError` with the problem's code. Commands answer without content: the pages wait for
  * the pushed view.
  */
@@ -26,8 +29,13 @@ type Method = 'GET' | 'POST' | 'PUT' | 'DELETE';
 export class ApiClient {
   /** The waits before sending again, in ms: about 15 s in all, then the request fails as offline. */
   static readonly retryDelays: readonly number[] = [500, 1000, 2000, 4000, 8000];
+  /** How long one attempt waits for its answer, in ms (the server answers in well under a second). */
+  static readonly attemptTimeout = 5000;
+  /** How long a request is tried in all, in ms: no further attempt starts after it. */
+  static readonly patience = 16_000;
 
   private readonly http = inject(HttpClient);
+  private readonly clock = inject(Clock);
 
   get<T>(url: string, options?: RequestOptions): Promise<T> {
     return this.request<T>('GET', url, undefined, options);
@@ -55,13 +63,21 @@ export class ApiClient {
     if (options.token) headers = headers.set('Authorization', `Bearer ${options.token}`);
     if (method !== 'GET') headers = headers.set('X-Request-Id', options.requestId ?? newId());
 
+    const deadline = this.clock.now() + ApiClient.patience;
     for (let attempt = 0; ; attempt++) {
+      // The last attempt only waits until the deadline
+      const wait = Math.min(ApiClient.attemptTimeout, deadline - this.clock.now());
       try {
-        return await firstValueFrom(this.http.request<T>(method, url, { body, headers }));
+        return await firstValueFrom(
+          this.http.request<T>(method, url, { body, headers }).pipe(timeout(wait)),
+        );
       } catch (error) {
-        const failure = toApiError(error as HttpErrorResponse);
+        const failure =
+          error instanceof TimeoutError
+            ? new ApiError(0, null)
+            : toApiError(error as HttpErrorResponse);
         const delay = retryDelay(failure, attempt);
-        if (delay === null) throw failure;
+        if (delay === null || this.clock.now() + delay >= deadline) throw failure;
         await new Promise((resolve) => setTimeout(resolve, delay));
       }
     }

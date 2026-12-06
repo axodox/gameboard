@@ -22,7 +22,8 @@ const keyStep = 0.25;
  * sends the knob back.
  *
  * A completed slide sets `done` (two-way bindable, `[(done)]`), and the knob stays at the end, so a second slide
- * cannot happen while the action runs; setting `done` back to false (e.g. after an error) returns the knob.
+ * cannot happen while the action runs (`busy` says it is being sent meanwhile); setting `done` back to false (e.g.
+ * after an error) returns the knob. A slider disabled while it is dragged (the data behind it changed) goes back.
  * `direction` is `left` for the reject slider of claims. Keyboard: arrow keys move the knob, End completes it.
  */
 @Component({
@@ -37,7 +38,9 @@ const keyStep = 0.25;
   template: `
     <div class="track" #track>
       <div class="fill" [style.width]="fillWidth()"></div>
-      <span class="text">{{ done() ? ('slide.done' | t) : label() }}</span>
+      <span class="text">{{
+        done() ? ((busy() ? 'slide.busy' : 'slide.done') | t) : label()
+      }}</span>
       <span
         class="knob"
         role="slider"
@@ -56,7 +59,9 @@ const keyStep = 0.25;
         (lostpointercapture)="cancel()"
         (keydown)="key($event)"
       >
-        @if (done()) {
+        @if (done() && busy()) {
+          <span class="spinner" aria-hidden="true"></span>
+        } @else if (done()) {
           <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg>
         } @else {
           <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"></path></svg>
@@ -118,6 +123,13 @@ const keyStep = 0.25;
       touch-action: none;
       transition: transform 0.25s ease;
     }
+    .spinner {
+      width: 22px;
+      height: 22px;
+      border-width: 3px;
+      border-color: rgba(5, 7, 10, 0.25);
+      border-top-color: var(--bg);
+    }
     .knob.dragging {
       cursor: grabbing;
       transition: none;
@@ -161,6 +173,8 @@ export class SlideToConfirm {
   readonly tint = input('rgba(242, 244, 248, 0.12)');
   readonly direction = input<'right' | 'left'>('right');
   readonly disabled = input(false);
+  /** The confirmed action is being sent: the completed slider says so instead of "Confirmed". */
+  readonly busy = input(false);
   /** Set when the slide completed; set it back to false to return the knob. */
   readonly done = model(false);
 
@@ -188,21 +202,29 @@ export class SlideToConfirm {
     if (this.disabled() || this.done() || event.button !== 0) return;
     const knob = event.currentTarget as HTMLElement;
     knob.setPointerCapture(event.pointerId);
-    // The way the knob can go: the track without the knob and its gaps on both sides
-    this.travel = this.track().nativeElement.clientWidth - knob.offsetWidth - 2 * knob.offsetLeft;
+    // The way the knob can go: the track without the knob and its gaps on both sides. The gap is the knob's
+    // distance from the nearer end of the track (a left slider's knob starts at the right end).
+    const width = this.track().nativeElement.clientWidth;
+    const gap = Math.min(knob.offsetLeft, width - knob.offsetLeft - knob.offsetWidth);
+    this.travel = width - knob.offsetWidth - 2 * gap;
     this.grabbedAt = event.clientX;
     this.dragging.set(true);
   }
 
   protected drag(event: PointerEvent): void {
     if (!this.dragging()) return;
+    if (this.disabled()) {
+      this.cancel();
+      return;
+    }
     const moved = ((event.clientX - this.grabbedAt) * this.sign()) / Math.max(this.travel, 1);
     this.position.set(Math.min(1, Math.max(0, moved)));
   }
 
   protected release(event: PointerEvent): void {
-    if (!this.dragging()) return;
     this.drag(event);
+    // Still dragging unless the slider was disabled meanwhile (then the knob went back)
+    if (!this.dragging()) return;
     this.dragging.set(false);
     this.settle();
   }

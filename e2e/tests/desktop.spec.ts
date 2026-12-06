@@ -51,4 +51,47 @@ test.describe('phone controls with a mouse and a keyboard', () => {
     await expect(page.getByRole('dialog')).toBeHidden();
     await expect(page.getByText('Last result: cancelled')).toBeVisible();
   });
+
+  test('the open sheet takes the focus and the keys, and gives the focus back', async ({
+    page,
+  }) => {
+    await page.keyboard.type('12');
+    const opener = page.getByRole('button', { name: 'Open a confirmation sheet' });
+    await opener.focus();
+    await page.keyboard.press('Enter');
+    const sheet = page.getByRole('dialog');
+    await expect(sheet.getByRole('button', { name: 'Cancel' })).toBeFocused();
+    await page.keyboard.press('Tab');
+    await expect(sheet.getByRole('slider')).toBeFocused();
+    await page.keyboard.press('Tab');
+    await expect(sheet.getByRole('button', { name: 'Cancel' })).toBeFocused();
+    await page.keyboard.press('Shift+Tab');
+    await expect(sheet.getByRole('slider')).toBeFocused();
+
+    // The keypad behind the sheet takes no digits, and Enter does not submit it
+    await page.keyboard.type('5555');
+    await page.keyboard.press('Enter');
+    await expect(page.getByRole('status', { name: '2 digits entered' })).toBeVisible();
+    await expect(page.getByText('Entered')).toHaveCount(0);
+    await expect(sheet).toBeVisible();
+
+    await page.keyboard.press('Escape');
+    await expect(sheet).toBeHidden();
+    await expect(opener).toBeFocused();
+  });
+});
+
+test('a language picked in one tab is followed by the other tabs of the browser', async ({
+  context,
+}) => {
+  const kit = await context.newPage();
+  await kit.goto('/kit');
+  await expect(kit.getByRole('heading', { name: 'UI kit' })).toBeVisible();
+  const admin = await context.newPage();
+  await admin.goto('/admin');
+  await admin.getByRole('button', { name: 'HU', exact: true }).click();
+  await expect(kit.getByRole('heading', { name: 'UI-készlet' })).toBeVisible();
+  await expect(kit.locator('html')).toHaveAttribute('lang', 'hu');
+  await admin.getByRole('button', { name: 'EN', exact: true }).click();
+  await expect(kit.getByRole('heading', { name: 'UI kit' })).toBeVisible();
 });

@@ -26,6 +26,8 @@ export const hu: Translations = {
     '{team}: a csapatot megnyitották egy másik telefonon a csapat PIN-kódjával, ezért ez a telefon kijelentkezett. Egyszerre csak egy telefon irányíthat egy csapatot. Ha a szervező visszaállította a csapat PIN-kódját, a következő telefon új PIN-t állít be.',
   'live.signedOut.referee':
     'Valaki egy másik telefonon belépett játékvezetőként, ezért ez a telefon kijelentkezett. Egyszerre csak egy telefon lehet játékvezető. Ha a szervező visszaállította a játékvezetői PIN-kódot, az újra lesz szükséged.',
+  'live.signedOut.anyTeam':
+    'A csapatot megnyitották egy másik telefonon a csapat PIN-kódjával, ezért ez a telefon kijelentkezett. Egyszerre csak egy telefon irányíthat egy csapatot. Ha a szervező visszaállította a csapat PIN-kódját, a következő telefon új PIN-t állít be.',
   'live.ended.title': 'Kijelentkeztél',
   'live.ended.team':
     'A szervező visszaállította a csapat PIN-kódját, vagy a csapatot eltávolították az eseményből. Jelentkezz be újra: visszaállítás után a következő telefon új PIN-t állít be.',
@@ -33,12 +35,15 @@ export const hu: Translations = {
     'A szervező visszaállította a játékvezetői PIN-kódot. Jelentkezz be újra: a következő telefon, amely megnyitja a játékvezetői linket, új PIN-t állít be.',
   'live.ended.admin':
     'Az admin PIN-kódot visszaállították a Gameboard beállításaiban. A szerkesztést az új PIN-kóddal oldhatod fel.',
+  'live.invalid':
+    'Ez a bejelentkezés nem érvényes ehhez az eseményhez ezen a szerveren. Jelentkezz be újra.',
   'live.eventGone.title': 'Az esemény nem található',
   'live.eventGone.text': 'Eltávolították, vagy hibás a link. Kérd el a QR-kódot a szervezőtől.',
   'live.signInAgain': 'Bejelentkezés újra',
   'live.toLibrary': 'Játékok és események',
 
   'slide.done': 'Megerősítve',
+  'slide.busy': 'Küldés…',
 
   'pin.digitsEntered': { one: '1 számjegy megadva', other: '{count} számjegy megadva' },
   'pin.digit': 'Számjegy: {digit}',

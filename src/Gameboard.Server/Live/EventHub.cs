@@ -30,6 +30,9 @@ public sealed class EventHub(EventService events, LiveUpdates live, SessionCheck
     public JoinResult Join(Guid eventId, ViewRole role)
     {
         live.Unsubscribe(Context.ConnectionId);
+        // A removed event is not found whoever asks, as in the pushed updates (not "session ended" for its phones),
+        // so the phones keep looking for it until the organizer restores it
+        if (events.Find(eventId) is { IsActive: false }) return new JoinResult(null, EventService.NotFoundCode);
         Session? session = null;
         if (role != ViewRole.Screen)
         {

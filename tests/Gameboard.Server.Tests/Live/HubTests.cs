@@ -126,6 +126,30 @@ public sealed class HubTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task A_removed_event_is_not_found_by_every_view_until_it_is_restored()
+    {
+        var orange = await server.TeamTokenAsync(ev.Id, Orange.Id, Steps.OrangePin);
+        var referee = await server.RefereeTokenAsync(ev.Id);
+        var admin = await server.AdminTokenAsync();
+        await using var phone = await LiveClient.JoinAsync(server, ev.Id, ViewRole.Team, orange);
+
+        await server.Client(admin).DeleteAsync($"/api/admin/events/{ev.Id}").OkAsync();
+        Assert.Equal("event.notFound", await phone.WaitForEndAsync());
+
+        // Not "session ended": the sessions come back with the event
+        Assert.Equal("event.notFound", (await phone.JoinAsync(ev.Id, ViewRole.Team)).Error);
+        await using var refereePhone = await LiveClient.ConnectAsync(server, referee);
+        Assert.Equal("event.notFound", (await refereePhone.JoinAsync(ev.Id, ViewRole.Referee)).Error);
+        await using var screen = await LiveClient.ConnectAsync(server);
+        Assert.Equal("event.notFound", (await screen.JoinAsync(ev.Id, ViewRole.Screen)).Error);
+
+        await server.Client(admin).PostAsync($"/api/admin/events/{ev.Id}/restore", null).OkAsync();
+        Assert.Equal(ViewRole.Team, (await phone.JoinAsync(ev.Id, ViewRole.Team)).View!.Role);
+        Assert.Equal(ViewRole.Referee, (await refereePhone.JoinAsync(ev.Id, ViewRole.Referee)).View!.Role);
+        Assert.NotNull((await screen.JoinAsync(ev.Id, ViewRole.Screen)).View);
+    }
+
+    [Fact]
     public async Task Joining_again_follows_the_new_view_only()
     {
         var referee = await server.RefereeTokenAsync(ev.Id);

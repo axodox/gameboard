@@ -27,17 +27,25 @@ for (const viewport of [
       await expect(knob(page, 0)).toHaveAttribute('aria-valuenow', '100');
       await expect(sliders(page).first()).toContainText('Confirmed');
 
-      // The reject slider goes the other way
+      // The reject slider goes the other way, also only to the end
       await touchDrag(page, knob(page, 1), width);
       await expect(knob(page, 1)).toHaveAttribute('aria-valuenow', '0');
+      await touchDrag(page, knob(page, 1), -10);
+      await expect(knob(page, 1)).toHaveAttribute('aria-valuenow', '0');
+      await touchDrag(page, knob(page, 1), -width / 2);
+      await expect(knob(page, 1)).toHaveAttribute('aria-valuenow', '0');
+      await expect(sliders(page).nth(1)).toContainText('Slide to reject');
       await touchDrag(page, knob(page, 1), -width);
       await expect(knob(page, 1)).toHaveAttribute('aria-valuenow', '100');
 
       // A finished slide cannot be slid again until it is reset
       await touchDrag(page, knob(page, 0), -width);
       await expect(knob(page, 0)).toHaveAttribute('aria-valuenow', '100');
-      await page.getByRole('button', { name: 'Reset the sliders' }).tap();
-      await expect(knob(page, 0)).toHaveAttribute('aria-valuenow', '0');
+      // Chromium may take the first tap after a drag as the end of a fling: the reset is tapped until it works
+      await expect(async () => {
+        await page.getByRole('button', { name: 'Reset the sliders' }).tap();
+        await expect(knob(page, 0)).toHaveAttribute('aria-valuenow', '0', { timeout: 1000 });
+      }).toPass();
       await expect(knob(page, 1)).toHaveAttribute('aria-valuenow', '0');
     });
 
@@ -61,7 +69,8 @@ for (const viewport of [
 
       const width = (await sheet.locator('app-slide-to-confirm').boundingBox())!.width;
       await touchDrag(page, sheet.getByRole('slider'), width);
-      // While the action runs, the sheet cannot be closed
+      // While the action runs, the slider says so (not yet "Confirmed"), and the sheet cannot be closed
+      await expect(sheet.locator('app-slide-to-confirm')).toContainText('Sending…');
       await expect(sheet.getByRole('button', { name: 'Cancel' })).toBeDisabled();
       await expect(sheet.getByRole('alert')).toContainText('No connection to the Gameboard server');
       await expect(sheet.getByRole('slider')).toHaveAttribute('aria-valuenow', '0');
@@ -121,6 +130,35 @@ for (const viewport of [
       await expect(page.getByRole('heading', { name: 'UI-készlet' })).toBeVisible();
       await page.getByRole('button', { name: 'EN', exact: true }).tap();
       await expect(page.getByRole('heading', { name: 'UI kit' })).toBeVisible();
+    });
+  });
+}
+
+/** A phone held sideways: the keypad goes in two rows, so the PIN stays in view above it. */
+for (const viewport of [
+  { width: 844, height: 390 },
+  { width: 740, height: 360 },
+]) {
+  test.describe(`phone controls at ${viewport.width}x${viewport.height}`, () => {
+    test.use({ viewport });
+
+    test('the PIN can be seen above the keypad', async ({ page }) => {
+      await page.goto('/kit');
+      const keypad = page.getByRole('group', { name: 'PIN keypad' });
+      const submit = page.getByRole('button', { name: 'Check PIN' });
+      await page.getByRole('button', { name: 'Digit 1', exact: true }).tap();
+      const dots = page.getByRole('status', { name: '1 digit entered' });
+      await dots.scrollIntoViewIfNeeded();
+
+      const dotsBox = (await dots.boundingBox())!;
+      const keypadBox = (await keypad.boundingBox())!;
+      const submitBox = (await submit.boundingBox())!;
+      expect(dotsBox.y).toBeGreaterThanOrEqual(0);
+      expect(dotsBox.y + dotsBox.height).toBeLessThanOrEqual(keypadBox.y);
+      expect(submitBox.y + submitBox.height).toBeLessThanOrEqual(viewport.height);
+      // The scrolling content keeps a usable part of the screen
+      const content = (await page.locator('app-phone-layout .content').boundingBox())!;
+      expect(content.height).toBeGreaterThan(130);
     });
   });
 }

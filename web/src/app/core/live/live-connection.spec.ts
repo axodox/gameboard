@@ -2,7 +2,13 @@ import { TestBed } from '@angular/core/testing';
 import { FakeHub, FakeHubs } from '../../../testing/fake-hub';
 import { eventId, eventView } from '../../../testing/views';
 import { HUB_FACTORY } from './hub';
-import { isNewer, LiveConnection, reconnectDelay } from './live-connection';
+import {
+  isNewer,
+  joinTimeoutMs,
+  LiveConnection,
+  lookAgainMs,
+  reconnectDelay,
+} from './live-connection';
 
 describe('LiveConnection', () => {
   let hubs: FakeHubs;
@@ -193,6 +199,82 @@ describe('LiveConnection', () => {
     hub.push('ended', 'event.notFound');
     expect(live.state()).toBe('ended');
     expect(live.endedCode()).toBe('event.notFound');
+  });
+
+  it('gives up an attempt which gets no answer, and tries again', async () => {
+    live.start(eventId, 'screen');
+    const silent = hubs.last;
+    silent.started.resolve();
+    await vi.advanceTimersByTimeAsync(joinTimeoutMs - 1);
+    expect(live.state()).toBe('connecting');
+    await vi.advanceTimersByTimeAsync(1);
+    expect(live.state()).toBe('reconnecting');
+    expect(live.attempt()).toBe(1);
+    expect(live.retryIn()).toBe(1);
+    expect(silent.stopped).toBe(true);
+
+    // Its late answer is ignored, the next attempt goes on
+    silent.joined.resolve({ view: eventView({ name: 'late' }), error: null });
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(live.view()).toBeNull();
+    hubs.last.connect(eventView());
+    await flush();
+    expect(live.state()).toBe('connected');
+    await vi.advanceTimersByTimeAsync(joinTimeoutMs * 2);
+    expect(live.state()).toBe('connected');
+    expect(hubs.made.length).toBe(2);
+  });
+
+  it('looks for a removed event again now and then, and follows it once it is restored', async () => {
+    const hub = await connected();
+    hub.push('ended', 'event.notFound');
+    expect(live.lookingAgain()).toBe(false);
+    await vi.advanceTimersByTimeAsync(lookAgainMs - 1);
+    expect(hubs.made.length).toBe(1);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(hubs.made.length).toBe(2);
+    // The popup stays while it looks
+    expect(live.state()).toBe('ended');
+    expect(live.lookingAgain()).toBe(true);
+
+    hubs.last.started.resolve();
+    hubs.last.joined.resolve({ view: null, error: 'event.notFound' });
+    await flush();
+    expect(live.state()).toBe('ended');
+    expect(live.lookingAgain()).toBe(false);
+
+    // The server cannot be reached either: it looks again later
+    await vi.advanceTimersByTimeAsync(lookAgainMs);
+    hubs.last.started.reject(new Error('offline'));
+    await flush();
+    expect(live.state()).toBe('ended');
+    expect(live.attempt()).toBe(0);
+    await vi.advanceTimersByTimeAsync(lookAgainMs);
+    expect(hubs.made.length).toBe(4);
+
+    hubs.last.connect(eventView({ name: 'restored' }));
+    await flush();
+    expect(live.state()).toBe('connected');
+    expect(live.endedCode()).toBeNull();
+    expect(live.view()?.name).toBe('restored');
+  });
+
+  it('looks for a removed event at once when asked', async () => {
+    const hub = await connected();
+    hub.push('ended', 'event.notFound');
+    live.retryNow();
+    expect(hubs.made.length).toBe(2);
+    expect(live.lookingAgain()).toBe(true);
+    live.retryNow();
+    expect(hubs.made.length).toBe(2);
+  });
+
+  it('does not look again after other ends', async () => {
+    const hub = await connected();
+    hub.push('ended', 'session.revoked');
+    live.retryNow();
+    await vi.advanceTimersByTimeAsync(lookAgainMs * 2);
+    expect(hubs.made.length).toBe(1);
   });
 
   it('ends when a command of the same session was refused with 401', async () => {
