@@ -1,0 +1,320 @@
+import { Browser, devices, expect, Page, test } from '@playwright/test';
+import {
+  createEvent,
+  Referee,
+  resetTeamPin,
+  storeTeamSession,
+  testPhoto,
+  touchDrag,
+  touchMove,
+} from '../support/server';
+
+/** Slides the slider of the screen to its end. */
+async function slide(page: Page): Promise<void> {
+  const slider = page.locator('app-slide-to-confirm');
+  const width = (await slider.boundingBox())!.width;
+  await touchDrag(page, slider.getByRole('slider'), width);
+}
+
+/** Enters a PIN on the keypad. */
+async function enterPin(page: Page, pin: string): Promise<void> {
+  for (const digit of pin) await page.getByRole('button', { name: `Digit ${digit}`, exact: true }).tap();
+}
+
+/** Another phone, in its own browser context. */
+async function otherPhone(browser: Browser): Promise<Page> {
+  const context = await browser.newContext({
+    ...devices['iPhone 13'],
+    defaultBrowserType: 'chromium',
+    ignoreHTTPSErrors: true,
+  });
+  return context.newPage();
+}
+
+test.describe('team controller', () => {
+  test('creates a team with members and a photo, and waits for the referee', async ({ page, baseURL }) => {
+    const event = await createEvent(baseURL!, { teams: false });
+    await page.goto(`/team/${event.eventId}`);
+    await expect(page.getByRole('heading', { name: 'Which team are you?' })).toBeVisible();
+    await expect(page.getByText('No teams yet. Create the first one below.')).toBeVisible();
+    await expect(page.getByText('2 of 2 team slots left')).toBeVisible();
+
+    await page.getByRole('link', { name: 'Create a new team' }).tap();
+    await expect(page.getByRole('heading', { name: 'Create your team' })).toBeVisible();
+    await expect(page.getByText('To create the team: a name, a color')).toBeVisible();
+    await page.getByLabel('Team name').fill('Green Machine');
+    await page.getByRole('button', { name: 'Green', exact: true }).tap();
+    await page.getByLabel('Team PIN').fill('135790');
+
+    // A member with a photo from the gallery
+    await page.getByRole('button', { name: 'Add member' }).tap();
+    await expect(page.getByRole('heading', { name: 'Add member' })).toBeVisible();
+    await page.locator('input[type=file]:not([capture])').setInputFiles({
+      name: 'me.png',
+      mimeType: 'image/png',
+      buffer: await testPhoto(page),
+    });
+    await expect(page.locator('app-photo-crop img')).toBeVisible();
+    await expect(page.getByRole('checkbox')).toBeChecked();
+    await page.getByLabel('Name', { exact: true }).fill('Zoé');
+    await page.getByRole('button', { name: 'Add to team' }).tap();
+
+    // One without
+    await page.getByRole('button', { name: 'Add member' }).tap();
+    await page.getByLabel('Name', { exact: true }).fill('Ádám');
+    await page.getByLabel('Name', { exact: true }).press('Enter');
+    await expect(page.locator('app-member-list .name')).toHaveText(['Zoé', 'Ádám']);
+    await expect(page.locator('app-member-list .note')).toHaveText(['', 'No photo']);
+
+    // Ádám plays first
+    await touchMove(page, page.getByRole('button', { name: 'Move Ádám (arrow keys)' }), 0, -70);
+    await expect(page.locator('app-member-list .name')).toHaveText(['Ádám', 'Zoé']);
+
+    await slide(page);
+    await expect(page.getByText('Team created · it is on the scoreboard now')).toBeVisible();
+    await page.getByRole('button', { name: 'Continue to the team controller' }).click();
+    await expect(page.getByRole('heading', { name: 'Green Machine' })).toBeVisible();
+    await expect(page.locator('.hero .title')).toHaveText('Waiting for the referee');
+    await expect(page.getByText('Waiting for approval')).toBeVisible();
+    await expect(page.locator('.member .member-name')).toHaveText(['Ádám', 'Zoé']);
+    await expect(page.locator('.member .small')).toHaveText(['first player', 'first spy']);
+    // The photo was saved on the server
+    await expect(page.locator('.member app-avatar img')).toHaveAttribute('src', /photo/);
+
+    // The team is on the list of another phone
+    const other = await otherPhone(page.context().browser()!);
+    await other.goto(`/team/${event.eventId}`);
+    await expect(other.locator('.team .name')).toHaveText(['Green Machine']);
+    await expect(other.getByText('1 of 2 team slots left')).toBeVisible();
+    await other.context().close();
+  });
+
+  test('signs in with the PIN, and sets a new one after the organizer reset it', async ({ page, browser, baseURL }) => {
+    const event = await createEvent(baseURL!);
+    await page.goto(`/team/${event.eventId}`);
+    await page.getByRole('link', { name: /Team Orange/ }).tap();
+    await expect(page.getByText('Enter the team PIN')).toBeVisible();
+    await enterPin(page, '123456');
+    await page.getByRole('button', { name: 'Sign in', exact: true }).tap();
+    await expect(page.getByText('Wrong PIN · 4 attempts left')).toBeVisible();
+    await enterPin(page, '111111');
+    await page.getByRole('button', { name: 'Sign in', exact: true }).tap();
+    await expect(page.getByText('Signed in', { exact: true })).toBeVisible();
+    await page.getByRole('button', { name: 'Continue to the team controller' }).tap();
+    await expect(page.getByText('This phone controls Team Orange')).toBeVisible();
+
+    // The organizer resets the PIN: the phone is signed out, and the list says so
+    await resetTeamPin(baseURL!, event, event.orange.teamId);
+    const popup = page.getByRole('alertdialog');
+    await expect(popup).toBeVisible();
+    await popup.getByRole('button', { name: 'Sign in again' }).tap();
+    await expect(page.getByText('PIN reset · set a new one')).toBeVisible();
+
+    // Another phone sets the new PIN, entered twice
+    const other = await otherPhone(browser);
+    await other.goto(`/team/${event.eventId}`);
+    await other.getByRole('link', { name: /Team Orange/ }).tap();
+    await expect(other.getByText('New PIN for')).toBeVisible();
+    await enterPin(other, '777777');
+    await other.getByRole('button', { name: 'Next' }).tap();
+    await expect(other.getByText('Step 2 of 2')).toBeVisible();
+    await enterPin(other, '777778');
+    await other.getByRole('button', { name: 'Set PIN' }).tap();
+    await expect(other.getByText('The PINs did not match · choose it again')).toBeVisible();
+    await enterPin(other, '777777');
+    await other.getByRole('button', { name: 'Next' }).tap();
+    await enterPin(other, '777777');
+    await other.getByRole('button', { name: 'Set PIN' }).tap();
+    await expect(other.getByText('PIN set · you are signed in')).toBeVisible();
+    await other.getByRole('button', { name: 'Continue to the team controller' }).tap();
+    await expect(other.getByText('This phone controls Team Orange')).toBeVisible();
+
+    // The first phone signs in with the new PIN, which signs out the other one
+    await expect(page.getByText('PIN reset · set a new one')).toBeHidden();
+    await page.getByRole('link', { name: /Team Orange/ }).tap();
+    await enterPin(page, '777777');
+    await page.getByRole('button', { name: 'Sign in', exact: true }).tap();
+    await expect(page.getByText('Signed in', { exact: true })).toBeVisible();
+    await expect(other.getByRole('alertdialog')).toContainText('Signed in on another phone');
+    await other.context().close();
+  });
+
+  test('edits the team: order before the event, switches during it, saved with a slide', async ({ page, baseURL }) => {
+    const event = await createEvent(baseURL!);
+    const referee = await Referee.signIn(baseURL!, event);
+    await storeTeamSession(page, event.eventId, event.orange.token);
+    await page.goto(`/team/${event.eventId}`);
+    await page.getByRole('link', { name: 'Team' }).first().tap();
+    await expect(page.getByRole('heading', { name: 'Your team' })).toBeVisible();
+    await expect(page.getByLabel(/Team name/)).toBeDisabled();
+    await expect(page.getByText('Drag to reorder')).toBeVisible();
+
+    await page.getByRole('button', { name: 'Move Anna (arrow keys)' }).press('ArrowDown');
+    await expect(page.locator('app-member-list .name').first()).toHaveText('Bence');
+    await expect(page.locator('.unsaved')).toContainText('hot seat order changed');
+    await page.getByRole('button', { name: 'Discard' }).tap();
+    await expect(page.locator('.unsaved')).toBeHidden();
+    await page.getByRole('button', { name: 'Move Anna (arrow keys)' }).press('ArrowDown');
+    await slide(page);
+    await expect(page.getByText('Saved · the scoreboard and hot seat are updated')).toBeVisible();
+    expect((await referee.view()).teams[0].members.map((m) => m.name)).toEqual([
+      'Bence',
+      'Anna',
+      'Csilla',
+      'Dóra',
+      'Ede',
+    ]);
+
+    // The match starts: the order is locked, members can be switched off
+    await referee.approveAndStart(event);
+    await expect(page.getByText('Match 1 · in progress')).toBeVisible();
+    await expect(page.getByText('Switch off members who left', { exact: true })).toBeVisible();
+    await expect(page.locator('.handle')).toHaveCount(0);
+    await expect(page.locator('app-member-list .note').first()).toHaveText('Playing now');
+    await page.getByRole('switch', { name: 'Csilla active' }).uncheck();
+    await expect(page.locator('.unsaved')).toContainText('Csilla switched off');
+    await slide(page);
+    await expect(page.getByText('Saved · the scoreboard and hot seat are updated')).toBeVisible();
+    await expect(page.getByRole('switch', { name: 'Csilla active' })).not.toBeChecked();
+    expect((await referee.view()).teams[0].members.find((m) => m.name === 'Csilla')!.isActive).toBe(false);
+    // Right after a slide Chromium may take a tap as the end of the gesture: a click is not
+    await page.getByRole('button', { name: 'Done' }).click();
+    await expect(page.locator('app-team-scoring')).toBeVisible();
+    await referee.dispose();
+  });
+
+  test('scores during a match: hot seat, limits, objectives, lost answers, double taps', async ({
+    page,
+    baseURL,
+  }) => {
+    const event = await createEvent(baseURL!, { actions: true });
+    const referee = await Referee.signIn(baseURL!, event);
+    await storeTeamSession(page, event.eventId, event.orange.token);
+    await page.goto(`/team/${event.eventId}`);
+    await expect(page.locator('.hero .title')).toHaveText('Waiting for the referee');
+    await referee.approveAndStart(event);
+
+    await expect(page.locator('.who .name')).toHaveText('Anna');
+    await expect(page.locator('.clock-label')).toHaveText('Match 1 · time left');
+    await expect(page.getByText('Player points go to Anna automatically.')).toBeVisible();
+    const row = (name: string) => page.locator('.rule:not(.objective)').filter({ hasText: name });
+    await row('Coins').getByRole('button', { name: 'Add one Coins' }).tap();
+    await expect(row('Coins').locator('.count')).toHaveText('1');
+    await expect(page.getByText('Last: Coins → Anna')).toBeVisible();
+
+    // A limit: a double tap at the end counts once
+    const fell = row('Fell off').getByRole('button', { name: 'Add one Fell off' });
+    await fell.tap();
+    await fell.dblclick();
+    await expect(row('Fell off').locator('.count')).toHaveText('2');
+    await expect(row('Fell off')).toContainText('limit reached');
+    await expect(fell).toBeDisabled();
+
+    // An objective: a double tap reports it once
+    const summit = page.locator('.objective').filter({ hasText: 'Reach the summit' });
+    await summit.getByRole('button', { name: 'Report reached' }).dblclick();
+    await expect(summit).toContainText('Reported · waiting for the referee');
+    await expect.poll(async () => (await referee.view()).referee.claims.length).toBe(1);
+    const claim = (await referee.view()).referee.claims[0];
+    await referee.send('PUT', `/claims/${claim.entryId}`, { approve: true });
+    await expect(summit).toContainText('Approved · first');
+
+    const reported = async (name: string) => {
+      const match = (await referee.view()).match!;
+      const rule = match.game.rules.find((r) => r.name === name)!;
+      return match.teams[0].rules.find((r) => r.ruleId === rule.id)!.reported;
+    };
+    const coins = row('Coins').getByRole('button', { name: 'Add one Coins' });
+
+    // An answer which is lost on the way: sent again with the same request id, it counts once
+    let lost = false;
+    await page.route('**/scores', async (route) => {
+      if (lost) return route.continue();
+      lost = true;
+      await route.fetch();
+      await route.abort('connectionreset');
+    });
+    await coins.tap();
+    await expect(row('Coins').locator('.count')).toHaveText('2');
+    // The phone is done with the tap once the answer of the resent request came
+    const queued = () => page.evaluate((key) => localStorage.getItem(key), `gameboard.team.queue.${event.eventId}`);
+    await expect.poll(queued).toBeNull();
+    expect(lost).toBe(true);
+    expect(await reported('Coins')).toBe(2);
+    await expect(row('Coins').locator('.count')).toHaveText('2');
+    await page.unroute('**/scores');
+
+    // The server cannot be reached for a while: the tap counts on the screen, stays on the phone over a reload,
+    // and reaches the server once it can
+    await page.route('**/scores', (route) => route.abort('connectionrefused'));
+    await coins.tap();
+    await expect(row('Coins').locator('.count')).toHaveText('3');
+    await page.reload();
+    await expect(row('Coins').locator('.count')).toHaveText('3');
+    expect(await reported('Coins')).toBe(2);
+    await page.unroute('**/scores');
+    await expect.poll(() => reported('Coins'), { timeout: 30_000 }).toBe(3);
+    await expect(row('Fell off').locator('.count')).toHaveText('2');
+
+    // − removes the last one
+    await row('Coins').getByRole('button', { name: 'Remove one Coins' }).tap();
+    await expect(row('Coins').locator('.count')).toHaveText('2');
+    await expect(page.getByText('Last: one Coins removed')).toBeVisible();
+    await referee.dispose();
+  });
+
+  test('follows the event: report, break, free play, finish and the winner', async ({ page, baseURL }) => {
+    const event = await createEvent(baseURL!, { actions: true });
+    const referee = await Referee.signIn(baseURL!, event);
+    await storeTeamSession(page, event.eventId, event.orange.token);
+    await page.goto(`/team/${event.eventId}`);
+    await referee.approveAndStart(event);
+    const row = (name: string) => page.locator('.rule:not(.objective)').filter({ hasText: name });
+    await row('Coins').getByRole('button', { name: 'Add one Coins' }).tap();
+    await expect(row('Coins').locator('.count')).toHaveText('1');
+
+    // The match ends: the report waits for the certification
+    await referee.send('POST', '/match/end', { reason: 'referee' });
+    await expect(page.locator('.hero .title')).toHaveText('Waiting for the referee to certify');
+    await expect(page.locator('.report')).toContainText('Your report · locked');
+    await expect(page.locator('.report-row').filter({ hasText: 'Coins' })).toContainText('×1');
+    await expect(page.locator('.report-row').filter({ hasText: 'Reach the summit' })).toContainText('–');
+    await expect(page.locator('.report-total')).toContainText('10');
+
+    // Certified: the break counts down to Match 2
+    await referee.send('POST', '/match/certify', {});
+    await expect(page.locator('.hero .label')).toHaveText('Break');
+    await expect(page.locator('.hero .big')).toHaveText(/^(10:00|9:\d\d)$/);
+    await expect(page.locator('.next-title')).toHaveText('Match 2 · Free for all');
+    await expect(page.locator('.next-mode')).toHaveText('Free play');
+    await expect(page.locator('.standing .total')).toHaveText(['10', '0']);
+
+    // Free play: who scored?
+    await referee.send('POST', '/match/start');
+    await expect(page.getByText('Free play', { exact: true })).toBeVisible();
+    await row('Coins').getByRole('button', { name: 'Add one Coins' }).tap();
+    const sheet = page.getByRole('dialog', { name: 'Who scored?' });
+    await expect(sheet).toBeVisible();
+    await sheet.getByRole('button', { name: /Bence/ }).tap();
+    await expect(sheet).toBeHidden();
+    await expect(page.getByText('Last: Coins → Bence')).toBeVisible();
+    await row('Coins').getByRole('button', { name: 'Add one Coins' }).tap();
+    await sheet.getByRole('button', { name: 'Team only' }).tap();
+    await expect(page.getByText('Last: Coins → team')).toBeVisible();
+    await row('Coins').getByRole('button', { name: 'Add one Coins' }).tap();
+    await sheet.getByRole('button', { name: 'Cancel' }).tap();
+    await expect(row('Coins').locator('.count')).toHaveText('2');
+
+    await referee.send('POST', '/match/end', { reason: 'referee' });
+    await referee.send('POST', '/match/certify', {});
+    await expect(page.locator('.hero .label')).toHaveText('All matches played');
+    await referee.send('POST', '/finish');
+    await expect(page.locator('.hero .title')).toHaveText('And the winner is…');
+    await expect(page.getByRole('link', { name: 'Team' })).toHaveCount(0);
+    await referee.send('POST', '/reveal');
+    await expect(page.locator('.hero .title')).toHaveText('Team Orange wins the event');
+    await expect(page.locator('.hero .result')).toHaveText('30 : 0');
+    await expect(page.locator('.hero .text')).toContainText('Congratulations! Team Orange won 2 of the 2 matches');
+    await referee.dispose();
+  });
+});

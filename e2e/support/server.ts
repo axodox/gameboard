@@ -30,14 +30,34 @@ export async function adminToken(client: APIRequestContext): Promise<string> {
   return (await signIn.json()).token;
 }
 
+export interface EventOptions {
+  /** Registers Team Orange and Team Blue. */
+  teams?: boolean;
+  /** Adds counted actions to the games: "Coins" (+10, per member) and "Fell off" (−20, at most 2). */
+  actions?: boolean;
+}
+
 /**
- * Starts a new event from a new template, with two teams: Team Orange (PIN 111111, five members) and Team Blue
- * (PIN 222222, four members). Each test gets its own event, so tests do not see each other's changes.
+ * Starts a new event from a new template: Match 1 "Quick race" (hot seat, spies), a 10 minute break, Match 2 "Free
+ * for all" (free play, no spies). With `teams`, Team Orange (PIN 111111, five members) and Team Blue (PIN 222222,
+ * four members) are registered. Each test gets its own event, so tests do not see each other's changes.
  */
-export async function createEvent(baseURL: string, { teams = true } = {}): Promise<TestEvent> {
+export async function createEvent(
+  baseURL: string,
+  { teams = true, actions = false }: EventOptions = {},
+): Promise<TestEvent> {
   const client = await api(baseURL);
   const token = await adminToken(client);
   const headers = { Authorization: `Bearer ${token}` };
+  const rules = [
+    { id: randomUUID(), name: 'Reach the summit', type: 'objective', points: 200, firstTeamBonus: 100 },
+    ...(actions
+      ? [
+          { id: randomUUID(), name: 'Coins', type: 'positive', points: 10, isPerMember: true },
+          { id: randomUUID(), name: 'Fell off', type: 'negative', points: -20, limit: 2 },
+        ]
+      : []),
+  ];
   const game = {
     id: randomUUID(),
     name: 'Quick race',
@@ -46,17 +66,17 @@ export async function createEvent(baseURL: string, { teams = true } = {}): Promi
     matchLength: '00:20:00',
     hotSeatInterval: '00:01:00',
     spySwapInterval: '00:01:00',
-    rules: [
-      {
-        id: randomUUID(),
-        name: 'Reach the summit',
-        type: 'objective',
-        points: 200,
-        firstTeamBonus: 100,
-      },
-    ],
+    rules,
+  };
+  const freePlay = {
+    ...game,
+    id: randomUUID(),
+    name: 'Free for all',
+    hotSeatInterval: '00:00:00',
+    spySwapInterval: '00:00:00',
   };
   await ok(client.put(`/api/admin/games/${game.id}`, { data: game, headers }));
+  await ok(client.put(`/api/admin/games/${freePlay.id}`, { data: freePlay, headers }));
   const templateId = randomUUID();
   await ok(
     client.put(`/api/admin/templates/${templateId}`, {
@@ -70,7 +90,7 @@ export async function createEvent(baseURL: string, { teams = true } = {}): Promi
         agenda: [
           { id: randomUUID(), game },
           { id: randomUUID(), breakDuration: '00:10:00' },
-          { id: randomUUID(), game },
+          { id: randomUUID(), game: freePlay },
         ],
       },
     }),
@@ -136,7 +156,7 @@ export async function signInTeamElsewhere(
   await client.dispose();
 }
 
-async function ok(response: ReturnType<APIRequestContext['get']>) {
+export async function ok(response: ReturnType<APIRequestContext['get']>) {
   const answer = await response;
   expect(answer.ok(), `${answer.url()}: ${await answer.text()}`).toBe(true);
   return answer;
@@ -209,4 +229,112 @@ export async function setEventRemoved(
     removed ? client.delete(path, { headers }) : client.post(`${path}/restore`, { headers }),
   );
   await client.dispose();
+}
+
+/** Resets a team's PIN as the organizer ("Manage · PINs"): the team's phone is signed out. */
+export async function resetTeamPin(baseURL: string, event: TestEvent, teamId: string): Promise<void> {
+  const client = await api(baseURL);
+  await ok(
+    client.delete(`/api/admin/events/${event.eventId}/teams/${teamId}/pin`, {
+      headers: { Authorization: `Bearer ${event.adminToken}` },
+    }),
+  );
+  await client.dispose();
+}
+
+/** The parts of the referee's view the tests look at. */
+export interface RefereeView {
+  phase: string;
+  teams: { id: string; name: string; members: { id: string; name: string; isActive: boolean; photo: string | null }[] }[];
+  match: {
+    game: { rules: { id: string; name: string }[] };
+    teams: { teamId: string; total: number; rules: { ruleId: string; reported: number; claim: string | null }[] }[];
+  } | null;
+  referee: { claims: { entryId: string; teamId: string; ruleId: string; status: string }[] };
+}
+
+/** The referee of an event, driving it through the API (the referee phone comes in a later milestone). */
+export class Referee {
+  private constructor(
+    private readonly client: APIRequestContext,
+    private readonly eventId: string,
+    private readonly token: string,
+  ) {}
+
+  /** Sets the referee PIN of the event, which signs the referee in. */
+  static async signIn(baseURL: string, event: TestEvent): Promise<Referee> {
+    const client = await api(baseURL);
+    const response = await ok(
+      client.post(`/api/events/${event.eventId}/referee/pin`, {
+        data: { pin: '999999', deviceId: randomUUID() },
+      }),
+    );
+    return new Referee(client, event.eventId, (await response.json()).token);
+  }
+
+  async view(): Promise<RefereeView> {
+    return (await (await ok(this.client.get(this.url('/view'), { headers: this.headers() }))).json()) as RefereeView;
+  }
+
+  /** Approves both teams and starts Match 1. */
+  async approveAndStart(event: TestEvent): Promise<void> {
+    for (const team of [event.orange, event.blue]) {
+      await this.send('PUT', `/teams/${team.teamId}/approval`, { approved: true });
+    }
+    await this.send('POST', '/match/start');
+  }
+
+  async send(method: 'POST' | 'PUT' | 'DELETE', path: string, data: unknown = {}): Promise<void> {
+    await ok(this.client.fetch(this.url(path), { method, data, headers: this.headers() }));
+  }
+
+  async dispose(): Promise<void> {
+    await this.client.dispose();
+  }
+
+  private url(path: string): string {
+    return `/api/events/${this.eventId}/referee${path}`;
+  }
+
+  private headers() {
+    return { Authorization: `Bearer ${this.token}`, 'X-Request-Id': randomUUID() };
+  }
+}
+
+/** A 640 × 480 PNG photo (a white circle on green), drawn by the page. */
+export async function testPhoto(page: Page): Promise<Buffer> {
+  const data = await page.evaluate(() => {
+    const canvas = document.createElement('canvas');
+    canvas.width = 640;
+    canvas.height = 480;
+    const context = canvas.getContext('2d')!;
+    context.fillStyle = '#36D399';
+    context.fillRect(0, 0, 640, 480);
+    context.fillStyle = '#ffffff';
+    context.beginPath();
+    context.arc(320, 240, 140, 0, 2 * Math.PI);
+    context.fill();
+    return canvas.toDataURL('image/png').split(',')[1];
+  });
+  return Buffer.from(data, 'base64');
+}
+
+/** Drags with a finger from the middle of `target` by (`dx`, `dy`), at the pace of a person (see `touchDrag`). */
+export async function touchMove(page: Page, target: Locator, dx: number, dy: number): Promise<void> {
+  await target.hover({ trial: true });
+  const box = (await target.boundingBox())!;
+  const cdp: CDPSession = await page.context().newCDPSession(page);
+  const x = box.x + box.width / 2;
+  const y = box.y + box.height / 2;
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
+  for (let step = 1; step <= 15; step++) {
+    await cdp.send('Input.dispatchTouchEvent', {
+      type: 'touchMove',
+      touchPoints: [{ x: x + (dx * step) / 15, y: y + (dy * step) / 15 }],
+    });
+    await page.waitForTimeout(30);
+  }
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  await cdp.detach();
+  await page.waitForTimeout(300);
 }

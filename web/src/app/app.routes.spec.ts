@@ -12,6 +12,7 @@ import { HUB_FACTORY } from './core/live/hub';
 import { KitPage } from './kit/kit-page';
 import { NotFound } from './not-found/not-found';
 import { ScreenPage } from './screen/screen-page';
+import { TeamPage } from './team/team-page';
 
 describe('routes', () => {
   let harness: RouterTestingHarness;
@@ -41,11 +42,10 @@ describe('routes', () => {
   it('opens the big screen and the phones of an event', async () => {
     await harness.navigateByUrl(`/screen/${eventId}`, ScreenPage);
     expect(hubs.last.joins).toEqual([]);
-    const team = await harness.navigateByUrl(`/team/${eventId}`, ControllerPage);
-    expect(team.role()).toBe('team');
-    expect(team.event()).toBe(eventId);
+    await harness.navigateByUrl(`/team/${eventId}`, TeamPage);
+    expect(harness.routeNativeElement!.querySelector('app-team-join')).not.toBeNull();
     const referee = await harness.navigateByUrl(`/referee/${eventId}`, ControllerPage);
-    expect(referee.role()).toBe('referee');
+    expect(referee.event()).toBe(eventId);
   });
 
   it('opens the UI kit', async () => {

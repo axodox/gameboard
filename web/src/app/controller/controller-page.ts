@@ -8,7 +8,6 @@ import {
   signal,
   untracked,
 } from '@angular/core';
-import { I18n } from '../core/i18n/i18n';
 import { TranslatePipe } from '../core/i18n/pipes';
 import { LiveConnection } from '../core/live/live-connection';
 import { SessionStore } from '../core/session/session-store';
@@ -17,9 +16,9 @@ import { LanguageToggle } from '../shared/language-toggle/language-toggle';
 import { PhoneLayout } from '../shared/phone-layout/phone-layout';
 
 /**
- * The team and referee phones (`/team/:event`, `/referee/:event`). This first version follows the event live: in the
- * view of the phone's session when it has one, else in the public view; the team controller (M6) and the referee
- * controller (M7) replace it with their sign in and screens.
+ * The referee phone (`/referee/:event`). This first version follows the event live: in the referee's view when the
+ * phone has a referee session, else in the public view; the referee controller (M7) replaces it with its sign in and
+ * screens.
  */
 @Component({
   selector: 'app-controller-page',
@@ -30,22 +29,22 @@ import { PhoneLayout } from '../shared/phone-layout/phone-layout';
       <header>
         <div class="top">
           <span class="sub"
-            >{{ live.view()?.name ?? ('app.name' | t) }} · {{ roleWord() | t }}</span
+            >{{ live.view()?.name ?? ('app.name' | t) }} · {{ 'referee.word' | t }}</span
           >
           <app-language-toggle />
         </div>
-        <h1 class="num">{{ title() }}</h1>
-        @if (signedIn()) {
-          <span class="signed-in">{{ signedIn() }}</span>
+        <h1 class="num">{{ live.view()?.name ?? '' }}</h1>
+        @if (live.view()?.role === 'referee') {
+          <span class="signed-in">{{ 'referee.signedIn' | t }}</span>
         }
       </header>
       @if (live.view()) {
-        <p class="card">{{ placeholder() | t }}</p>
+        <p class="card">{{ 'referee.placeholder' | t }}</p>
       } @else {
         <p class="loading">{{ 'common.loading' | t }}</p>
       }
     </app-phone-layout>
-    <app-connection-overlay [audience]="role()" [teamName]="teamName()" (signInAgain)="signOut()" />
+    <app-connection-overlay audience="referee" (signInAgain)="signOut()" />
   `,
   styles: `
     header {
@@ -88,58 +87,27 @@ import { PhoneLayout } from '../shared/phone-layout/phone-layout';
 export class ControllerPage {
   /** The event id of the address. */
   readonly event = input.required<string>();
-  /** From the route. */
-  readonly role = input.required<'team' | 'referee'>();
 
   protected readonly live = inject(LiveConnection);
   private readonly sessions = inject(SessionStore);
-  private readonly i18n = inject(I18n);
   /** Bumped when the stored session changes, so the token is read again. */
   private readonly signIns = signal(0);
 
   private readonly token = computed(() => {
     this.signIns();
-    return this.sessions.token(this.role(), this.event());
+    return this.sessions.token('referee', this.event());
   });
-
-  protected readonly roleWord = computed(() =>
-    this.role() === 'team' ? 'team.word' : 'referee.word',
-  );
-  protected readonly team = computed(() => {
-    const view = this.live.view();
-    return view?.teams.find((team) => team.id === view.teamId) ?? null;
-  });
-  /** The team signed in on this phone: from its view, or as it was last seen (the session may end before a view). */
-  protected readonly teamName = computed(() => {
-    this.signIns();
-    return this.team()?.name ?? this.sessions.teamName(this.event()) ?? '';
-  });
-  protected readonly title = computed(() => this.team()?.name ?? this.live.view()?.name ?? '');
-  /** The session the phone follows the event with, null in the public view. */
-  protected readonly signedIn = computed(() => {
-    const role = this.live.view()?.role;
-    // A team view always has its own team
-    if (role === 'team') return this.i18n.t('team.signedIn', { team: this.team()!.name });
-    return role === 'referee' ? this.i18n.t('referee.signedIn') : null;
-  });
-  protected readonly placeholder = computed(() =>
-    this.role() === 'team' ? 'team.placeholder' : 'referee.placeholder',
-  );
 
   constructor() {
     effect(() => {
-      const [event, role, token] = [this.event(), this.role(), this.token()];
-      untracked(() => this.live.start(event, token ? role : 'screen', token));
-    });
-    effect(() => {
-      const name = this.team()?.name;
-      if (name) this.sessions.saveTeamName(this.event(), name);
+      const [event, token] = [this.event(), this.token()];
+      untracked(() => this.live.start(event, token ? 'referee' : 'screen', token));
     });
   }
 
   /** "Sign in again": forgets the ended session, the phone follows the public view until it signs in. */
   protected signOut(): void {
-    this.sessions.forget(this.role(), this.event());
+    this.sessions.forget('referee', this.event());
     this.signIns.update((n) => n + 1);
   }
 }

@@ -67,7 +67,8 @@ public sealed record TeamView(
     int MatchesWon);
 
 /// <param name="Photo">The address of the photo, null without one (the client shows the initials).</param>
-public sealed record MemberView(Guid Id, string Name, bool IsActive, string? Photo);
+/// <param name="PhotoConsent">The member accepted the photo consent note (the team edit screen sends it back unchanged).</param>
+public sealed record MemberView(Guid Id, string Name, bool IsActive, string? Photo, bool PhotoConsent);
 
 public enum AgendaKind
 {

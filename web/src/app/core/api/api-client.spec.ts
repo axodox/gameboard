@@ -35,6 +35,20 @@ describe('ApiClient', () => {
     expect(await answer).toEqual({ name: 'Friday' });
   });
 
+  it('reads the event revision from the answer of a command', async () => {
+    const counted = api.command('POST', '/api/score', { ruleId: 'r1' }, { token: 't' });
+    const request = http.expectOne('/api/score');
+    expect(request.request.method).toBe('POST');
+    expect(request.request.body).toEqual({ ruleId: 'r1' });
+    expect(isId(request.request.headers.get('X-Request-Id')!)).toBe(true);
+    request.flush(null, { status: 204, statusText: 'No Content', headers: { 'X-Event-Version': '42' } });
+    expect(await counted).toBe(42);
+
+    const unknown = api.command('DELETE', '/api/claim');
+    http.expectOne('/api/claim').flush(null, { status: 204, statusText: 'No Content' });
+    expect(await unknown).toBeNull();
+  });
+
   it('sends commands with a request id, a new one for each command unless given', async () => {
     const first = api.post('/api/a', { x: 1 });
     const second = api.put('/api/b', undefined, { requestId: 'my-id' });

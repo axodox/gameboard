@@ -1,0 +1,231 @@
+import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import { RouterLink } from '@angular/router';
+import { MemberView, RuleScoreView, RuleView } from '../../core/api/models';
+import { withAlpha } from '../../core/color/color';
+import { I18n } from '../../core/i18n/i18n';
+import { ClockPipe, NumberPipe, SignedPipe, TranslatePipe } from '../../core/i18n/pipes';
+import { newId } from '../../core/ids';
+import { secondsUntil, serverClock } from '../../core/live/server-clock';
+import { Clock } from '../../core/time/clock';
+import { Avatar } from '../../shared/avatar/avatar';
+import { PhoneLayout } from '../../shared/phone-layout/phone-layout';
+import { TeamContext } from '../team-context';
+import { ScoreQueue } from './score-queue';
+import { WhoScored } from './who-scored';
+
+/** Taps on the same objective closer than this (ms) are one tap. */
+export const doubleTapMs = 700;
+
+/** An action of the scoring screen: a rule counted with + and −. */
+interface ActionRow {
+  readonly rule: RuleView;
+  readonly count: number;
+  readonly limitReached: boolean;
+}
+
+/** An objective of the scoring screen: reported to the referee. */
+interface ObjectiveRow {
+  readonly rule: RuleView;
+  readonly state: 'open' | 'reported' | 'approved' | 'rejected';
+  readonly isFirst: boolean;
+}
+
+/**
+ * The team phone during a match: the time left, the team's match and event scores against the other team, the hot
+ * seat (who plays, who is next, who spies) or the free play note, and the team's report: + / − for the actions,
+ * "Report reached" / "Cancel report" for the objectives. Taps count at once on the screen and are sent in order
+ * (`ScoreQueue`); during a break in the match scoring is locked.
+ */
+@Component({
+  selector: 'app-team-scoring',
+  imports: [
+    PhoneLayout,
+    RouterLink,
+    Avatar,
+    WhoScored,
+    TranslatePipe,
+    NumberPipe,
+    SignedPipe,
+    ClockPipe,
+  ],
+  host: { '[style.--accent]': 'team().color', '[style.--glow]': 'glow()' },
+  templateUrl: './team-scoring.html',
+  styleUrl: './team-scoring.css',
+  changeDetection: ChangeDetectionStrategy.OnPush,
+})
+export class TeamScoring {
+  protected readonly context = inject(TeamContext);
+  protected readonly queue = inject(ScoreQueue);
+  private readonly i18n = inject(I18n);
+  private readonly clock = inject(Clock);
+  private readonly now = serverClock();
+
+  /** The rule whose "Who scored?" sheet is open. */
+  protected readonly picking = signal<RuleView | null>(null);
+  /** "Last: Coins collected → Anna". */
+  protected readonly last = signal<string | null>(null);
+  /** When each objective was last reported or cancelled (device time, ms). */
+  private readonly reportedAt = new Map<string, number>();
+
+  // The screen is only shown in the team's view of a running (or paused) match
+  protected readonly view = computed(() => this.context.view()!);
+  protected readonly team = computed(() => this.context.team()!);
+  protected readonly match = computed(() => this.view().match!);
+  private readonly mine = computed(() => this.match().teams.find((t) => t.teamId === this.team().id)!);
+  // A match needs two teams, and teams cannot leave once the first match started: the other team is there
+  protected readonly rival = computed(() => this.context.others()[0]);
+  private readonly rivalMatch = computed(
+    () => this.match().teams.find((t) => t.teamId === this.rival().id)!,
+  );
+  protected readonly glow = computed(() => withAlpha(this.team().color, 0.2));
+  protected readonly game = computed(() => this.match().game);
+  protected readonly hotSeat = computed(() => this.game().hotSeatSeconds > 0);
+  protected readonly locked = computed(() => this.view().phase !== 'matchRunning');
+
+  /** Match and event scores, each with the difference to the other team. */
+  protected readonly scores = computed(() => {
+    const match = this.mine().total;
+    const event = this.team().total!;
+    return {
+      match,
+      event,
+      matchDelta: match - this.rivalMatch().total,
+      eventDelta: event - this.rival().total!,
+    };
+  });
+
+  protected readonly timeLeft = computed(() => {
+    const match = this.match();
+    const elapsed =
+      match.status === 'running' ? (this.now() - Date.parse(this.view().serverTime)) / 1000 : 0;
+    return match.timeLeftSeconds - elapsed;
+  });
+  /** A break during the match: its end. */
+  protected readonly pauseLeft = computed(() => {
+    const pause = this.match().pause;
+    return pause ? secondsUntil(pause.endAt, this.now()) : null;
+  });
+
+  private readonly members = computed(() => new Map(this.team().members.map((m) => [m.id, m])));
+  private memberWith(test: (role: { role: string; next: string }) => boolean): MemberView | null {
+    const found = this.mine().members.find(test);
+    return found ? this.members().get(found.memberId)! : null;
+  }
+  protected readonly player = computed(() =>
+    this.memberWith((m) => m.role === 'playing' || m.role === 'playerAndSpy'),
+  );
+  protected readonly soloPlayer = computed(() => this.mine().members.some((m) => m.role === 'playerAndSpy'));
+  protected readonly nextPlayer = computed(() => this.memberWith((m) => m.next === 'player'));
+  protected readonly spy = computed(() => this.memberWith((m) => m.role === 'spying'));
+  protected readonly round = computed(() => {
+    const round = this.match().round;
+    if (!round?.endsAt) return null;
+    const left = Math.max(0, secondsUntil(round.endsAt, this.now()));
+    return { number: round.number, left, progress: 1 - left / round.seconds };
+  });
+  protected readonly spySwapIn = computed(() => {
+    const at = this.mine().spySwapAt;
+    return at ? Math.max(0, secondsUntil(at, this.now())) : null;
+  });
+  /** The active members, for "Who scored?". */
+  protected readonly activeMembers = computed(() => this.team().members.filter((m) => m.isActive));
+
+  private readonly lines = computed(
+    () => new Map<string, RuleScoreView>(this.mine().rules!.map((r) => [r.ruleId, r])),
+  );
+  protected readonly actions = computed<ActionRow[]>(() =>
+    this.game()
+      .rules.filter((rule) => rule.type === 'positive' || rule.type === 'negative' || rule.type === 'streak')
+      .map((rule) => {
+        const count =
+          this.lines().get(rule.id)!.reported + this.queue.delta(this.match().itemId, rule.id);
+        return { rule, count, limitReached: rule.limit !== null && count >= rule.limit };
+      }),
+  );
+  protected readonly objectives = computed<ObjectiveRow[]>(() =>
+    this.game()
+      .rules.filter((rule) => rule.type === 'objective' || rule.type === 'finish')
+      .map((rule) => {
+        const line = this.lines().get(rule.id)!;
+        const override = this.queue.claim(this.match().itemId, rule.id);
+        const claim = override === 'reported' ? 'pending' : override === 'cancelled' ? null : line.claim;
+        const state = claim === 'pending' ? 'reported' : (claim ?? 'open');
+        return { rule, state, isFirst: line.isFirst };
+      }),
+  );
+
+  /** "+10 each", "−20 each". */
+  protected points(rule: RuleView): string {
+    return this.i18n.t('scoring.each', { points: this.i18n.signed(rule.points) });
+  }
+
+  /** "+200 · first team +100", "+300 · ends the game". */
+  protected objectiveText(rule: RuleView): string {
+    const points = this.i18n.signed(rule.points);
+    if (rule.type === 'finish') return this.i18n.t('scoring.finish', { points });
+    return rule.firstTeamBonus
+      ? this.i18n.t('scoring.firstBonus', { points, bonus: this.i18n.signed(rule.firstTeamBonus) })
+      : points;
+  }
+
+  /** "+": counts one, or opens "Who scored?" for a per member rule without hot seat. */
+  protected add(rule: RuleView): void {
+    // The current row, not the one rendered: a second tap may come before the screen shows the first one
+    const row = this.actionRow(rule);
+    if (this.locked() || row.limitReached) return;
+    // Without hot seat, the points of a per member rule go to the member picked
+    if (rule.isPerMember && !this.hotSeat()) {
+      this.picking.set(rule);
+      return;
+    }
+    this.score(rule, null);
+  }
+
+  /** "−": removes the last one counted. */
+  protected remove(rule: RuleView): void {
+    if (this.locked() || this.actionRow(rule).count <= 0) return;
+    this.queue.add({ kind: 'remove', matchId: this.match().itemId, ruleId: rule.id });
+    this.last.set(this.i18n.t('scoring.lastRemoved', { rule: rule.name }));
+  }
+
+  /** "Who scored?": a member, or the team only (null). */
+  protected picked(memberId: string | null): void {
+    const rule = this.picking();
+    // A second tap before the sheet closed
+    if (!rule) return;
+    this.picking.set(null);
+    this.score(rule, memberId);
+  }
+
+  /** "Report reached" / "Cancel report". */
+  protected report(rule: RuleView): void {
+    const now = this.clock.now();
+    // A double tap is one tap: the second one would take the report back at once
+    const last = this.reportedAt.get(rule.id);
+    if (this.locked() || (last !== undefined && now - last < doubleTapMs)) return;
+    this.reportedAt.set(rule.id, now);
+    const matchId = this.match().itemId;
+    const row = this.objectives().find((r) => r.rule.id === rule.id)!;
+    if (row.state === 'reported') {
+      this.queue.add({ kind: 'cancel', matchId, ruleId: rule.id });
+    } else {
+      this.queue.add({ kind: 'report', matchId, ruleId: rule.id, entryId: newId() });
+    }
+  }
+
+  private actionRow(rule: RuleView): ActionRow {
+    return this.actions().find((r) => r.rule.id === rule.id)!;
+  }
+
+  private score(rule: RuleView, memberId: string | null): void {
+    this.queue.add({ kind: 'score', matchId: this.match().itemId, ruleId: rule.id, entryId: newId(), memberId });
+    // Per member points go to the current player in hot seat (the server attributes them), else to the one picked
+    const member = !rule.isPerMember
+      ? null
+      : this.hotSeat()
+        ? this.player()
+        : memberId && this.members().get(memberId)!;
+    const who = member ? member.name : this.i18n.t('scoring.team');
+    this.last.set(this.i18n.t('scoring.last', { rule: rule.name, who }));
+  }
+}

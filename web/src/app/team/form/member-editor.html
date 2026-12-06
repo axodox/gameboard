@@ -1,0 +1,101 @@
+<app-phone-layout>
+  <header>
+    <button type="button" class="back" [attr.aria-label]="'member.back' | t" (click)="back()">
+      <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"></path></svg>
+    </button>
+    <div class="titles">
+      <span class="sub">{{ teamName() }}</span>
+      <h1 class="num">{{ (existing() ? 'member.editTitle' : 'member.addTitle') | t }}</h1>
+    </div>
+  </header>
+
+  <section class="photo">
+    @let current = photo();
+    @switch (current.kind) {
+      @case ('picked') {
+        <app-photo-crop [picked]="current.picked" [crop]="current.crop" (cropChange)="cropped(current, $event)" />
+      }
+      @case ('kept') {
+        <app-avatar [name]="name() || '?'" [photo]="current.url" [color]="color()" [size]="216" />
+      }
+      @default {
+        <div class="empty">
+          <svg aria-hidden="true" viewBox="0 0 24 24">
+            <path d="M4 8h3l2-3h6l2 3h3v11H4z"></path>
+            <circle cx="12" cy="13" r="3.5"></circle>
+          </svg>
+          <span>{{ 'member.noPhoto' | t }}</span>
+        </div>
+      }
+    }
+    @if (photoError()) {
+      <span class="error" role="alert">{{ 'member.photoError' | t }}</span>
+    }
+    @if (current.kind === 'none') {
+      <div class="buttons">
+        <button type="button" class="btn primary" (click)="takePhoto()">{{ 'member.takePhoto' | t }}</button>
+        <button type="button" class="btn" (click)="pickPhoto()">{{ 'member.fromGallery' | t }}</button>
+      </div>
+    } @else {
+      <div class="buttons">
+        <button type="button" class="btn" (click)="takePhoto()">{{ 'member.retake' | t }}</button>
+        <button type="button" class="btn danger" (click)="removePhoto()">{{ 'member.removePhoto' | t }}</button>
+      </div>
+    }
+    <input #camera type="file" accept="image/*" capture="user" hidden (change)="picked($event)" />
+    <input #gallery type="file" accept="image/*" hidden (change)="picked($event)" />
+  </section>
+
+  <div class="field">
+    <label for="member-name" class="label">{{ 'member.name' | t }}</label>
+    <input
+      id="member-name"
+      type="text"
+      maxlength="40"
+      autocomplete="off"
+      [value]="name()"
+      [attr.placeholder]="'member.namePlaceholder' | t"
+      (input)="setName($event)"
+      (keydown.enter)="save()"
+    />
+  </div>
+
+  <section class="preview">
+    <div class="avatar">
+      <span class="halo" aria-hidden="true" [style.background]="halo()"></span>
+      @if (preview(); as preview) {
+        <span class="cropped" aria-hidden="true" [style.border-color]="color()">
+          <img
+            [src]="preview.url"
+            alt=""
+            [style.width.px]="preview.width"
+            [style.height.px]="preview.height"
+            [style.transform]="preview.transform"
+          />
+        </span>
+      } @else {
+        <app-avatar [name]="name() || '?'" [photo]="keptPhoto()" [color]="color()" [size]="76" />
+      }
+    </div>
+    <div class="texts">
+      <span class="label">{{ 'member.onScoreboard' | t }}</span>
+      <span class="display">{{ name().trim() || ('member.newMember' | t) }}</span>
+      @if (!existing()) {
+        <span class="hint">{{ 'member.addedToEnd' | t }}</span>
+      }
+    </div>
+  </section>
+
+  <label class="consent">
+    <input type="checkbox" [checked]="consent()" (change)="setConsent($event)" />
+    <span>{{ 'member.consent' | t }}</span>
+  </label>
+
+  @if (removable()) {
+    <button type="button" class="btn danger remove" (click)="remove()">{{ 'member.remove' | t }}</button>
+  }
+
+  <button footer type="button" class="btn btn-primary save" [disabled]="!canSave()" (click)="save()">
+    {{ (existing() ? 'member.done' : 'member.add') | t }}
+  </button>
+</app-phone-layout>

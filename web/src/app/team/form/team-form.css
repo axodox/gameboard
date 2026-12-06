@@ -1,0 +1,205 @@
+header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.back {
+  flex: none;
+  width: 44px;
+  height: 44px;
+  border: none;
+  border-radius: 12px;
+  background: transparent;
+  color: var(--text-2);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+svg {
+  width: 22px;
+  height: 22px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.titles {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  overflow-wrap: anywhere;
+}
+.sub,
+.note,
+.hint {
+  font-size: 13px;
+  color: var(--text-3);
+}
+.hint {
+  font-size: 12px;
+}
+h1 {
+  margin: 0;
+  font-size: 26px;
+  font-weight: 700;
+}
+.field,
+fieldset {
+  margin: 0;
+  padding: 0;
+  border: none;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+legend {
+  padding: 0;
+  margin-bottom: 8px;
+}
+.field input {
+  width: 100%;
+  height: 48px;
+  padding: 0 14px;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  font-size: 16px;
+}
+.field input:disabled {
+  opacity: 0.55;
+}
+.swatches {
+  /* One row of six, shrinking on the narrowest phones */
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 48px));
+  justify-content: space-between;
+  gap: 8px;
+  max-width: 340px;
+}
+.swatch {
+  width: 100%;
+  aspect-ratio: 1;
+  padding: 0;
+  border-radius: 50%;
+  border: 3px solid var(--bg);
+  color: var(--bg);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.swatch.selected {
+  border-color: var(--text);
+}
+.swatch.taken {
+  opacity: 0.35;
+}
+.swatch.dim {
+  opacity: 0.3;
+}
+.swatch svg {
+  width: 20px;
+  height: 20px;
+  stroke-width: 2.5;
+}
+.members {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.members-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
+}
+.add {
+  height: 52px;
+  border-radius: 14px;
+  border: 1px dashed var(--line);
+  background: transparent;
+  font-size: 15px;
+  font-weight: 600;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+.add svg {
+  width: 18px;
+  height: 18px;
+}
+p {
+  margin: 0;
+  line-height: 1.45;
+}
+.info {
+  font-size: 13px;
+  color: var(--text-2);
+}
+.photos {
+  font-size: 12px;
+  color: var(--text-3);
+}
+.cancel {
+  align-self: center;
+  border: none;
+  background: transparent;
+  color: var(--text-3);
+  font-size: 14px;
+  font-weight: 600;
+  text-decoration: underline;
+}
+.status {
+  font-size: 14px;
+  line-height: 1.4;
+  color: var(--text-3);
+  text-align: center;
+}
+.status.ok {
+  font-weight: 600;
+  color: var(--green);
+}
+.status.error {
+  font-weight: 600;
+  color: var(--red);
+}
+.status.warn {
+  color: var(--yellow);
+}
+.done {
+  height: 54px;
+  font-size: 17px;
+  background: var(--accent);
+}
+.unsaved {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+.changes {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--text-2);
+  overflow-wrap: anywhere;
+}
+.changes .title {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--yellow);
+}
+.discard {
+  flex: none;
+  height: 36px;
+  padding: 0 12px;
+  border: none;
+  border-radius: 10px;
+  background: var(--surface-2);
+  font-size: 14px;
+  font-weight: 600;
+}

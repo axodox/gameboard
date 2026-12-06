@@ -100,8 +100,8 @@ describe('I18n', () => {
 
   it('explains requests without an answer, and names codes it does not know', () => {
     expect(i18n.error(new ApiError(0, null))).toBe(en['errors.network']);
-    expect(i18n.error(new ApiError(400, { status: 400, code: 'score.limitReached' }))).toBe(
-      'Something went wrong (score.limitReached). Try again.',
+    expect(i18n.error(new ApiError(400, { status: 400, code: 'stage.unknown' }))).toBe(
+      'Something went wrong (stage.unknown). Try again.',
     );
     expect(i18n.error(new ApiError(500, null))).toBe('Something went wrong (500). Try again.');
     expect(i18n.error(new Error('boom'))).toBe('Something went wrong (Error: boom). Try again.');

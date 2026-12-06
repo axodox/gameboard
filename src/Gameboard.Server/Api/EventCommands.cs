@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
 using Gameboard.Domain;
@@ -15,7 +16,13 @@ public sealed class EventCommands(EventService events, IHttpContextAccessor http
     /// </summary>
     public const string RequestIdHeader = "X-Request-Id";
 
-    /// <summary>Runs <paramref name="command"/> and answers 204.</summary>
+    /// <summary>
+    /// The revision of the event once the command ran (<see cref="EventService.Revision"/>): the pushed view with this
+    /// <c>version</c> or a later one shows the command's effect, so a phone knows when to stop showing it as being sent.
+    /// </summary>
+    public const string VersionHeader = "X-Event-Version";
+
+    /// <summary>Runs <paramref name="command"/> and answers 204, with the event's revision in <see cref="VersionHeader"/>.</summary>
     public async Task<IResult> RunAsync(Guid eventId, Action<GameEvent, DateTimeOffset> command)
     {
         await RunWithResultAsync(eventId, (ev, now) =>
@@ -23,6 +30,7 @@ public sealed class EventCommands(EventService events, IHttpContextAccessor http
             command(ev, now);
             return true;
         });
+        http.HttpContext!.Response.Headers[VersionHeader] = events.Revision(eventId).ToString(CultureInfo.InvariantCulture);
         return Results.NoContent();
     }
 

@@ -1,0 +1,116 @@
+<app-phone-layout>
+  <header>
+    <div class="team">
+      <span class="dot"></span>
+      <h1 class="num">{{ team().name }}</h1>
+    </div>
+    @if (canEdit()) {
+      <a class="team-button" routerLink="edit">
+        <svg aria-hidden="true" viewBox="0 0 24 24">
+          <circle cx="9" cy="8" r="3.5"></circle>
+          <path d="M2.5 20c.6-3.6 3.3-6 6.5-6s5.9 2.4 6.5 6"></path>
+          <circle cx="17" cy="9" r="2.5"></circle>
+          <path d="M16 14c2.8 0 5 2 5.5 5"></path>
+        </svg>
+        {{ 'scoring.teamButton' | t }}
+      </a>
+    }
+  </header>
+
+  @let main = hero();
+  <section class="hero" [style.border-color]="main.accent ?? null">
+    <span class="label" [style.color]="main.labelColor ?? null">{{ main.label }}</span>
+    <span class="num title">{{ main.title }}</span>
+    @if (main.countdown !== undefined) {
+      <span class="num big">{{ main.countdown | clock }}</span>
+    }
+    @if (main.result) {
+      <span class="num result" [style.color]="main.accent">{{ main.result }}</span>
+    }
+    <span class="text">{{ main.text }}</span>
+    @if (main.status; as status) {
+      <span class="status" [class.ok]="status.kind === 'ok'">{{ status.text | t }}</span>
+    }
+  </section>
+
+  @if (showNext()) {
+    @let info = nextInfo();
+    <section class="card next">
+      <div class="row">
+        <span class="label">{{ 'waiting.upNext' | t: { time: (info.time | timeOfDay) } }}</span>
+        <span class="small">{{ info.length }}</span>
+      </div>
+      <div class="next-texts">
+        <span class="next-title">{{ info.title }}</span>
+        <span class="next-mode">{{ info.mode }}</span>
+      </div>
+      <div class="order">
+        <div class="row">
+          <span class="label">{{ (info.hotSeat ? 'waiting.hotSeatOrder' : 'waiting.memberOrder') | t }}</span>
+          @if (canEdit()) {
+            <a routerLink="edit" class="change">{{ 'waiting.change' | t }}</a>
+          }
+        </div>
+        @for (row of order(); track row.member.id) {
+          <div class="member" [class.off]="!row.member.isActive">
+            <span class="num position">{{ row.position }}</span>
+            <app-avatar
+              [name]="row.member.name"
+              [photo]="row.member.photo"
+              [color]="team().color"
+              [size]="30"
+              [off]="!row.member.isActive"
+            />
+            <span class="member-name">{{ row.member.name }}</span>
+            <span class="small">{{ row.note }}</span>
+          </div>
+        }
+      </div>
+    </section>
+  }
+
+  @if (report(); as report) {
+    <section class="card report">
+      <span class="label">{{ 'waiting.yourReport' | t }}</span>
+      @for (row of report.rows; track $index) {
+        <div class="report-row">
+          <span class="report-label">{{ row.label }}</span>
+          <span class="small">{{ row.count }}</span>
+          <span class="num points" [class.negative]="row.points < 0">{{ row.points | signed }}</span>
+        </div>
+      }
+      <div class="report-total">
+        <span>{{ 'waiting.reportedTotal' | t }}</span>
+        <span class="num">{{ report.total | num }}</span>
+      </div>
+    </section>
+  }
+
+  @if (standing(); as standing) {
+    <section class="card standing">
+      <span class="label">{{ standing.label }}</span>
+      <div class="totals">
+        <span class="side"><span class="small-dot" [style.background]="team().color"></span>{{ team().name }}</span>
+        <span class="num total">{{ standing.ours }}</span>
+        <span class="num total">{{ standing.theirs }}</span>
+        <span class="side right">{{ rival()!.name }}<span class="small-dot" [style.background]="rival()!.color"></span></span>
+      </div>
+      @for (match of played(); track match.id) {
+        <div class="played">
+          <span class="small-dot" [style.background]="match.color"></span>
+          <span class="played-title">{{ match.title }}</span>
+          @if (match.note) {
+            <span class="small">{{ match.note }}</span>
+          }
+          <span class="num">{{ match.score }}</span>
+        </div>
+      }
+      <span class="note">{{ standing.note }}</span>
+    </section>
+  }
+
+  <footer footer>
+    <span>{{ view().name }}</span>
+    <span>{{ 'waiting.controls' | t: { team: team().name } }}</span>
+  </footer>
+</app-phone-layout>

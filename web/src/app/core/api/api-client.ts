@@ -1,4 +1,4 @@
-import { HttpClient, HttpErrorResponse, HttpHeaders } from '@angular/common/http';
+import { HttpClient, HttpErrorResponse, HttpHeaders, HttpResponse } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
 import { firstValueFrom, timeout, TimeoutError } from 'rxjs';
 import { newId } from '../ids';
@@ -16,6 +16,12 @@ export interface RequestOptions {
 }
 
 type Method = 'GET' | 'POST' | 'PUT' | 'DELETE';
+
+/** The methods of commands. */
+export type CommandMethod = Exclude<Method, 'GET'>;
+
+/** The header of a command's answer with the event revision whose view shows its effect. */
+export const versionHeader = 'X-Event-Version';
 
 /**
  * The REST API of the server. Requests which get no answer (the phone lost the Wi-Fi for a moment, the server
@@ -38,19 +44,43 @@ export class ApiClient {
   private readonly clock = inject(Clock);
 
   get<T>(url: string, options?: RequestOptions): Promise<T> {
-    return this.request<T>('GET', url, undefined, options);
+    return this.body<T>('GET', url, undefined, options);
   }
 
   post<T = void>(url: string, body?: unknown, options?: RequestOptions): Promise<T> {
-    return this.request<T>('POST', url, body, options);
+    return this.body<T>('POST', url, body, options);
   }
 
   put<T = void>(url: string, body?: unknown, options?: RequestOptions): Promise<T> {
-    return this.request<T>('PUT', url, body, options);
+    return this.body<T>('PUT', url, body, options);
   }
 
   delete<T = void>(url: string, options?: RequestOptions): Promise<T> {
-    return this.request<T>('DELETE', url, undefined, options);
+    return this.body<T>('DELETE', url, undefined, options);
+  }
+
+  /**
+   * Sends a command of an event and resolves with the revision of the event once it ran (`X-Event-Version`): the
+   * pushed view with this version or a later one shows its effect. Null when the answer does not say.
+   */
+  async command(
+    method: CommandMethod,
+    url: string,
+    body?: unknown,
+    options?: RequestOptions,
+  ): Promise<number | null> {
+    const response = await this.request<unknown>(method, url, body, options);
+    const version = response.headers.get(versionHeader);
+    return version === null ? null : Number(version);
+  }
+
+  private async body<T>(
+    method: Method,
+    url: string,
+    body: unknown,
+    options?: RequestOptions,
+  ): Promise<T> {
+    return (await this.request<T>(method, url, body, options)).body as T;
   }
 
   private async request<T>(
@@ -58,7 +88,7 @@ export class ApiClient {
     url: string,
     body: unknown,
     options: RequestOptions = {},
-  ): Promise<T> {
+  ): Promise<HttpResponse<T>> {
     let headers = new HttpHeaders();
     if (options.token) headers = headers.set('Authorization', `Bearer ${options.token}`);
     if (method !== 'GET') headers = headers.set('X-Request-Id', options.requestId ?? newId());
@@ -69,7 +99,9 @@ export class ApiClient {
       const wait = Math.min(ApiClient.attemptTimeout, deadline - this.clock.now());
       try {
         return await firstValueFrom(
-          this.http.request<T>(method, url, { body, headers }).pipe(timeout(wait)),
+          this.http
+            .request<T>(method, url, { body, headers, observe: 'response' })
+            .pipe(timeout(wait)),
         );
       } catch (error) {
         const failure =

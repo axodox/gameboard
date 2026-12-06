@@ -17,8 +17,8 @@ test.describe('live connection of a phone', () => {
     await storeTeamSession(page, event.eventId, event.orange.token);
     await page.goto(`/team/${event.eventId}`);
     await expect(page.getByRole('heading', { name: 'Team Orange' })).toBeVisible();
-    await expect(page.getByText('Signed in as Team Orange')).toBeVisible();
-    await expect(page.getByText('Friday team building · Team')).toBeVisible();
+    await expect(page.getByText('This phone controls Team Orange')).toBeVisible();
+    await expect(page.locator('.hero .label')).toHaveText('Friday team building');
 
     await context.setOffline(true);
     const popup = page.getByRole('alertdialog');
@@ -29,7 +29,7 @@ test.describe('live connection of a phone', () => {
     await renameEvent(baseURL!, event, 'Friday games');
     await context.setOffline(false);
     await expect(popup).toBeHidden();
-    await expect(page.getByText('Friday games · Team')).toBeVisible();
+    await expect(page.locator('.hero .label')).toHaveText('Friday games');
   });
 
   test('a phone signed out by another phone of the team says so and offers to sign in again', async ({
@@ -39,7 +39,7 @@ test.describe('live connection of a phone', () => {
     const event = await createEvent(baseURL!);
     await storeTeamSession(page, event.eventId, event.orange.token);
     await page.goto(`/team/${event.eventId}`);
-    await expect(page.getByText('Signed in as Team Orange')).toBeVisible();
+    await expect(page.getByText('This phone controls Team Orange')).toBeVisible();
 
     await signInTeamElsewhere(baseURL!, event.eventId, event.orange.teamId, '111111');
     const popup = page.getByRole('alertdialog');
@@ -48,7 +48,7 @@ test.describe('live connection of a phone', () => {
 
     await popup.getByRole('button', { name: 'Sign in again' }).tap();
     await expect(popup).toBeHidden();
-    await expect(page.getByText('Signed in as Team Orange')).toBeHidden();
+    await expect(page.getByRole('heading', { name: 'Which team are you?' })).toBeVisible();
     expect(
       await page.evaluate(
         (key) => localStorage.getItem(key),
@@ -78,7 +78,7 @@ test.describe('live connection of a phone', () => {
     const event = await createEvent(baseURL!);
     await storeTeamSession(page, event.eventId, event.orange.token);
     await page.goto(`/team/${event.eventId}`);
-    await expect(page.getByText('Signed in as Team Orange')).toBeVisible();
+    await expect(page.getByText('This phone controls Team Orange')).toBeVisible();
     await signInTeamElsewhere(baseURL!, event.eventId, event.orange.teamId, '111111');
     await expect(page.getByRole('alertdialog')).toContainText('Signed in on another phone');
 
@@ -113,7 +113,7 @@ test.describe('live connection of a phone', () => {
     const event = await createEvent(baseURL!);
     await storeTeamSession(page, event.eventId, event.orange.token);
     await page.goto(`/team/${event.eventId}`);
-    await expect(page.getByText('Signed in as Team Orange')).toBeVisible();
+    await expect(page.getByText('This phone controls Team Orange')).toBeVisible();
 
     await setEventRemoved(baseURL!, event, true);
     const popup = page.getByRole('alertdialog');
@@ -126,13 +126,13 @@ test.describe('live connection of a phone', () => {
     await setEventRemoved(baseURL!, event, false);
     await retry.tap();
     await expect(popup).toBeHidden({ timeout: 3000 });
-    await expect(page.getByText('Signed in as Team Orange')).toBeVisible();
+    await expect(page.getByText('This phone controls Team Orange')).toBeVisible();
 
     // Without a tap, the phone looks again on its own within 10 s
     await setEventRemoved(baseURL!, event, true);
     await expect(popup).toContainText('Event not found');
     await setEventRemoved(baseURL!, event, false);
     await expect(popup).toBeHidden({ timeout: 15_000 });
-    await expect(page.getByText('Signed in as Team Orange')).toBeVisible();
+    await expect(page.getByText('This phone controls Team Orange')).toBeVisible();
   });
 });

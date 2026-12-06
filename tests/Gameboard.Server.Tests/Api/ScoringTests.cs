@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Json;
 using Gameboard.Domain.Events;
 using Gameboard.Domain.Logic;
+using Gameboard.Server.Api;
 using Gameboard.Server.Live;
 
 namespace Gameboard.Server.Tests.Api;
@@ -47,6 +48,31 @@ public sealed class ScoringTests : EventTest
         await ScoreAsync(Orange, Guid.NewGuid()).ProblemAsync(HttpStatusCode.NotFound, "rule.notFound");
         await Orange.PostAsJsonAsync($"{MatchUrl}/scores", new { ruleId = coins }).ProblemAsync(HttpStatusCode.BadRequest, "request.invalid");
         Assert.Equal(200, (await Screen.WaitForAsync(v => Line(v, OrangeId, coins).Reported == 20)).Match!.Teams[0].Total);
+    }
+
+    [Fact]
+    public async Task Commands_answer_with_the_revision_whose_view_shows_them()
+    {
+        await using var phone = await LiveClient.JoinAsync(Server, EventId, ViewRole.Team, OrangeToken);
+        await StartMatchAsync();
+        var coins = Rule("Coins collected").Id;
+        var request = Guid.NewGuid();
+
+        var answer = await SendScoreAsync(request, Guid.NewGuid());
+        var version = long.Parse(Assert.Single(answer.Headers.GetValues(EventCommands.VersionHeader)));
+        var view = await phone.WaitForAsync(v => v.Version >= version);
+        Assert.Equal(1, view.Match!.Teams[0].Rules!.Single(r => r.RuleId == coins).Reported);
+
+        // A repeated request (its answer was lost) names a revision which has it too
+        var again = await SendScoreAsync(request, Guid.NewGuid());
+        Assert.True(long.Parse(Assert.Single(again.Headers.GetValues(EventCommands.VersionHeader))) >= version);
+
+        Task<HttpResponseMessage> SendScoreAsync(Guid requestId, Guid entryId)
+        {
+            var message = new HttpRequestMessage(HttpMethod.Post, $"{MatchUrl}/scores") { Content = JsonContent.Create(new { entryId, ruleId = coins }) };
+            message.Headers.Add(EventCommands.RequestIdHeader, requestId.ToString());
+            return Orange.SendAsync(message).OkAsync();
+        }
     }
 
     [Fact]

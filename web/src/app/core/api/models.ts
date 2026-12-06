@@ -76,6 +76,8 @@ export interface MemberView {
   isActive: boolean;
   /** The address of the photo, null without one (the initials are shown). */
   photo: string | null;
+  /** The member accepted the photo consent note. */
+  photoConsent: boolean;
 }
 
 export interface AgendaItemView {

@@ -9,8 +9,8 @@ export function team(overrides: Partial<TeamView> = {}): TeamView {
     isApproved: false,
     isPinSet: true,
     members: [
-      { id: 'm1', name: 'Anna', isActive: true, photo: null },
-      { id: 'm2', name: 'Bence', isActive: false, photo: null },
+      { id: 'm1', name: 'Anna', isActive: true, photo: null, photoConsent: false },
+      { id: 'm2', name: 'Bence', isActive: false, photo: null, photoConsent: false },
     ],
     total: 0,
     matchesWon: 0,

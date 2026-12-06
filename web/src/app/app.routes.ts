@@ -26,14 +26,12 @@ export const routes: Routes = [
     path: 'team/:event',
     title: 'Gameboard',
     canMatch: [eventIdMatches],
-    data: { role: 'team' },
-    loadComponent: () => import('./controller/controller-page').then((m) => m.ControllerPage),
+    loadChildren: () => import('./team/team.routes').then((m) => m.teamRoutes),
   },
   {
     path: 'referee/:event',
     title: 'Gameboard',
     canMatch: [eventIdMatches],
-    data: { role: 'referee' },
     loadComponent: () => import('./controller/controller-page').then((m) => m.ControllerPage),
   },
   {

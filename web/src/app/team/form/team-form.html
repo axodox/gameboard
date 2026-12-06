@@ -1,0 +1,164 @@
+<app-phone-layout>
+  <header>
+    <button
+      type="button"
+      class="back"
+      [attr.aria-label]="(creating() ? 'teamForm.cancelAria' : 'teamForm.backAria') | t"
+      (click)="home()"
+    >
+      <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"></path></svg>
+    </button>
+    <div class="titles">
+      <span class="sub">{{ headerSub() }}</span>
+      <h1 class="num">{{ (creating() ? 'teamForm.createTitle' : 'teamForm.editTitle') | t }}</h1>
+    </div>
+  </header>
+
+  @if (creating() || context.team()) {
+    <div class="field">
+      <label for="team-name" class="label"
+        >{{ 'teamForm.name' | t }}{{ locked() ? ('teamForm.locked' | t) : '' }}</label
+      >
+      <input
+        id="team-name"
+        type="text"
+        maxlength="40"
+        autocomplete="off"
+        [value]="name()"
+        [disabled]="locked()"
+        (input)="setName($event)"
+      />
+    </div>
+
+    <fieldset>
+      <legend class="label">{{ 'teamForm.color' | t }}{{ locked() ? ('teamForm.locked' | t) : '' }}</legend>
+      <div class="swatches">
+        @for (swatch of swatches(); track swatch.key) {
+          <button
+            type="button"
+            class="swatch"
+            [style.background]="swatch.hex"
+            [style.box-shadow]="swatch.selected ? '0 0 16px ' + swatch.hex : null"
+            [class.selected]="swatch.selected"
+            [class.taken]="swatch.taken"
+            [class.dim]="locked() && !swatch.selected"
+            [attr.aria-pressed]="swatch.selected"
+            [attr.aria-label]="swatch.label"
+            [disabled]="swatch.taken || locked()"
+            (click)="pickColor(swatch.hex)"
+          >
+            @if (swatch.taken) {
+              <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"></path></svg>
+            }
+          </button>
+        }
+      </div>
+      <span class="note">{{ (locked() ? 'teamForm.colorLocked' : 'teamForm.colorNote') | t }}</span>
+    </fieldset>
+
+    <div class="field">
+      <label for="team-pin" class="label">{{ (locked() ? 'teamForm.pinLocked' : 'teamForm.pin') | t }}</label>
+      <input
+        id="team-pin"
+        type="password"
+        inputmode="numeric"
+        autocomplete="new-password"
+        [attr.maxlength]="pinMax"
+        [value]="creating() ? draft.create().pin : ''"
+        [attr.placeholder]="locked() ? '••••••' : null"
+        [disabled]="locked()"
+        (input)="setPin($event)"
+      />
+      @if (!creating()) {
+        <span class="note">{{ 'teamForm.pinReset' | t }}</span>
+      }
+    </div>
+
+    <section class="members">
+      <div class="members-head">
+        <span class="label">{{ 'teamForm.members' | t }}</span>
+        @if (membersHint(); as hint) {
+          <span class="hint">{{ hint | t }}</span>
+        }
+      </div>
+      <app-member-list
+        [rows]="rows()"
+        [color]="accent()"
+        [canReorder]="canReorder()"
+        [canSwitch]="canSwitch()"
+        (moved)="move($event)"
+        (toggle)="toggle($event)"
+        (edit)="editMember($event)"
+      />
+      @if (canAdd()) {
+        <button type="button" class="add" (click)="addMember()">
+          <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"></path></svg>
+          {{ 'teamForm.addMember' | t }}
+        </button>
+      }
+    </section>
+
+    @if (canSwitch()) {
+      <p class="info">{{ 'teamForm.switchInfo' | t }}</p>
+    }
+    <p class="photos">{{ 'teamForm.photoNote' | t }}</p>
+  } @else {
+    <p class="photos">{{ 'common.loading' | t }}</p>
+  }
+
+  <!-- Projected as a whole: the blocks inside have several elements -->
+  <ng-container ngProjectAs="[footer]">
+    @if (creating()) {
+      @if (created()) {
+        <span class="status ok" role="status">{{ 'teamForm.created' | t }}</span>
+        <button type="button" class="btn btn-primary done" (click)="home()">
+          {{ 'teamForm.continue' | t }}
+        </button>
+      } @else {
+        <button type="button" class="cancel" (click)="home()">{{ 'common.cancel' | t }}</button>
+        @if (error()) {
+          <span class="status error" role="alert">{{ error() }}</span>
+        } @else if (blocked(); as blocked) {
+          <span class="status warn">{{ blocked | t }}</span>
+        } @else if (missing().length > 0) {
+          <span class="status">{{ 'teamForm.missing' | t: { items: missing().join(', ') } }}</span>
+        }
+        <app-slide-to-confirm
+          #slider
+          [label]="'teamForm.slideCreate' | t"
+          [color]="accent()"
+          [tint]="tint()"
+          [disabled]="missing().length > 0 || !!blocked()"
+          [busy]="busy()"
+          (doneChange)="$event && createTeam(slider)"
+        />
+      }
+    } @else if (dirty()) {
+      <div class="unsaved">
+        <div class="changes">
+          <span class="title">{{ 'teamForm.unsaved' | t }}</span>
+          <span>{{ draft.changes().join(' · ') }}</span>
+        </div>
+        <button type="button" class="discard" [disabled]="busy()" (click)="draft.discard()">
+          {{ 'teamForm.discard' | t }}
+        </button>
+      </div>
+      @if (error()) {
+        <span class="status error" role="alert">{{ error() }}</span>
+      }
+      <app-slide-to-confirm
+        #slider
+        [label]="'teamForm.slideSave' | t"
+        [color]="accent()"
+        [tint]="tint()"
+        [busy]="busy()"
+        (doneChange)="$event && saveChanges(slider)"
+      />
+    } @else {
+      @if (saved()) {
+        <span class="status ok" role="status">{{ 'teamForm.saved' | t }}</span>
+      }
+      <button type="button" class="btn btn-primary done" (click)="home()">{{ 'teamForm.done' | t }}</button>
+    }
+  </ng-container>
+</app-phone-layout>

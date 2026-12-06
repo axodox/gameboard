@@ -72,7 +72,7 @@ public sealed class TeamApiTests : IAsyncLifetime
         var view = await screen.WaitForAsync(v => v.Teams.Count == 3);
         var green = view.Teams[2];
         Assert.Equal((created!.TeamId, "Team Green", "#36D399", false, true), (green.Id, green.Name, green.Color, green.IsApproved, green.IsPinSet));
-        Assert.Equal([(fanni, true), (gabor, false)], green.Members.Select(m => (m.Id, m.IsActive)));
+        Assert.Equal([(fanni, true, true), (gabor, false, false)], green.Members.Select(m => (m.Id, m.IsActive, m.PhotoConsent)));
         var photo = await server.Client().GetAsync(green.Members[0].Photo).OkAsync();
         Assert.Equal("image/jpeg", photo.Content.Headers.ContentType!.MediaType);
         Assert.Equal(Jpeg, await photo.Content.ReadAsByteArrayAsync());

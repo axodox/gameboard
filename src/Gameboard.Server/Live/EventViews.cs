@@ -36,7 +36,7 @@ public static class EventViews
         var hideTotals = !full && phase == EventPhase.Finished;
         var teams = ev.ActiveTeams.Select(team => new TeamView(
             team.Id, team.Name, team.Color, team.IsApproved, team.PinHash is not null,
-            team.Members.Select(member => new MemberView(member.Id, member.Name, member.IsActive, member.Picture is { } picture ? PhotoUrl(ev.Id, picture) : null)).ToList(),
+            team.Members.Select(member => new MemberView(member.Id, member.Name, member.IsActive, member.Picture is { } picture ? PhotoUrl(ev.Id, picture) : null, member.PhotoConsent)).ToList(),
             hideTotals ? null : totals[team.Id],
             results.MatchesWon[team.Id])).ToList();
 
