@@ -247,8 +247,10 @@ describe('ScreenBreak', () => {
     expect(bed.text('.big')).toBe('2:00');
     expect(bed.get('.fill').style.width).toBe('60%');
     expect(bed.text('.center-text')).toBe('Match 2 continues afterwards with 10:00 left');
-    // The totals before the match: it has no result yet
-    expect(bed.rows('.team-total')).toEqual(['Team Orange 120', 'Team Blue 80']);
+    // The paused match counts with its score so far (30 : 20 on top of 120 : 80), without a winner yet
+    expect(bed.rows('.team-total')).toEqual(['Team Orange 150', 'Team Blue 100']);
+    expect(bed.rows('.matches .match')).toEqual(['120 Match 1 80', '30 Match 2 · so far 20']);
+    expect(bed.texts('.match .score.won')).toEqual(['120']);
     expect(pills()).toEqual([
       ['Match 1', 'done'],
       ['Match 2 · paused', 'now'],

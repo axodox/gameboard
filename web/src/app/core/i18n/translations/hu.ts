@@ -262,6 +262,7 @@ export const hu: Translations = {
   'screen.until': '{time}-ig',
   'screen.standings': 'Az esemény állása',
   'screen.matchAbandoned': '{number}. meccs · félbeszakadt',
+  'screen.matchSoFar': '{number}. meccs · eddig',
   'screen.matchExcluded': '{number}. meccs · kizárva',
   'screen.pill.now': '{item} · most',
   'screen.pill.paused': '{item} · szünetel',

@@ -225,12 +225,19 @@ export class ScreenBreak {
     return lines;
   });
 
-  /** The event totals: before the paused match (it has no result yet), else with every certified match. */
+  /** The scores of the paused match so far, by team (null when no match is paused). */
+  private readonly live = computed(() => {
+    const match = this.view().match;
+    return this.kind() === 'paused'
+      ? this.teams().map((team) => match!.teams.find((line) => line.teamId === team.id)!)
+      : null;
+  });
+
+  /** The event totals: with every certified match, and the paused match's score so far. */
   protected readonly totals = computed(() => {
-    const view = this.view();
-    const paused = this.kind() === 'paused';
-    return this.teams().map((team) =>
-      paused ? view.match!.teams.find((line) => line.teamId === team.id)!.before : team.total!,
+    const live = this.live();
+    return this.teams().map((team, index) =>
+      live ? live[index].before + live[index].total : team.total!,
     );
   });
   /** The shares of the totals bar (negative totals count as zero, nothing yet as equal halves). */
@@ -241,9 +248,21 @@ export class ScreenBreak {
 
   protected readonly standings = computed<StandingLine[]>(() => {
     const [left, right] = this.teams();
-    return this.view()
-      .agenda.filter((item) => item.kind === 'match')
+    const view = this.view();
+    const live = this.live();
+    return view.agenda
+      .filter((item) => item.kind === 'match')
       .map((item) => {
+        // The paused match has no result yet: its score so far, with no winner
+        if (live && item.id === view.match!.itemId) {
+          return {
+            id: item.id,
+            label: this.i18n.t('screen.matchSoFar', { number: item.number }),
+            scores: [this.i18n.number(live[0].total), this.i18n.number(live[1].total)],
+            winner: null,
+            played: true,
+          };
+        }
         const result = item.result;
         const counts = item.isActive && result !== null && !result.isAbandoned;
         const label = !item.isActive

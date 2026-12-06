@@ -264,6 +264,7 @@ export const en = {
   'screen.until': 'until {time}',
   'screen.standings': 'Event standings',
   'screen.matchAbandoned': 'Match {number} · abandoned',
+  'screen.matchSoFar': 'Match {number} · so far',
   'screen.matchExcluded': 'Match {number} · excluded',
   'screen.pill.now': '{item} · now',
   'screen.pill.paused': '{item} · paused',
