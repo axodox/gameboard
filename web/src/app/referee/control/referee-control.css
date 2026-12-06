@@ -1,0 +1,338 @@
+.row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+.small {
+  font-size: 13px;
+  color: var(--text-3);
+}
+.note {
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--text-3);
+}
+.text {
+  font-size: 14px;
+  line-height: 1.45;
+  color: var(--text-2);
+}
+.status {
+  font-size: 14px;
+  font-weight: 600;
+}
+.card.tie {
+  border: 2px solid var(--yellow);
+}
+.tie-label {
+  color: var(--yellow);
+}
+.grid {
+  display: grid;
+  gap: 8px;
+}
+.grid.two {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.grid.three {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+/* Teams before the event */
+.team {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+  min-height: 52px;
+}
+.dot {
+  flex: none;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+}
+.team-texts {
+  /* On a narrow phone (or with long texts) the buttons go below the name rather than squeezing it */
+  flex: 1 1 150px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.team-name {
+  font-size: 16px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.members {
+  font-size: 13px;
+  color: var(--text-3);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.team-actions {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.remove {
+  flex: none;
+  height: 40px;
+  padding: 0 8px;
+  border: none;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--pink);
+  font-size: 14px;
+  font-weight: 600;
+}
+.approve {
+  flex: none;
+  height: 40px;
+  padding: 0 12px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: transparent;
+  color: var(--text);
+  font-size: 14px;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.approve.on {
+  border-color: transparent;
+  background: rgba(54, 211, 153, 0.16);
+  color: var(--green);
+}
+.approve svg {
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 3;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* Buttons of the cards */
+.up-next .btn {
+  /* Room for "Start at 17:30" in longer languages */
+  padding: 0 8px;
+}
+.certify {
+  height: 52px;
+  border: none;
+  background: var(--yellow);
+  color: var(--bg);
+  font-size: 16px;
+  font-weight: 700;
+}
+.overtime {
+  border: none;
+  background: var(--yellow);
+  color: var(--bg);
+  font-weight: 700;
+}
+.compact {
+  flex: none;
+  height: 40px;
+  font-size: 14px;
+}
+.step {
+  height: 44px;
+  border: none;
+  background: var(--surface-2);
+}
+.step.outline {
+  border: 1px solid var(--line);
+  background: transparent;
+}
+.action {
+  height: 54px;
+  font-size: 17px;
+}
+.abandon {
+  align-self: center;
+  height: 40px;
+  border: none;
+  background: transparent;
+  color: var(--red);
+  font-size: 14px;
+  font-weight: 600;
+}
+.big {
+  font-size: 60px;
+  font-weight: 700;
+  line-height: 1;
+}
+.revealed {
+  height: 54px;
+  border-radius: 14px;
+  background: rgba(54, 211, 153, 0.14);
+  color: var(--green);
+  font-size: 16px;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  padding: 0 12px;
+}
+.results {
+  align-self: center;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+/* Up next */
+.up-next {
+  padding: 16px;
+  border-radius: 18px;
+  border: 1px solid var(--surface-2);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.next-texts {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  overflow-wrap: anywhere;
+}
+.next-title {
+  font-size: 20px;
+  font-weight: 700;
+}
+.next-sub {
+  font-size: 14px;
+  color: var(--text-3);
+}
+.scheduled,
+.after {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  font-size: 14px;
+  line-height: 1.4;
+}
+.scheduled {
+  background: rgba(54, 211, 153, 0.12);
+  color: var(--green);
+  font-weight: 600;
+}
+.after {
+  background: var(--surface);
+  color: var(--text-2);
+}
+.scheduled svg,
+.after svg {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.start {
+  height: 54px;
+  border: none;
+  background: var(--green);
+  color: var(--bg);
+  font-size: 16px;
+  font-weight: 700;
+}
+.start:disabled {
+  background: var(--surface-2);
+}
+.schedule {
+  height: 54px;
+  font-size: 16px;
+}
+
+/* Agenda overview */
+.agenda {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.agenda-head {
+  padding: 0 4px 6px;
+}
+.edit {
+  font-size: 14px;
+  font-weight: 600;
+}
+.item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 44px;
+  padding: 4px 12px;
+  border-radius: 12px;
+}
+.item.past {
+  opacity: 0.6;
+}
+.item.current {
+  background: var(--surface);
+}
+.time {
+  flex: none;
+  width: 44px;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--text-3);
+}
+.time.match {
+  color: var(--text);
+}
+.item-title {
+  flex: 1;
+  min-width: 0;
+  font-size: 15px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.item-title.match {
+  font-weight: 600;
+}
+.item-status {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-3);
+  white-space: nowrap;
+}
+.item-status.result {
+  color: var(--text-2);
+}
+.item-status.now {
+  color: var(--text);
+}
+.small-dot {
+  width: 8px;
+  height: 8px;
+}
+.sign-out {
+  margin-top: auto;
+  align-self: center;
+  height: 44px;
+  border: none;
+  background: transparent;
+  color: var(--text-3);
+  font-size: 14px;
+  text-decoration: underline;
+}

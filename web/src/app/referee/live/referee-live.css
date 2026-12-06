@@ -1,0 +1,165 @@
+.small {
+  font-size: 13px;
+  color: var(--text-3);
+}
+.text {
+  font-size: 14px;
+  line-height: 1.45;
+  color: var(--text-2);
+}
+.timer {
+  gap: 10px;
+}
+.big {
+  font-size: 60px;
+  font-weight: 700;
+  line-height: 1;
+}
+.big.last-minute {
+  color: var(--red);
+}
+.grid {
+  display: grid;
+  gap: 8px;
+}
+.grid.two {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.grid.three {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.grid.four {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  margin-top: 4px;
+}
+.step {
+  height: 44px;
+  padding: 0 4px;
+  border: none;
+  border-radius: 12px;
+  background: var(--surface-2);
+  color: var(--text);
+  font-size: 15px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.step.outline {
+  border: 1px solid var(--line);
+  background: transparent;
+}
+.prompt {
+  border: 2px solid var(--green);
+}
+.end-finished {
+  border: none;
+  background: var(--green);
+  color: var(--bg);
+  font-weight: 700;
+}
+
+/* Match score and team reports */
+.toggle {
+  height: 40px;
+  border-radius: 12px;
+  border: 1px solid var(--surface-2);
+  background: transparent;
+  color: var(--text-2);
+  font-size: 14px;
+  font-weight: 600;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+.toggle svg {
+  width: 14px;
+  height: 14px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.toggle svg.open {
+  transform: rotate(180deg);
+}
+.reports {
+  display: flex;
+  flex-direction: column;
+}
+.report-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 84px 84px;
+  gap: 8px;
+  padding: 8px 0;
+  font-size: 14px;
+  border-bottom: 1px solid var(--line-soft);
+  align-items: baseline;
+}
+.head-row {
+  padding: 6px 0;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-4);
+  border-bottom-color: var(--surface-2);
+}
+.team-head {
+  text-align: right;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.rule {
+  color: var(--text-2);
+  overflow-wrap: anywhere;
+}
+.cell {
+  text-align: right;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+.points {
+  font-weight: 600;
+}
+.cell.none .points {
+  color: var(--text-4);
+}
+.cell.claimed .points {
+  color: #7cc2ff;
+}
+.cell.negative .points {
+  color: var(--pink);
+}
+.cell-sub {
+  font-size: 11px;
+  color: var(--text-4);
+}
+.reports-note {
+  padding-top: 8px;
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--text-4);
+}
+
+/* Footer */
+.start-break {
+  border: none;
+  background: var(--surface-2);
+}
+.cancel-break {
+  border-color: var(--yellow);
+}
+.break-note {
+  padding: 0 4px;
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--text-3);
+}
+.break-note.queued {
+  color: var(--yellow);
+}
+.end {
+  border-color: var(--pink);
+  color: var(--pink);
+}

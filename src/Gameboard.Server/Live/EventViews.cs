@@ -209,5 +209,5 @@ public static class EventViews
             ev.TeamsBlockingStart()?.Code);
     }
 
-    private static ClaimView Claim(ScoreEntry entry) => new(entry.Id, entry.TeamId, entry.RuleId, entry.Time, entry.Claim!.Value, entry.DecidedAt);
+    private static ClaimView Claim(ScoreEntry entry) => new(entry.Id, entry.TeamId, entry.RuleId, entry.Time, entry.MatchTime.TotalSeconds, entry.Claim!.Value, entry.DecidedAt);
 }

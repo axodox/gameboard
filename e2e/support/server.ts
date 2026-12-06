@@ -1,8 +1,15 @@
-import { APIRequestContext, CDPSession, expect, Locator, Page, request } from '@playwright/test';
-import { randomUUID } from 'node:crypto';
+import {
+  APIRequestContext,
+  CDPSession,
+  expect,
+  Locator,
+  Page,
+  request,
+} from "@playwright/test";
+import { randomUUID } from "node:crypto";
 
 /** The admin PIN of the test server, set by the first test which needs it. */
-export const adminPin = '246810';
+export const adminPin = "246810";
 
 export interface TeamSession {
   teamId: string;
@@ -23,9 +30,11 @@ export async function api(baseURL: string): Promise<APIRequestContext> {
 
 /** Sets the admin PIN on the first call of the run, signs in with it on the later ones (any worker may be first). */
 export async function adminToken(client: APIRequestContext): Promise<string> {
-  const set = await client.post('/api/admin/pin', { data: { pin: adminPin } });
+  const set = await client.post("/api/admin/pin", { data: { pin: adminPin } });
   if (set.ok()) return (await set.json()).token;
-  const signIn = await client.post('/api/admin/sign-in', { data: { pin: adminPin } });
+  const signIn = await client.post("/api/admin/sign-in", {
+    data: { pin: adminPin },
+  });
   expect(signIn.ok(), await signIn.text()).toBe(true);
   return (await signIn.json()).token;
 }
@@ -50,68 +59,101 @@ export async function createEvent(
   const token = await adminToken(client);
   const headers = { Authorization: `Bearer ${token}` };
   const rules = [
-    { id: randomUUID(), name: 'Reach the summit', type: 'objective', points: 200, firstTeamBonus: 100 },
+    {
+      id: randomUUID(),
+      name: "Reach the summit",
+      type: "objective",
+      points: 200,
+      firstTeamBonus: 100,
+    },
     ...(actions
       ? [
-          { id: randomUUID(), name: 'Coins', type: 'positive', points: 10, isPerMember: true },
-          { id: randomUUID(), name: 'Fell off', type: 'negative', points: -20, limit: 2 },
+          {
+            id: randomUUID(),
+            name: "Coins",
+            type: "positive",
+            points: 10,
+            isPerMember: true,
+          },
+          {
+            id: randomUUID(),
+            name: "Fell off",
+            type: "negative",
+            points: -20,
+            limit: 2,
+          },
         ]
       : []),
   ];
   const game = {
     id: randomUUID(),
-    name: 'Quick race',
-    description: 'A short race',
-    icon: '🏁',
-    matchLength: '00:20:00',
-    hotSeatInterval: '00:01:00',
-    spySwapInterval: '00:01:00',
+    name: "Quick race",
+    description: "A short race",
+    icon: "🏁",
+    matchLength: "00:20:00",
+    hotSeatInterval: "00:01:00",
+    spySwapInterval: "00:01:00",
     rules,
   };
   const freePlay = {
     ...game,
     id: randomUUID(),
-    name: 'Free for all',
-    hotSeatInterval: '00:00:00',
-    spySwapInterval: '00:00:00',
+    name: "Free for all",
+    hotSeatInterval: "00:00:00",
+    spySwapInterval: "00:00:00",
   };
   await ok(client.put(`/api/admin/games/${game.id}`, { data: game, headers }));
-  await ok(client.put(`/api/admin/games/${freePlay.id}`, { data: freePlay, headers }));
+  await ok(
+    client.put(`/api/admin/games/${freePlay.id}`, { data: freePlay, headers }),
+  );
   const templateId = randomUUID();
   await ok(
     client.put(`/api/admin/templates/${templateId}`, {
       headers,
       data: {
         id: templateId,
-        name: 'Friday team building',
-        description: 'Three rounds of games, then the awards.',
-        plannedStartTime: '17:30:00',
+        name: "Friday team building",
+        description: "Three rounds of games, then the awards.",
+        plannedStartTime: "17:30:00",
         maxTeams: 2,
         agenda: [
           { id: randomUUID(), game },
-          { id: randomUUID(), breakDuration: '00:10:00' },
+          { id: randomUUID(), breakDuration: "00:10:00" },
           { id: randomUUID(), game: freePlay },
         ],
       },
     }),
   );
   const eventId = randomUUID();
-  await ok(client.post(`/api/admin/templates/${templateId}/start`, { data: { eventId }, headers }));
-  const event: TestEvent = { eventId, adminToken: token, orange: null!, blue: null! };
+  await ok(
+    client.post(`/api/admin/templates/${templateId}/start`, {
+      data: { eventId },
+      headers,
+    }),
+  );
+  const event: TestEvent = {
+    eventId,
+    adminToken: token,
+    orange: null!,
+    blue: null!,
+  };
   if (teams) {
-    event.orange = await createTeam(client, eventId, 'Team Orange', '#FF8A3D', '111111', [
-      'Anna',
-      'Bence',
-      'Csilla',
-      'Dóra',
-      'Ede',
-    ]);
-    event.blue = await createTeam(client, eventId, 'Team Blue', '#3DA5FF', '222222', [
-      'Gergő',
-      'Hanna',
-      'István',
-      'Júlia',
-    ]);
+    event.orange = await createTeam(
+      client,
+      eventId,
+      "Team Orange",
+      "#FF8A3D",
+      "111111",
+      ["Anna", "Bence", "Csilla", "Dóra", "Ede"],
+    );
+    event.blue = await createTeam(
+      client,
+      eventId,
+      "Team Blue",
+      "#3DA5FF",
+      "222222",
+      ["Gergő", "Hanna", "István", "Júlia"],
+    );
   }
   await client.dispose();
   return event;
@@ -156,19 +198,93 @@ export async function signInTeamElsewhere(
   await client.dispose();
 }
 
-export async function ok(response: ReturnType<APIRequestContext['get']>) {
+export async function ok(response: ReturnType<APIRequestContext["get"]>) {
   const answer = await response;
   expect(answer.ok(), `${answer.url()}: ${await answer.text()}`).toBe(true);
   return answer;
 }
 
 /** Puts a team session on the phone, as signing in would. */
-export async function storeTeamSession(page: Page, eventId: string, token: string): Promise<void> {
-  await page.goto('/kit');
+export async function storeTeamSession(
+  page: Page,
+  eventId: string,
+  token: string,
+): Promise<void> {
+  await storeSession(page, "team", eventId, token);
+}
+
+/** Puts the referee session on the phone, as signing in would. */
+export async function storeRefereeSession(
+  page: Page,
+  eventId: string,
+  token: string,
+): Promise<void> {
+  await storeSession(page, "referee", eventId, token);
+}
+
+async function storeSession(
+  page: Page,
+  role: "team" | "referee",
+  eventId: string,
+  token: string,
+): Promise<void> {
+  await page.goto("/kit");
   await page.evaluate(
     ([key, value]) => localStorage.setItem(key, value),
-    [`gameboard.session.team.${eventId}`, token],
+    [`gameboard.session.${role}.${eventId}`, token],
   );
+}
+
+/** Signs the referee in on "another phone", which signs out the phone holding the referee session. */
+export async function signInRefereeElsewhere(
+  baseURL: string,
+  eventId: string,
+): Promise<void> {
+  const client = await api(baseURL);
+  await ok(
+    client.post(`/api/events/${eventId}/referee/sign-in`, {
+      data: { pin: refereePin, deviceId: randomUUID() },
+    }),
+  );
+  await client.dispose();
+}
+
+/** A team's phone reporting through the API: objectives claimed and counted actions. */
+export class TeamPhone {
+  constructor(
+    private readonly client: APIRequestContext,
+    private readonly eventId: string,
+    private readonly team: TeamSession,
+  ) {}
+
+  /** Claims the objective `ruleId` in the match `matchId`. */
+  async claim(matchId: string, ruleId: string): Promise<void> {
+    await this.report("claims", matchId, ruleId);
+  }
+
+  /** Counts the action `ruleId` once in the match `matchId`. */
+  async score(matchId: string, ruleId: string): Promise<void> {
+    await this.report("scores", matchId, ruleId);
+  }
+
+  private async report(
+    kind: "claims" | "scores",
+    matchId: string,
+    ruleId: string,
+  ): Promise<void> {
+    await ok(
+      this.client.post(
+        `/api/events/${this.eventId}/team/matches/${matchId}/${kind}`,
+        {
+          headers: {
+            Authorization: `Bearer ${this.team.token}`,
+            "X-Request-Id": randomUUID(),
+          },
+          data: { entryId: randomUUID(), ruleId },
+        },
+      ),
+    );
+  }
 }
 
 /**
@@ -176,7 +292,11 @@ export async function storeTeamSession(page: Page, eventId: string, token: strin
  * instant flick would be taken as a fling, and Chromium swallows the next tap to stop it. The finger stays on the
  * screen, and starts on the target once it is still: a swipe elsewhere can start the browser's back navigation.
  */
-export async function touchDrag(page: Page, target: Locator, dx: number): Promise<void> {
+export async function touchDrag(
+  page: Page,
+  target: Locator,
+  dx: number,
+): Promise<void> {
   // Waits until the target stopped moving (a knob sliding back, a sheet sliding in) and nothing covers it (but
   // unlike a tap, not until it is enabled: a finished slider can be tried too)
   await target.hover({ trial: true });
@@ -186,30 +306,40 @@ export async function touchDrag(page: Page, target: Locator, dx: number): Promis
   const x = box.x + box.width / 2;
   const y = box.y + box.height / 2;
   const end = Math.min(width - 8, Math.max(8, x + dx));
-  await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
+  await cdp.send("Input.dispatchTouchEvent", {
+    type: "touchStart",
+    touchPoints: [{ x, y }],
+  });
   for (let step = 1; step <= 10; step++) {
-    await cdp.send('Input.dispatchTouchEvent', {
-      type: 'touchMove',
+    await cdp.send("Input.dispatchTouchEvent", {
+      type: "touchMove",
       touchPoints: [{ x: x + ((end - x) * step) / 10, y }],
     });
     await page.waitForTimeout(30);
   }
-  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  await cdp.send("Input.dispatchTouchEvent", {
+    type: "touchEnd",
+    touchPoints: [],
+  });
   await cdp.detach();
   // Lets the browser finish the gesture, or it may take the next tap as part of it
   await page.waitForTimeout(300);
 }
 
 /** Renames the event as the organizer, which every screen and phone of the event sees live. */
-export async function renameEvent(baseURL: string, event: TestEvent, name: string): Promise<void> {
+export async function renameEvent(
+  baseURL: string,
+  event: TestEvent,
+  name: string,
+): Promise<void> {
   const client = await api(baseURL);
   await ok(
     client.put(`/api/admin/events/${event.eventId}/details`, {
       headers: { Authorization: `Bearer ${event.adminToken}` },
       data: {
         name,
-        description: 'Three rounds of games, then the awards.',
-        plannedStart: '2026-12-06T17:30:00+01:00',
+        description: "Three rounds of games, then the awards.",
+        plannedStart: "2026-12-06T17:30:00+01:00",
       },
     }),
   );
@@ -226,13 +356,19 @@ export async function setEventRemoved(
   const headers = { Authorization: `Bearer ${event.adminToken}` };
   const path = `/api/admin/events/${event.eventId}`;
   await ok(
-    removed ? client.delete(path, { headers }) : client.post(`${path}/restore`, { headers }),
+    removed
+      ? client.delete(path, { headers })
+      : client.post(`${path}/restore`, { headers }),
   );
   await client.dispose();
 }
 
 /** Resets a team's PIN as the organizer ("Manage · PINs"): the team's phone is signed out. */
-export async function resetTeamPin(baseURL: string, event: TestEvent, teamId: string): Promise<void> {
+export async function resetTeamPin(
+  baseURL: string,
+  event: TestEvent,
+  teamId: string,
+): Promise<void> {
   const client = await api(baseURL);
   await ok(
     client.delete(`/api/admin/events/${event.eventId}/teams/${teamId}/pin`, {
@@ -242,23 +378,48 @@ export async function resetTeamPin(baseURL: string, event: TestEvent, teamId: st
   await client.dispose();
 }
 
+/** The referee PIN the tests set. */
+export const refereePin = "999999";
+
 /** The parts of the referee's view the tests look at. */
 export interface RefereeView {
   phase: string;
-  teams: { id: string; name: string; members: { id: string; name: string; isActive: boolean; photo: string | null }[] }[];
+  teams: {
+    id: string;
+    name: string;
+    members: {
+      id: string;
+      name: string;
+      isActive: boolean;
+      photo: string | null;
+    }[];
+  }[];
   match: {
-    game: { rules: { id: string; name: string }[] };
-    teams: { teamId: string; total: number; rules: { ruleId: string; reported: number; claim: string | null }[] }[];
+    itemId: string;
+    game: { rules: { id: string; name: string; type: string }[] };
+    teams: {
+      teamId: string;
+      total: number;
+      rules: { ruleId: string; reported: number; claim: string | null }[];
+    }[];
   } | null;
-  referee: { claims: { entryId: string; teamId: string; ruleId: string; status: string }[] };
+  referee: {
+    claims: {
+      entryId: string;
+      teamId: string;
+      ruleId: string;
+      status: string;
+    }[];
+  };
 }
 
-/** The referee of an event, driving it through the API (the referee phone comes in a later milestone). */
+/** The referee of an event, driving it through the API (to get the event where a test starts). */
 export class Referee {
   private constructor(
     private readonly client: APIRequestContext,
     private readonly eventId: string,
-    private readonly token: string,
+    /** The referee session, for the referee phone of a test (`storeRefereeSession`). */
+    readonly token: string,
   ) {}
 
   /** Sets the referee PIN of the event, which signs the referee in. */
@@ -266,26 +427,40 @@ export class Referee {
     const client = await api(baseURL);
     const response = await ok(
       client.post(`/api/events/${event.eventId}/referee/pin`, {
-        data: { pin: '999999', deviceId: randomUUID() },
+        data: { pin: refereePin, deviceId: randomUUID() },
       }),
     );
     return new Referee(client, event.eventId, (await response.json()).token);
   }
 
   async view(): Promise<RefereeView> {
-    return (await (await ok(this.client.get(this.url('/view'), { headers: this.headers() }))).json()) as RefereeView;
+    return (await (
+      await ok(this.client.get(this.url("/view"), { headers: this.headers() }))
+    ).json()) as RefereeView;
   }
 
   /** Approves both teams and starts Match 1. */
   async approveAndStart(event: TestEvent): Promise<void> {
     for (const team of [event.orange, event.blue]) {
-      await this.send('PUT', `/teams/${team.teamId}/approval`, { approved: true });
+      await this.send("PUT", `/teams/${team.teamId}/approval`, {
+        approved: true,
+      });
     }
-    await this.send('POST', '/match/start');
+    await this.send("POST", "/match/start");
   }
 
-  async send(method: 'POST' | 'PUT' | 'DELETE', path: string, data: unknown = {}): Promise<void> {
-    await ok(this.client.fetch(this.url(path), { method, data, headers: this.headers() }));
+  async send(
+    method: "POST" | "PUT" | "DELETE",
+    path: string,
+    data: unknown = {},
+  ): Promise<void> {
+    await ok(
+      this.client.fetch(this.url(path), {
+        method,
+        data,
+        headers: this.headers(),
+      }),
+    );
   }
 
   async dispose(): Promise<void> {
@@ -297,44 +472,58 @@ export class Referee {
   }
 
   private headers() {
-    return { Authorization: `Bearer ${this.token}`, 'X-Request-Id': randomUUID() };
+    return {
+      Authorization: `Bearer ${this.token}`,
+      "X-Request-Id": randomUUID(),
+    };
   }
 }
 
 /** A 640 × 480 PNG photo (a white circle on green), drawn by the page. */
 export async function testPhoto(page: Page): Promise<Buffer> {
   const data = await page.evaluate(() => {
-    const canvas = document.createElement('canvas');
+    const canvas = document.createElement("canvas");
     canvas.width = 640;
     canvas.height = 480;
-    const context = canvas.getContext('2d')!;
-    context.fillStyle = '#36D399';
+    const context = canvas.getContext("2d")!;
+    context.fillStyle = "#36D399";
     context.fillRect(0, 0, 640, 480);
-    context.fillStyle = '#ffffff';
+    context.fillStyle = "#ffffff";
     context.beginPath();
     context.arc(320, 240, 140, 0, 2 * Math.PI);
     context.fill();
-    return canvas.toDataURL('image/png').split(',')[1];
+    return canvas.toDataURL("image/png").split(",")[1];
   });
-  return Buffer.from(data, 'base64');
+  return Buffer.from(data, "base64");
 }
 
 /** Drags with a finger from the middle of `target` by (`dx`, `dy`), at the pace of a person (see `touchDrag`). */
-export async function touchMove(page: Page, target: Locator, dx: number, dy: number): Promise<void> {
+export async function touchMove(
+  page: Page,
+  target: Locator,
+  dx: number,
+  dy: number,
+): Promise<void> {
   await target.hover({ trial: true });
   const box = (await target.boundingBox())!;
   const cdp: CDPSession = await page.context().newCDPSession(page);
   const x = box.x + box.width / 2;
   const y = box.y + box.height / 2;
-  await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
+  await cdp.send("Input.dispatchTouchEvent", {
+    type: "touchStart",
+    touchPoints: [{ x, y }],
+  });
   for (let step = 1; step <= 15; step++) {
-    await cdp.send('Input.dispatchTouchEvent', {
-      type: 'touchMove',
+    await cdp.send("Input.dispatchTouchEvent", {
+      type: "touchMove",
       touchPoints: [{ x: x + (dx * step) / 15, y: y + (dy * step) / 15 }],
     });
     await page.waitForTimeout(30);
   }
-  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  await cdp.send("Input.dispatchTouchEvent", {
+    type: "touchEnd",
+    touchPoints: [],
+  });
   await cdp.detach();
   await page.waitForTimeout(300);
 }

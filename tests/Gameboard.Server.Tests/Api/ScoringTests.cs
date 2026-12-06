@@ -150,6 +150,7 @@ public sealed class ScoringTests : EventTest
         await Orange.PostAsJsonAsync($"{MatchUrl}/claims", new { entryId = Guid.NewGuid(), ruleId = Rule("Coins collected").Id }).ProblemAsync(HttpStatusCode.BadRequest, "claim.notObjective");
         var pending = await referee.WaitForAsync(v => v.Referee!.Claims.Count == 1);
         Assert.Equal((report, OrangeId, summit, ClaimStatus.Pending), (pending.Referee!.Claims[0].EntryId, pending.Referee.Claims[0].TeamId, pending.Referee.Claims[0].RuleId, pending.Referee.Claims[0].Status));
+        Assert.Equal(5, pending.Referee.Claims[0].MatchSeconds); // reported 5 s into the match
         Assert.Equal((ClaimStatus.Pending, 0), (Line(pending, OrangeId, summit).Claim, Line(pending, OrangeId, summit).Points));
 
         // Reported by mistake: the team cancels, until the referee decided

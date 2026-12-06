@@ -7,10 +7,10 @@ import { FakeHubs } from '../testing/fake-hub';
 import { eventId } from '../testing/views';
 import { AdminPage } from './admin/admin-page';
 import { routes } from './app.routes';
-import { ControllerPage } from './controller/controller-page';
 import { HUB_FACTORY } from './core/live/hub';
 import { KitPage } from './kit/kit-page';
 import { NotFound } from './not-found/not-found';
+import { RefereePage } from './referee/referee-page';
 import { ScreenPage } from './screen/screen-page';
 import { TeamPage } from './team/team-page';
 
@@ -44,8 +44,10 @@ describe('routes', () => {
     expect(hubs.last.joins).toEqual([]);
     await harness.navigateByUrl(`/team/${eventId}`, TeamPage);
     expect(harness.routeNativeElement!.querySelector('app-team-join')).not.toBeNull();
-    const referee = await harness.navigateByUrl(`/referee/${eventId}`, ControllerPage);
-    expect(referee.event()).toBe(eventId);
+    // Without a referee session the phone signs in first
+    await harness.navigateByUrl(`/referee/${eventId}`, RefereePage);
+    expect(TestBed.inject(Router).url).toBe(`/referee/${eventId}/sign-in`);
+    expect(harness.routeNativeElement!.querySelector('app-referee-sign-in')).not.toBeNull();
   });
 
   it('opens the UI kit', async () => {

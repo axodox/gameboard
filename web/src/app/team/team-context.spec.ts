@@ -3,7 +3,8 @@ import { blueTeam, settle, TeamBed, teamEventView } from '../../testing/team';
 import { eventId, eventView, team } from '../../testing/views';
 import { ApiClient } from '../core/api/api-client';
 import { ApiError } from '../core/api/api-error';
-import { shownTimeoutMs, TeamContext } from './team-context';
+import { shownTimeoutMs } from '../core/live/phone-context';
+import { TeamContext } from './team-context';
 
 describe('TeamContext', () => {
   let bed: TeamBed;

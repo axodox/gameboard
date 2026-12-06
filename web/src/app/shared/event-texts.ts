@@ -2,7 +2,10 @@ import { AgendaItemView, GameView } from '../core/api/models';
 import { I18n } from '../core/i18n/i18n';
 
 /** How a game is played: "Hot seat · spies · 60 s rounds", "Free play · spies", … */
-export function gameMode(game: GameView, i18n: I18n): string {
+export function gameMode(
+  game: Pick<GameView, 'hotSeatSeconds' | 'spySwapSeconds'>,
+  i18n: I18n,
+): string {
   const seconds = Math.round(game.hotSeatSeconds);
   if (game.hotSeatSeconds > 0) {
     return i18n.t(game.spySwapSeconds > 0 ? 'mode.hotSeatSpies' : 'mode.hotSeat', { seconds });

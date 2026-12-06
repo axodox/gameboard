@@ -1,0 +1,134 @@
+<app-phone-layout>
+  <header class="head">
+    <div class="titles">
+      <span class="sub">{{ subtitle() }}</span>
+      <h1 class="num">{{ match().game.name }}</h1>
+    </div>
+    <span class="pill {{ status().class }}">{{ status().text }}</span>
+  </header>
+
+  @if (paused()) {
+    <section class="card timer">
+      <span class="label yellow">{{ 'match.breakLeft' | t }}</span>
+      <span class="num big">{{ pauseLeft() | clock }}</span>
+      <span class="small">{{ 'match.breakInfo' | t: { left: (timeLeft() | clock) } }}</span>
+      <div class="grid three">
+        @for (minutes of breakSteps; track minutes) {
+          <button
+            type="button"
+            class="step"
+            [class.outline]="minutes < 0"
+            (click)="adjustBreak(minutes)"
+          >
+            {{ 'time.minutes' | t: { value: minutes > 0 ? '+' + minutes : '−' + -minutes } }}
+          </button>
+        }
+      </div>
+      <button type="button" class="btn" (click)="endBreak()">{{ 'match.endBreak' | t }}</button>
+    </section>
+  } @else {
+    <section class="card timer">
+      <span class="label">{{
+        (match().isOvertime ? 'match.overtimeLeft' : 'match.timeLeft') | t
+      }}</span>
+      <span class="num big" [class.last-minute]="timeLeft() < 60">{{ timeLeft() | clock }}</span>
+      <span class="small">{{ extension() }}</span>
+      <div class="grid four">
+        @for (minutes of timeSteps; track minutes) {
+          <button
+            type="button"
+            class="step"
+            [class.outline]="minutes < 0"
+            (click)="changeTime(minutes)"
+          >
+            {{ 'time.minutes' | t: { value: minutes > 0 ? '+' + minutes : '−' + -minutes } }}
+          </button>
+        }
+      </div>
+    </section>
+  }
+
+  @if (view().referee!.isFinishPromptShown) {
+    <section class="card prompt">
+      <span class="label green">{{ 'match.finishedTitle' | t }}</span>
+      <span class="text">{{ 'match.finishedText' | t: { left: (timeLeft() | clock) } }}</span>
+      <div class="grid two">
+        <button
+          type="button"
+          class="btn"
+          [disabled]="context.isBusy('keepPlaying')"
+          (click)="keepPlaying()"
+        >
+          {{ 'match.keepPlaying' | t }}
+        </button>
+        <button type="button" class="btn end-finished" (click)="end(true)">
+          {{ 'match.end' | t }}
+        </button>
+      </div>
+    </section>
+  }
+
+  <app-claims />
+
+  <section class="card score">
+    <span class="label">{{ 'match.score' | t }}</span>
+    <app-score-line [teams]="teams()" [scores]="scores()" />
+    <button
+      type="button"
+      class="toggle"
+      [attr.aria-expanded]="reportsOpen()"
+      (click)="reportsOpen.set(!reportsOpen())"
+    >
+      {{ (reportsOpen() ? 'match.hideReports' : 'match.showReports') | t }}
+      <svg aria-hidden="true" viewBox="0 0 24 24" [class.open]="reportsOpen()">
+        <path d="M6 9l6 6 6-6"></path>
+      </svg>
+    </button>
+    @if (reportsOpen()) {
+      <div class="reports">
+        <div class="report-row head-row">
+          <span>{{ 'match.rule' | t }}</span>
+          @for (team of teams(); track team.id) {
+            <span class="team-head" [style.color]="team.color">{{ team.name }}</span>
+          }
+        </div>
+        @for (row of reports(); track $index) {
+          <div class="report-row">
+            <span class="rule">{{ row.rule }}</span>
+            @for (cell of row.cells; track $index) {
+              <span class="cell {{ cell.kind }}">
+                <span class="num points">{{ cell.points }}</span>
+                <span class="cell-sub">{{ cell.sub }}</span>
+              </span>
+            }
+          </div>
+        }
+        <span class="reports-note">{{ 'match.reportsNote' | t }}</span>
+      </div>
+    }
+  </section>
+
+  <ng-container ngProjectAs="[footer]">
+    <div class="grid two">
+      @if (match().queuedPause) {
+        <button
+          type="button"
+          class="btn cancel-break"
+          [disabled]="context.isBusy('cancelBreak')"
+          (click)="cancelBreak()"
+        >
+          {{ 'match.cancelBreak' | t }}
+        </button>
+      } @else {
+        <button type="button" class="btn start-break" [disabled]="paused()" (click)="startBreak()">
+          {{ 'match.startBreak' | t }}
+        </button>
+      }
+      <a class="btn" routerLink="agenda">{{ 'match.editAgenda' | t }}</a>
+    </div>
+    @if (!paused()) {
+      <span class="break-note" [class.queued]="breakNote().queued">{{ breakNote().text }}</span>
+    }
+    <button type="button" class="btn end" (click)="end(false)">{{ 'match.end' | t }}</button>
+  </ng-container>
+</app-phone-layout>

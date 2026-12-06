@@ -1,0 +1,69 @@
+/* The parts every referee screen shares (with its own stylesheet after it): the header and the loading text. */
+.head {
+  display: flex;
+  align-items: center;
+  gap: 8px 12px;
+  min-height: 52px;
+}
+.back {
+  flex: none;
+  width: 44px;
+  height: 44px;
+  margin-right: -4px;
+  border: none;
+  border-radius: 12px;
+  background: transparent;
+  color: var(--text-2);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.back svg {
+  width: 22px;
+  height: 22px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.titles {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  overflow-wrap: anywhere;
+}
+.sub {
+  font-size: 13px;
+  color: var(--text-3);
+}
+h1 {
+  margin: 0;
+  font-size: 22px;
+  font-weight: 700;
+}
+.pill {
+  flex: none;
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: var(--line-soft);
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-2);
+  white-space: nowrap;
+}
+.pill.yellow {
+  background: rgba(255, 210, 122, 0.16);
+}
+.yellow {
+  color: var(--yellow);
+}
+.green {
+  color: var(--green);
+}
+.loading {
+  margin: auto;
+  color: var(--text-3);
+}

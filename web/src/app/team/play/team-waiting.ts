@@ -8,7 +8,7 @@ import { secondsUntil, serverClock } from '../../core/live/server-clock';
 import { Avatar } from '../../shared/avatar/avatar';
 import { PhoneLayout } from '../../shared/phone-layout/phone-layout';
 import { TeamContext } from '../team-context';
-import { gameMode, itemTitle, minutes } from '../team-texts';
+import { gameMode, itemTitle, minutes } from '../../shared/event-texts';
 
 /** The main card of the waiting screen. */
 interface Hero {

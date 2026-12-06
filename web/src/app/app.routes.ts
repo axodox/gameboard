@@ -32,7 +32,7 @@ export const routes: Routes = [
     path: 'referee/:event',
     title: 'Gameboard',
     canMatch: [eventIdMatches],
-    loadComponent: () => import('./controller/controller-page').then((m) => m.ControllerPage),
+    loadChildren: () => import('./referee/referee.routes').then((m) => m.refereeRoutes),
   },
   {
     path: 'kit',

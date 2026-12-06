@@ -205,7 +205,9 @@ public sealed record RefereeView(
     bool IsFinishPromptShown,
     string? StartBlockedBy);
 
-public sealed record ClaimView(Guid EntryId, Guid TeamId, Guid RuleId, DateTimeOffset Time, ClaimStatus Status, DateTimeOffset? DecidedAt);
+/// <param name="Time">When the team reported it (wall clock).</param>
+/// <param name="MatchSeconds">When the team reported it, in match time ("at 17:13 match time").</param>
+public sealed record ClaimView(Guid EntryId, Guid TeamId, Guid RuleId, DateTimeOffset Time, double MatchSeconds, ClaimStatus Status, DateTimeOffset? DecidedAt);
 
 /// <summary>An event on the games and events page.</summary>
 public sealed record EventSummary(

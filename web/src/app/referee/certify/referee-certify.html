@@ -1,0 +1,180 @@
+<app-phone-layout>
+  <header class="head">
+    <button type="button" class="back" [attr.aria-label]="'referee.back' | t" (click)="home()">
+      <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"></path></svg>
+    </button>
+    <div class="titles">
+      @if (state() === 'form') {
+        <span class="sub">{{ subtitle() }}</span>
+      }
+      <h1 class="num">{{ 'certify.title' | t }}</h1>
+    </div>
+  </header>
+
+  @switch (state()) {
+    @case ('form') {
+      <div class="tabs" role="tablist" [attr.aria-label]="'certify.teams' | t">
+        @for (team of teams(); track team.id) {
+          <button
+            type="button"
+            role="tab"
+            [attr.aria-selected]="team.id === selected().id"
+            (click)="select(team)"
+          >
+            <span class="dot" [style.background]="team.color"></span>
+            <span class="tab-name">{{ team.name }}</span>
+          </button>
+        }
+      </div>
+      <p class="hint">{{ 'certify.hint' | t }}</p>
+
+      <app-claims />
+      @if (pendingClaims()) {
+        <span class="decide">{{ 'certify.decideFirst' | t }}</span>
+      }
+
+      @if (actionRows().length) {
+        <section class="list">
+          <span class="label">{{ 'certify.actions' | t }}</span>
+          @for (row of actionRows(); track row.rule.id) {
+            <div class="action" [style.border-color]="row.adjustment ? selected().color : null">
+              <div class="action-texts">
+                <span class="action-name">{{ row.rule.name }}</span>
+                <span class="action-sub">{{ row.sub }}</span>
+              </div>
+              <button
+                type="button"
+                class="adjust"
+                [attr.aria-label]="'certify.decrease' | t: { rule: row.rule.name }"
+                [disabled]="!row.canDecrease"
+                (click)="adjust(row.rule, -1)"
+              >
+                −
+              </button>
+              <div class="count">
+                <span class="num final">×{{ row.final }}</span>
+                @if (row.adjustment) {
+                  <span class="num change" [style.color]="selected().color">{{
+                    row.adjustment
+                  }}</span>
+                }
+              </div>
+              <button
+                type="button"
+                class="adjust"
+                [attr.aria-label]="'certify.increase' | t: { rule: row.rule.name }"
+                [disabled]="!row.canIncrease"
+                (click)="adjust(row.rule, 1)"
+              >
+                +
+              </button>
+            </div>
+          }
+        </section>
+      }
+
+      @if (objectiveRows().length) {
+        <section class="list">
+          <span class="label">{{ 'certify.objectives' | t }}</span>
+          <div class="objectives">
+            @for (row of objectiveRows(); track $index) {
+              <div class="objective">
+                <span class="objective-name">{{ row.label }}</span>
+                <span
+                  class="objective-status {{ row.kind }}"
+                  [style.color]="row.kind === 'bonus' ? selected().color : null"
+                  >{{ row.status }}</span
+                >
+              </div>
+            }
+          </div>
+        </section>
+      }
+
+      <section class="totals">
+        <div class="total">
+          <span class="label">{{ 'certify.reported' | t }}</span>
+          <span class="num reported">{{ reportedTotal() | num }}</span>
+        </div>
+        <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"></path></svg>
+        <div class="total right">
+          <span class="label">{{ 'certify.certified' | t }}</span>
+          <span class="num certified" [style.color]="selected().color">{{
+            selectedTotal() | num
+          }}</span>
+        </div>
+      </section>
+    }
+    @case ('closed') {
+      @let outcome = closed();
+      <section class="closed" [class.abandoned]="outcome.abandoned">
+        <span class="closed-title">{{ outcome.title }}</span>
+        <span class="closed-text">{{ outcome.text }}</span>
+      </section>
+    }
+    @case ('nothing') {
+      <p class="hint">{{ 'certify.nothing' | t }}</p>
+    }
+    @default {
+      <p class="loading">{{ 'common.loading' | t }}</p>
+    }
+  }
+
+  <ng-container ngProjectAs="[footer]">
+    @if (state() === 'form') {
+      @let outcome = result();
+      <div class="result" [class.draw]="outcome.draw">
+        <span class="num scores">
+          @for (team of teams(); track team.id; let last = $last) {
+            <span [style.color]="team.color">{{ certifiedTotals()[$index] | num }}</span>
+            @if (!last) {
+              :
+            }
+          }
+        </span>
+        <span class="result-text" [style.color]="outcome.color">{{ outcome.text }}</span>
+      </div>
+      @if (outcome.draw) {
+        <span class="draw-note">{{ 'certify.drawNote' | t }}</span>
+      }
+      <span class="stopped">{{ note() }}</span>
+      @if (choosingTime()) {
+        <div class="times">
+          @for (minutes of timeOptions(); track minutes) {
+            <button type="button" class="btn time" (click)="addTime(minutes)">
+              {{ (match()!.isTiePending ? 'match.overtime' : 'match.addTime') | t: { minutes } }}
+            </button>
+          }
+        </div>
+      }
+      <div class="links">
+        <button type="button" class="abandon" (click)="actions.abandon(match()!)">
+          {{ 'control.abandon' | t }}
+        </button>
+        <button
+          type="button"
+          class="btn resume"
+          [attr.aria-expanded]="timedOut() ? choosingTime() : null"
+          [disabled]="context.isBusy('resume')"
+          (click)="resume()"
+        >
+          {{ (outcome.draw && timedOut() ? 'certify.resumeOvertime' : 'control.resume') | t }}
+        </button>
+      </div>
+      @if (error(); as error) {
+        <span class="error" role="alert">{{ error }}</span>
+      }
+      <app-slide-to-confirm
+        #slider
+        [label]="(outcome.draw ? 'certify.slideDraw' : 'certify.slide') | t"
+        [disabled]="pendingClaims()"
+        [busy]="busy()"
+        (doneChange)="$event && certify(slider)"
+      />
+    } @else if (state() !== 'loading') {
+      <button type="button" class="btn back-control" (click)="home()">
+        {{ 'certify.backToControl' | t }}
+      </button>
+    }
+  </ng-container>
+</app-phone-layout>

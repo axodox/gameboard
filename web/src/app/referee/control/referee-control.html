@@ -1,0 +1,252 @@
+<app-phone-layout>
+  <header class="head">
+    <div class="titles">
+      <span class="sub">{{ 'referee.subtitle' | t: { event: view().name } }}</span>
+      <h1 class="num">{{ heading() }}</h1>
+    </div>
+    <span class="pill {{ pill().class }}">{{ pill().text }}</span>
+  </header>
+
+  @switch (phase()) {
+    @case ('beforeEvent') {
+      <section class="card teams">
+        <div class="row">
+          <span class="label">{{ 'control.teams' | t }}</span>
+          <span class="num small">{{ approvedText() }}</span>
+        </div>
+        @for (row of teamRows(); track row.team.id) {
+          <div class="team">
+            <span class="dot" [style.background]="row.team.color"></span>
+            <span class="team-texts">
+              <span class="team-name">{{ row.team.name }}</span>
+              <span class="members">{{ row.members }}</span>
+            </span>
+            <span class="team-actions">
+              @if (!row.team.isApproved) {
+                <button
+                  type="button"
+                  class="remove"
+                  [attr.aria-label]="'control.removeAria' | t: { team: row.team.name }"
+                  (click)="removeTeam(row.team)"
+                >
+                  {{ 'control.remove' | t }}
+                </button>
+              }
+              <button
+                type="button"
+                class="approve"
+                [class.on]="row.team.isApproved"
+                [attr.aria-pressed]="row.team.isApproved"
+                [attr.aria-label]="
+                  (row.team.isApproved ? 'control.withdrawAria' : 'control.approveAria')
+                    | t: { team: row.team.name }
+                "
+                [disabled]="row.busy"
+                (click)="toggleApproval(row.team)"
+              >
+                <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 12l5 5L20 7"></path></svg>
+                {{ (row.team.isApproved ? 'control.approved' : 'control.approve') | t }}
+              </button>
+            </span>
+          </div>
+        } @empty {
+          <span class="note">{{ 'control.noTeams' | t }}</span>
+        }
+        <span class="note">{{ teamsNote() }}</span>
+      </section>
+    }
+    @case ('matchEnded') {
+      @let info = ended();
+      <section class="card" [class.tie]="info.tie">
+        <span class="label">{{ 'control.reported' | t: { number: info.match.number } }}</span>
+        <app-score-line [teams]="teams()" [scores]="info.scores" [large]="true" />
+        @if (info.tie) {
+          <span class="label tie-label">{{ 'match.tieTitle' | t }}</span>
+          <span class="text">{{ 'match.tieText' | t: { points: info.scores[0] } }}</span>
+          <div class="grid two">
+            @for (minutes of overtimeMinutes; track minutes) {
+              <button
+                type="button"
+                class="btn overtime"
+                (click)="actions.addTime(info.match, minutes)"
+              >
+                {{ 'match.overtime' | t: { minutes } }}
+              </button>
+            }
+          </div>
+          <a class="btn" routerLink="certify">{{ 'match.acceptDraw' | t }}</a>
+        } @else {
+          <span class="status yellow">{{ 'control.notCertified' | t }}</span>
+          <a class="btn certify" routerLink="certify">{{ 'control.certify' | t }}</a>
+          <span class="note">{{ info.note }}</span>
+          @if (info.timedOut) {
+            <span class="small">{{ 'control.addToResume' | t }}</span>
+            <div class="grid three">
+              @for (minutes of resumeMinutes; track minutes) {
+                <button type="button" class="btn" (click)="actions.addTime(info.match, minutes)">
+                  {{ 'match.addTime' | t: { minutes } }}
+                </button>
+              }
+            </div>
+          } @else {
+            <div class="row">
+              <span class="small">{{ 'control.mistake' | t }}</span>
+              <button
+                type="button"
+                class="btn compact"
+                [disabled]="context.isBusy('resume')"
+                (click)="actions.resume()"
+              >
+                {{ 'control.resume' | t }}
+              </button>
+            </div>
+          }
+        }
+        <button type="button" class="abandon" (click)="actions.abandon(info.match)">
+          {{ 'control.abandon' | t }}
+        </button>
+      </section>
+    }
+    @case ('break') {
+      @let info = breakInfo();
+      <section class="card">
+        <span class="label">{{ 'control.breakLeft' | t }}</span>
+        <span class="num big">{{ info.left | clock }}</span>
+        <span class="small">{{ info.text }}</span>
+        <div class="grid three">
+          <button type="button" class="btn step outline" (click)="adjustBreak(-1)">
+            {{ 'time.minutes' | t: { value: '−1' } }}
+          </button>
+          <button type="button" class="btn step" (click)="adjustBreak(1)">
+            {{ 'time.minutes' | t: { value: '+1' } }}
+          </button>
+          <button type="button" class="btn step" (click)="adjustBreak(5)">
+            {{ 'time.minutes' | t: { value: '+5' } }}
+          </button>
+        </div>
+        @if (info.note) {
+          <span class="note">{{ info.note }}</span>
+        }
+      </section>
+    }
+    @case ('waitingForMatch') {
+      <section class="card">
+        <span class="label yellow">{{ 'control.soonLabel' | t }}</span>
+        <span class="text">{{ 'control.soonText' | t: { number: nextNumber() } }}</span>
+      </section>
+    }
+    @default {
+      @let result = totals();
+      <section class="card">
+        <span class="label">{{ 'control.totals' | t }}</span>
+        <app-score-line [teams]="teams()" [scores]="result.scores" [large]="true" />
+        <span class="status" [style.color]="result.color">{{ result.text }}</span>
+        @switch (phase()) {
+          @case ('allPlayed') {
+            <button type="button" class="btn btn-primary action" (click)="finish()">
+              {{ 'control.finish' | t }}
+            </button>
+            <span class="note">{{ 'control.finishNote' | t }}</span>
+          }
+          @case ('finished') {
+            <span class="status green" role="status">{{ 'control.finished' | t }}</span>
+            <button
+              type="button"
+              class="btn btn-primary action"
+              [style.background]="result.tie ? null : result.color"
+              (click)="reveal()"
+            >
+              {{ 'control.reveal' | t }}
+            </button>
+            <span class="note">{{ 'control.revealNote' | t }}</span>
+          }
+          @default {
+            <span class="revealed" role="status">{{ 'control.revealed' | t }}</span>
+            <a class="results" [routerLink]="['/screen', view().id]">{{ 'control.results' | t }}</a>
+          }
+        }
+      </section>
+    }
+  }
+
+  @if (upNext(); as next) {
+    <section class="up-next">
+      <div class="row">
+        <span class="label">{{ 'control.upNext' | t }}</span>
+        <span class="small">{{ next.length }}</span>
+      </div>
+      <div class="next-texts">
+        <span class="num next-title">{{ next.title }}</span>
+        <span class="next-sub">{{ next.sub }}</span>
+      </div>
+      @if (next.startable) {
+        @if (next.item.startAtSchedule) {
+          <div class="scheduled" role="status">
+            <svg aria-hidden="true" viewBox="0 0 24 24">
+              <circle cx="12" cy="12" r="9"></circle>
+              <path d="M12 7v5l3 2"></path>
+            </svg>
+            <span>{{ scheduleText() }}</span>
+          </div>
+        }
+        <div class="grid two">
+          <button type="button" class="btn start" [disabled]="startBlocked()" (click)="startNow()">
+            {{ 'control.startNow' | t }}
+          </button>
+          @if (next.item.startAtSchedule) {
+            <button
+              type="button"
+              class="btn schedule"
+              [disabled]="context.isBusy('schedule')"
+              (click)="cancelSchedule()"
+            >
+              {{ 'control.cancelSchedule' | t }}
+            </button>
+          } @else {
+            <button
+              type="button"
+              class="btn schedule"
+              [disabled]="startBlocked()"
+              (click)="startAtSchedule()"
+            >
+              {{ 'control.startAt' | t: { time: next.time } }}
+            </button>
+          }
+        </div>
+      } @else {
+        <div class="after">
+          <svg aria-hidden="true" viewBox="0 0 24 24">
+            <circle cx="12" cy="12" r="9"></circle>
+            <path d="M12 7v5l3 2"></path>
+          </svg>
+          <span>{{
+            (next.item.game ? 'control.matchAfterCertify' : 'control.breakAfterCertify') | t
+          }}</span>
+        </div>
+      }
+    </section>
+  }
+
+  <section class="agenda">
+    <div class="row agenda-head">
+      <span class="label">{{ 'control.agenda' | t }}</span>
+      @if (canEditAgenda()) {
+        <a class="edit" routerLink="agenda">{{ 'control.editAgenda' | t }}</a>
+      }
+    </div>
+    @for (row of agendaRows(); track row.id) {
+      <div class="item" [class.past]="row.past" [class.current]="row.current">
+        <span class="num time" [class.match]="row.isMatch">{{ row.time }}</span>
+        <span class="item-title" [class.match]="row.isMatch">{{ row.title }}</span>
+        <span class="item-status {{ row.statusClass }}">
+          @if (row.dot) {
+            <span class="dot small-dot" [style.background]="row.dot"></span>
+          }
+          {{ row.status }}
+        </span>
+      </div>
+    }
+  </section>
+
+  <button type="button" class="sign-out" (click)="signOut()">{{ 'referee.signOut' | t }}</button>
+</app-phone-layout>

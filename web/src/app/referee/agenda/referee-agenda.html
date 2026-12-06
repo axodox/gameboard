@@ -1,0 +1,234 @@
+<app-phone-layout>
+  <header class="head">
+    <button type="button" class="back" [attr.aria-label]="'referee.back' | t" (click)="home()">
+      <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"></path></svg>
+    </button>
+    @if (view(); as view) {
+      <div class="titles">
+        <span class="sub">{{ 'referee.subtitle' | t: { event: view.name } }}</span>
+        <h1 class="num">{{ 'agendaEdit.title' | t }}</h1>
+      </div>
+      <span class="ends">{{ 'agendaEdit.ends' | t: { time: ends() } }}</span>
+    }
+  </header>
+
+  @if (view()) {
+    <div class="list">
+      @for (row of fixedRows(); track row.entry.id) {
+        <div class="row fixed" [class.past]="row.past" [class.now]="row.now">
+          <ng-container *ngTemplateOutlet="texts; context: { $implicit: row }" />
+          @if (row.now) {
+            <span class="now-pill">{{ 'agendaEdit.now' | t }}</span>
+          }
+          @if (row.entry.item!.result) {
+            <button
+              type="button"
+              class="icon options"
+              [attr.aria-label]="'agendaEdit.options' | t: { item: row.title }"
+              (click)="openMenu(row.entry)"
+            >
+              <svg aria-hidden="true" viewBox="0 0 24 24">
+                <circle cx="5" cy="12" r="2"></circle>
+                <circle cx="12" cy="12" r="2"></circle>
+                <circle cx="19" cy="12" r="2"></circle>
+              </svg>
+            </button>
+          }
+        </div>
+      }
+    </div>
+    <div
+      class="list upcoming"
+      cdkDropList
+      cdkDropListLockAxis="y"
+      (cdkDropListDropped)="dropped($event)"
+    >
+      @for (row of upcomingRows(); track row.entry.id; let index = $index) {
+        <div class="row" cdkDrag>
+          <button
+            type="button"
+            class="handle"
+            cdkDragHandle
+            [attr.aria-label]="'agendaEdit.drag' | t: { item: row.title }"
+            (keydown)="key($event, index)"
+          >
+            <svg aria-hidden="true" viewBox="0 0 14 20">
+              <circle cx="4" cy="4" r="1.6"></circle>
+              <circle cx="10" cy="4" r="1.6"></circle>
+              <circle cx="4" cy="10" r="1.6"></circle>
+              <circle cx="10" cy="10" r="1.6"></circle>
+              <circle cx="4" cy="16" r="1.6"></circle>
+              <circle cx="10" cy="16" r="1.6"></circle>
+            </svg>
+          </button>
+          <ng-container *ngTemplateOutlet="texts; context: { $implicit: row }" />
+          @if (row.entry.kind === 'break') {
+            <div class="stepper">
+              <button
+                type="button"
+                [attr.aria-label]="'agendaEdit.shorter' | t"
+                [disabled]="row.entry.seconds <= breakStep"
+                (click)="step(row.entry, -1)"
+              >
+                −
+              </button>
+              <button
+                type="button"
+                [attr.aria-label]="'agendaEdit.longer' | t"
+                [disabled]="row.entry.seconds >= maxBreak"
+                (click)="step(row.entry, 1)"
+              >
+                +
+              </button>
+            </div>
+          }
+          <button
+            type="button"
+            class="icon remove"
+            [attr.aria-label]="'agendaEdit.remove' | t: { item: row.title }"
+            (click)="remove(row.entry)"
+          >
+            <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"></path></svg>
+          </button>
+        </div>
+      }
+    </div>
+
+    <div class="add">
+      <button type="button" (click)="openGames()">{{ 'agendaEdit.addMatch' | t }}</button>
+      <button type="button" (click)="addBreak()">{{ 'agendaEdit.addBreak' | t }}</button>
+    </div>
+    <p class="hint">{{ 'agendaEdit.hint' | t }}</p>
+  } @else {
+    <p class="loading">{{ 'common.loading' | t }}</p>
+  }
+
+  <ng-template #texts let-row>
+    <span class="num time" [class.match]="row.entry.kind === 'match'">{{ row.time }}</span>
+    <span class="texts">
+      <span
+        class="title"
+        [class.match]="row.entry.kind === 'match'"
+        [class.excluded]="row.excluded"
+        >{{ row.title }}</span
+      >
+      @if (row.sub) {
+        <span class="item-sub" [class.excluded]="row.excluded">{{ row.sub }}</span>
+      }
+    </span>
+  </ng-template>
+
+  <ng-container ngProjectAs="[footer]">
+    @if (view()) {
+      @if (dirty()) {
+        <section class="unsaved">
+          <div class="unsaved-head">
+            <span class="unsaved-text">{{ 'agendaEdit.unsaved' | t }}</span>
+            <button type="button" class="discard" [disabled]="busy()" (click)="discard()">
+              {{ 'agendaEdit.discard' | t }}
+            </button>
+          </div>
+          @if (totals(); as totals) {
+            <div class="totals">
+              <span class="label">{{ 'agendaEdit.totals' | t }}</span>
+              @for (line of totals; track line.team.id) {
+                <span class="total">
+                  <span class="dot" [style.background]="line.team.color"></span>
+                  <span class="total-name">{{ line.team.name }}</span>
+                  <span class="num">
+                    {{ line.before | num }}
+                    @if (line.before !== line.after) {
+                      → {{ line.after | num }}
+                    }
+                  </span>
+                </span>
+              }
+            </div>
+          }
+          @if (error(); as error) {
+            <span class="error" role="alert">{{ error }}</span>
+          }
+          <app-slide-to-confirm
+            #slider
+            [label]="'agendaEdit.slide' | t"
+            color="var(--green)"
+            tint="rgba(54, 211, 153, 0.18)"
+            [busy]="busy()"
+            (doneChange)="$event && save(slider)"
+          />
+        </section>
+      } @else {
+        @if (saved()) {
+          <span class="saved" role="status">{{ 'agendaEdit.saved' | t }}</span>
+        }
+        <button type="button" class="btn btn-primary done" (click)="home()">
+          {{ 'agendaEdit.done' | t }}
+        </button>
+      }
+    }
+  </ng-container>
+</app-phone-layout>
+
+@if (sheet()?.kind === 'games') {
+  <app-bottom-sheet [label]="'agendaEdit.addMatchTitle' | t" (closed)="closeSheet()">
+    <h2 class="num sheet-title">{{ 'agendaEdit.addMatchTitle' | t }}</h2>
+    <p class="sheet-text">{{ 'agendaEdit.addMatchText' | t }}</p>
+    @if (gamesError(); as error) {
+      <p class="error" role="alert">{{ error }}</p>
+      <button type="button" class="btn" (click)="openGames()">{{ 'common.tryAgain' | t }}</button>
+    } @else if (games(); as games) {
+      @for (game of games; track game.id) {
+        <button type="button" class="choice" (click)="addMatch(game)">
+          <span class="choice-texts">
+            <span class="choice-title">{{ game.name }}</span>
+            <span class="choice-sub">{{ gameSub(game) }}</span>
+          </span>
+          <span class="choice-length">{{ gameLength(game) }}</span>
+        </button>
+      } @empty {
+        <p class="sheet-text">{{ 'agendaEdit.noGames' | t }}</p>
+      }
+    } @else {
+      <p class="sheet-text">{{ 'agendaEdit.loadingGames' | t }}</p>
+    }
+    <button type="button" class="sheet-cancel" (click)="closeSheet()">
+      {{ 'common.cancel' | t }}
+    </button>
+  </app-bottom-sheet>
+}
+@if (selected(); as row) {
+  <app-bottom-sheet [label]="row.title" (closed)="closeSheet()">
+    <div class="sheet-head">
+      <h2 class="num sheet-title">{{ row.title }}</h2>
+      <span class="sheet-text">{{ row.sub }}</span>
+    </div>
+    @if (canReplay()) {
+      <button type="button" class="choice" (click)="replay(row.entry)">
+        <span class="choice-texts">
+          <span class="choice-title">{{ 'agendaEdit.replayMatch' | t }}</span>
+          <span class="choice-sub">{{ 'agendaEdit.replayDesc' | t }}</span>
+        </span>
+      </button>
+    }
+    @if (!row.entry.item!.result!.isAbandoned) {
+      <button
+        type="button"
+        class="choice"
+        [class.exclude]="row.entry.included"
+        (click)="toggleIncluded(row.entry)"
+      >
+        <span class="choice-texts">
+          <span class="choice-title">{{
+            (row.entry.included ? 'agendaEdit.exclude' : 'agendaEdit.restore') | t
+          }}</span>
+          <span class="choice-sub">{{
+            (row.entry.included ? 'agendaEdit.excludeDesc' : 'agendaEdit.restoreDesc') | t
+          }}</span>
+        </span>
+      </button>
+    }
+    <button type="button" class="sheet-cancel" (click)="closeSheet()">
+      {{ 'common.cancel' | t }}
+    </button>
+  </app-bottom-sheet>
+}

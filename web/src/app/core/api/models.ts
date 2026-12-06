@@ -220,7 +220,10 @@ export interface ClaimView {
   entryId: string;
   teamId: string;
   ruleId: string;
+  /** When the team reported it (wall clock). */
   time: string;
+  /** When the team reported it, in match time. */
+  matchSeconds: number;
   status: ClaimStatus;
   decidedAt: string | null;
 }
