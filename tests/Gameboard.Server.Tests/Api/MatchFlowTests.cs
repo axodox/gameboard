@@ -51,6 +51,9 @@ public sealed class MatchFlowTests : EventTest
         // A streak says when it is earned, the other rules have none
         Assert.Equal(new StreakView(Rule("Enemies defeated").Id, "Enemies defeated", 5, 10), match.Game.Rules.Single(r => r.Type == RuleType.Streak).Streak);
         Assert.All(match.Game.Rules.Where(r => r.Type != RuleType.Streak), r => Assert.Null(r.Streak));
+        // The team phones show the rules' descriptions ("Details")
+        var teamView = await Blue.GetFromJsonAsync<EventView>($"{TeamUrl}/view", DomainJson.Options);
+        Assert.Equal("Gold coins only", teamView!.Match!.Game.Rules.Single(r => r.Id == Rule("Coins collected").Id).Description);
         Assert.Equal([ItemStatus.Running, ItemStatus.Next, ItemStatus.Upcoming], running.Agenda.Select(i => i.Status));
 
         // Hot seat: István (last) spies while Gergő, then Hanna play

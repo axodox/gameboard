@@ -24,7 +24,7 @@ public static class Sample
             [
                 new ScoringRule { Name = "Reach the summit", Type = RuleType.Objective, Points = 200, FirstTeamBonus = 100 },
                 new ScoringRule { Name = "Finish the level", Type = RuleType.Finish, Points = 300 },
-                new ScoringRule { Name = "Coins collected", Type = RuleType.Positive, Points = 10, Limit = 20, IsPerMember = true },
+                new ScoringRule { Name = "Coins collected", Description = "Gold coins only", Type = RuleType.Positive, Points = 10, Limit = 20, IsPerMember = true },
                 enemies,
                 new ScoringRule { Name = "Combo streak", Type = RuleType.Streak, Points = 50, Streak = new StreakDefinition(enemies.Id, 5, 10) },
                 new ScoringRule { Name = "Falls", Type = RuleType.Negative, Points = -20, IsPerMember = true },

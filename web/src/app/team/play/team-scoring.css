@@ -1,3 +1,8 @@
+/* The header and the score keep their height in the scrolling content (a min-height alone would let them shrink) */
+header,
+.score {
+  flex: none;
+}
 header {
   display: flex;
   align-items: center;
@@ -213,16 +218,87 @@ svg {
   flex-direction: column;
   gap: 8px;
 }
-.rules > .label {
+/* The heading with the list's tools; on narrow phones (Hungarian) the tools go below it, at the right */
+.heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 34px;
+  padding-left: 4px;
+}
+.tools {
+  margin-left: auto;
+  display: flex;
+  gap: 8px;
+}
+.tool {
+  flex: none;
+  height: 34px;
+  padding: 0 12px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: transparent;
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 600;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+.tool svg {
+  width: 15px;
+  height: 15px;
+  stroke-width: 2.2;
+}
+.tool.on {
+  border-color: var(--text);
+  background: var(--text);
+  color: var(--bg);
+}
+.own-order {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0 8px;
   padding: 0 4px;
+  font-size: 13px;
+  color: var(--text-3);
+}
+.game-order {
+  height: 32px;
+  padding: 0 4px;
+  border: none;
+  background: transparent;
+  color: var(--text-2);
+  font-size: 13px;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 3px;
 }
 .rule {
   display: flex;
-  align-items: center;
-  gap: 10px;
+  flex-direction: column;
+  gap: 8px;
   padding: 10px 10px 10px 14px;
   border-radius: 16px;
   background: var(--surface);
+}
+.rule-line {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+/* The rule's description ("Details"), under its row over the whole width */
+.description {
+  margin: 0 4px 2px 0;
+  font-size: 14px;
+  line-height: 1.45;
+  color: var(--text-2);
+  overflow-wrap: anywhere;
 }
 .rule-texts {
   flex: 1;

@@ -355,6 +355,91 @@ test.describe('team controller', () => {
     await referee.dispose();
   });
 
+  test('shows the rule details and keeps the phone order of the actions, also in the next match', async ({
+    page,
+    baseURL,
+  }) => {
+    const event = await createEvent(baseURL!, {
+      actions: true,
+      streaks: true,
+      moreActions: 1,
+      descriptions: true,
+      repeatGame: true,
+    });
+    const referee = await Referee.signIn(baseURL!, event);
+    await storeTeamSession(page, event.eventId, event.orange.token);
+    await page.goto(`/team/${event.eventId}`);
+    await referee.approveAndStart(event);
+
+    const actions = page.locator('.rule:not(.objective) .rule-name');
+    // By the exact name: the streaks' conditions name Coins too
+    const row = (name: string) =>
+      page.locator('.rule:not(.objective)').filter({ has: page.getByText(name, { exact: true }) });
+    const add = (name: string) => row(name).getByRole('button', { name: `Add one ${name}` });
+    const gameOrder = ['Coins', 'Fell off', 'Action 1', 'Coin double', 'Coin quad'];
+    // The streaks (no buttons) come after the actions, although the game lists them before "Action 1"
+    await expect(actions).toHaveText(gameOrder);
+
+    // Details: the descriptions under their rows, remembered on the phone
+    const details = page.getByRole('button', { name: 'Details' });
+    await expect(details).toHaveAttribute('aria-pressed', 'false');
+    await expect(page.locator('.description')).toHaveCount(0);
+    await details.tap();
+    await expect(details).toHaveAttribute('aria-pressed', 'true');
+    await expect(row('Coins').locator('.description')).toHaveText('Gold coins only, silver ones do not count.');
+    await expect(row('Fell off').locator('.description')).toHaveCount(0);
+    await expect(page.locator('.objective .description')).toHaveText('The whole team stands on the summit tile.');
+    await page.reload();
+    await expect(details).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.locator('.description')).toHaveCount(2);
+
+    // Most used first: once, by the counts of the match; equal counts keep the game order
+    await add('Action 1').tap();
+    await expect(row('Action 1').locator('.count')).toHaveText('1');
+    await add('Action 1').tap();
+    await expect(row('Action 1').locator('.count')).toHaveText('2');
+    await add('Fell off').tap();
+    await expect(row('Fell off').locator('.count')).toHaveText('1');
+    const sort = page.getByRole('button', { name: 'Most used first' });
+    await sort.dblclick();
+    const sorted = ['Action 1', 'Fell off', 'Coins', 'Coin double', 'Coin quad'];
+    await expect(actions).toHaveText(sorted);
+    await expect(page.locator('.own-order')).toContainText('Your order, kept on this phone');
+
+    // The rows never move by themselves: three coins make Coins the most used, it stays where it is
+    for (let i = 1; i <= 3; i++) {
+      await add('Coins').tap();
+      await expect(row('Coins').locator('.count')).toHaveText(String(i));
+    }
+    await expect(actions).toHaveText(sorted);
+    await page.reload();
+    await expect(actions).toHaveText(sorted);
+
+    // The next match of the same game keeps the order and the details
+    await referee.send('POST', '/match/end', { reason: 'referee' });
+    await referee.send('POST', '/match/certify', {});
+    await expect(page.locator('.hero .label')).toHaveText('Break');
+    await referee.send('POST', '/match/start');
+    await expect(page.locator('.clock-label')).toHaveText('Match 2 · time left');
+    await expect(actions).toHaveText(sorted);
+    await expect(row('Coins').locator('.count')).toHaveText('0');
+    await expect(page.locator('.description')).toHaveCount(2);
+
+    // Sorting again takes the counts of now; "Game order" forgets the phone's own order
+    await add('Coins').tap();
+    await expect(row('Coins').locator('.count')).toHaveText('1');
+    await sort.tap();
+    await expect(actions).toHaveText(['Coins', 'Fell off', 'Action 1', 'Coin double', 'Coin quad']);
+    await expect(page.locator('.own-order')).toBeVisible();
+    await page.locator('.own-order').getByRole('button', { name: 'Game order' }).tap();
+    await expect(page.locator('.own-order')).toHaveCount(0);
+    await expect(actions).toHaveText(gameOrder);
+    await page.reload();
+    await expect(actions).toHaveText(gameOrder);
+    await expect(page.locator('.own-order')).toHaveCount(0);
+    await referee.dispose();
+  });
+
   test('follows the event: report, break, free play, finish and the winner', async ({ page, baseURL }) => {
     const event = await createEvent(baseURL!, { actions: true });
     const referee = await Referee.signIn(baseURL!, event);

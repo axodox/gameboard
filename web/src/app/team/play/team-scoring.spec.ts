@@ -17,7 +17,7 @@ import { EventView, MatchView } from '../../core/api/models';
 import { tickMs } from '../../core/live/server-clock';
 import { TeamContext } from '../team-context';
 import { ScoreQueue } from './score-queue';
-import { doubleTapMs, TeamScoring } from './team-scoring';
+import { detailsKey, doubleTapMs, orderKey, TeamScoring } from './team-scoring';
 
 const coins = rule({ id: 'r1', name: 'Coins', points: 10, isPerMember: true });
 const fell = rule({ id: 'r2', name: 'Fell off', type: 'negative', points: -20, limit: 2 });
@@ -396,5 +396,181 @@ describe('TeamScoring', () => {
   it('hides empty sections', async () => {
     await create(scoringView((match) => (match.game = { ...match.game, rules: [] })));
     expect(element.querySelector('.rules')).toBeNull();
+  });
+
+  describe('the list tools', () => {
+    const gem = rule({ id: 'r4', name: 'Gem', points: 30 });
+    /** Coins, the streak (between the actions in the game's order), Fell off and Gem, with their counts. */
+    const toolsView = (counts: Record<string, number> = {}, change: (match: MatchView) => void = () => undefined) =>
+      scoringView((match) => {
+        const listed = [coins, streak, fell, gem, castle];
+        match.game = { ...match.game, rules: listed };
+        match.teams[0].rules = listed.map((r) => ruleScore(r.id, { reported: counts[r.id] ?? 0 }));
+        change(match);
+      });
+    const gameId = matchView(rules).game.id;
+    const names = () => textsOf(element, '.rule:not(.objective) .rule-name');
+    const tool = (text: string) =>
+      [...element.querySelectorAll<HTMLButtonElement>('.tool')].find((b) => b.textContent!.trim() === text);
+    /** The page is opened again (a reload): a new screen, with what the phone remembers. */
+    const reopen = async (view: EventView) => {
+      fixture.destroy();
+      await bed.push(view);
+      fixture = TestBed.createComponent(TeamScoring);
+      element = fixture.nativeElement as HTMLElement;
+      await stable();
+    };
+
+    it('shows the descriptions of the rules with "Details", remembered on the phone', async () => {
+      const described = (r: typeof coins, description: string) => ({ ...r, description });
+      const view = scoringView((match) => {
+        match.game = {
+          ...match.game,
+          rules: [
+            described(coins, 'Gold coins only.'),
+            fell,
+            described(streak, '  Counted from the coins.  '),
+            described(castle, 'Every member on the tile.'),
+            described(flag, '   '),
+          ],
+        };
+        match.teams[0].rules = match.game.rules.map((r) => ruleScore(r.id));
+      });
+      await create(view);
+      const details = tool('Details')!;
+      expect(details.getAttribute('aria-pressed')).toBe('false');
+      expect(element.querySelector('.description')).toBeNull();
+
+      details.click();
+      await stable();
+      expect(tool('Details')!.getAttribute('aria-pressed')).toBe('true');
+      expect(tool('Details')!.classList.contains('on')).toBe(true);
+      // Under their rows, rules without one (or with only spaces) show nothing
+      expect(textOf(row('Coins'), '.description')).toBe('Gold coins only.');
+      expect(row('Fell off').querySelector('.description')).toBeNull();
+      expect(textOf(row('Streak'), '.description')).toBe('Counted from the coins.');
+      expect(textOf(objective('Castle'), '.description')).toBe('Every member on the tile.');
+      expect(objective('Flag').querySelector('.description')).toBeNull();
+      expect(localStorage.getItem(detailsKey)).toBe('true');
+
+      // After a reload, and in the next match
+      await reopen(view);
+      expect(textsOf(element, '.description')).toHaveLength(3);
+      tool('Details')!.click();
+      await stable();
+      expect(element.querySelector('.description')).toBeNull();
+      expect(localStorage.getItem(detailsKey)).toBeNull();
+    });
+
+    it('offers "Details" only when a rule has a description, beside the objectives without actions', async () => {
+      await create(toolsView());
+      expect(tool('Details')).toBeUndefined();
+
+      const objectivesOnly = scoringView((match) => {
+        match.game = { ...match.game, rules: [{ ...castle, description: 'On the tile.' }] };
+        match.teams[0].rules = [ruleScore('o1')];
+      });
+      await bed.push(objectivesOnly, fixture);
+      expect(element.querySelectorAll('.tool')).toHaveLength(1);
+      expect(textOf(element, '.rules .heading')).toBe('Objectives Details');
+      expect(tool('Most used first')).toBeUndefined();
+    });
+
+    it('lists the streaks after the actions, in the game order', async () => {
+      await create(toolsView());
+      expect(names()).toEqual(['Coins', 'Fell off', 'Gem', 'Streak']);
+      expect(textOf(element, '.rules .heading')).toBe('Actions Most used first');
+      expect(element.querySelector('.own-order')).toBeNull();
+    });
+
+    it('sorts the actions by use once, into an order the phone keeps for the game', async () => {
+      await create(toolsView({ r1: 2, r2: 5, r3: 9, r4: 2 }));
+      tool('Most used first')!.click();
+      tool('Most used first')!.click();
+      await stable();
+      // Equal counts keep the game order; the streaks stay at the bottom
+      expect(names()).toEqual(['Fell off', 'Coins', 'Gem', 'Streak']);
+      expect(JSON.parse(localStorage.getItem(orderKey(gameId))!)).toEqual(['r2', 'r1', 'r4']);
+      expect(textsOf(element, '.own-order > *')).toEqual(['Your order, kept on this phone', 'Game order']);
+
+      // The rows never move by themselves, also with the taps not sent yet
+      for (let i = 0; i < 4; i++) plus('Gem').click();
+      await stable();
+      expect(names()).toEqual(['Fell off', 'Coins', 'Gem', 'Streak']);
+      // Sorting again takes the counts of now, the waiting taps included
+      tool('Most used first')!.click();
+      await stable();
+      expect(names()).toEqual(['Gem', 'Fell off', 'Coins', 'Streak']);
+
+      // A reload, and the next match of the game, keep the order
+      await reopen(toolsView());
+      expect(names()).toEqual(['Gem', 'Fell off', 'Coins', 'Streak']);
+
+      clickButton(element, 'Game order');
+      await stable();
+      expect(names()).toEqual(['Coins', 'Fell off', 'Gem', 'Streak']);
+      expect(localStorage.getItem(orderKey(gameId))).toBeNull();
+      expect(element.querySelector('.own-order')).toBeNull();
+    });
+
+    it("puts the rules the saved order does not name after it, and ignores another game's order", async () => {
+      localStorage.setItem(orderKey(gameId), JSON.stringify(['r4', 'gone', 'r1']));
+      localStorage.setItem(orderKey('another-game'), JSON.stringify(['r2']));
+      await create(toolsView());
+      expect(names()).toEqual(['Gem', 'Coins', 'Fell off', 'Streak']);
+
+      // A rule switched off for this match: the others keep their places
+      await bed.push(
+        toolsView({}, (match) => {
+          match.game = { ...match.game, rules: match.game.rules.filter((r) => r.id !== 'r4') };
+        }),
+        fixture,
+      );
+      expect(names()).toEqual(['Coins', 'Fell off', 'Streak']);
+      expect(textOf(element, '.own-order')).toContain('Your order');
+
+      // Another game: its own order (Fell off first, then its game order: reversed here)
+      await bed.push(
+        toolsView({}, (match) => {
+          match.game = { ...match.game, id: 'another-game', rules: [...match.game.rules].reverse() };
+        }),
+        fixture,
+      );
+      expect(names()).toEqual(['Fell off', 'Gem', 'Coins', 'Streak']);
+    });
+
+    it('keeps the game order for a stored order this app did not write, or one naming none of the rules', async () => {
+      localStorage.setItem(orderKey(gameId), JSON.stringify({ r4: 1 }));
+      await create(toolsView());
+      expect(names()).toEqual(['Coins', 'Fell off', 'Gem', 'Streak']);
+      expect(element.querySelector('.own-order')).toBeNull();
+
+      localStorage.setItem(orderKey(gameId), JSON.stringify(['gone', 7]));
+      await reopen(toolsView());
+      expect(names()).toEqual(['Coins', 'Fell off', 'Gem', 'Streak']);
+      expect(element.querySelector('.own-order')).toBeNull();
+    });
+
+    it('sorts without remembering when the phone cannot store anything (private mode)', async () => {
+      vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+        throw new DOMException('denied', 'SecurityError');
+      });
+      await create(toolsView({ r4: 1 }));
+      tool('Most used first')!.click();
+      await stable();
+      expect(names()).toEqual(['Gem', 'Coins', 'Fell off', 'Streak']);
+      expect(localStorage.getItem(orderKey(gameId))).toBeNull();
+      vi.restoreAllMocks();
+    });
+
+    it('offers no sorting for a single action', async () => {
+      await create(
+        scoringView((match) => {
+          match.game = { ...match.game, rules: [coins, streak] };
+          match.teams[0].rules = [ruleScore('r1'), ruleScore('r3')];
+        }),
+      );
+      expect(element.querySelector('.tools')!.children).toHaveLength(0);
+    });
   });
 });

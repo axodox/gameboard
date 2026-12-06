@@ -116,53 +116,97 @@
     </section>
   }
 
+  <!-- The list's tools, beside the first heading: the descriptions on / off, the phone's own order of the actions -->
+  <ng-template #tools>
+    @if (hasDetails()) {
+      <button
+        type="button"
+        class="tool"
+        [class.on]="showDetails()"
+        [attr.aria-pressed]="showDetails()"
+        (click)="toggleDetails()"
+      >
+        <svg aria-hidden="true" viewBox="0 0 24 24">
+          <circle cx="12" cy="12" r="9.5"></circle>
+          <path d="M12 11v6"></path>
+          <path d="M12 7.5h.01"></path>
+        </svg>
+        {{ 'scoring.details' | t }}
+      </button>
+    }
+    @if (canSort()) {
+      <button type="button" class="tool" (click)="sortByUse()">
+        <svg aria-hidden="true" viewBox="0 0 24 24">
+          <path d="M4 6h16"></path>
+          <path d="M4 12h11"></path>
+          <path d="M4 18h6"></path>
+        </svg>
+        {{ 'scoring.mostUsed' | t }}
+      </button>
+    }
+  </ng-template>
+
   @if (actions().length > 0) {
     <section class="rules">
-      <span class="label">{{ 'scoring.actions' | t }}</span>
+      <div class="heading">
+        <span class="label">{{ 'scoring.actions' | t }}</span>
+        <div class="tools"><ng-container [ngTemplateOutlet]="tools" /></div>
+      </div>
+      @if (ownOrder()) {
+        <div class="own-order">
+          <span>{{ 'scoring.ownOrder' | t }}</span>
+          <button type="button" class="game-order" (click)="gameOrder()">{{ 'scoring.gameOrder' | t }}</button>
+        </div>
+      }
       @for (row of actions(); track row.rule.id) {
         <div class="rule">
-          <div class="rule-texts">
-            <span class="rule-name">{{ row.rule.name }}</span>
-            <span class="rule-points" [class.negative]="row.rule.points < 0"
-              >{{ points(row.rule) }}
-              @if (row.rule.limit !== null) {
-                <span class="limit" [class.reached]="row.limitReached">{{
-                  row.limitReached ? ('scoring.limitReached' | t) : ('scoring.max' | t: { limit: row.rule.limit })
+          <div class="rule-line">
+            <div class="rule-texts">
+              <span class="rule-name">{{ row.rule.name }}</span>
+              <span class="rule-points" [class.negative]="row.rule.points < 0"
+                >{{ points(row.rule) }}
+                @if (row.rule.limit !== null) {
+                  <span class="limit" [class.reached]="row.limitReached">{{
+                    row.limitReached ? ('scoring.limitReached' | t) : ('scoring.max' | t: { limit: row.rule.limit })
+                  }}</span>
+                }
+              </span>
+              @if (row.automatic) {
+                <span class="auto-tag" [attr.title]="'rule.automaticHint' | t">{{
+                  'rule.automatic' | t
                 }}</span>
               }
-            </span>
+            </div>
             @if (row.automatic) {
-              <span class="auto-tag" [attr.title]="'rule.automaticHint' | t">{{
-                'rule.automatic' | t
-              }}</span>
+              <!-- No + and −: the count stays in the column of the others -->
+              <span class="minus-space" aria-hidden="true"></span>
+              <span class="num count">{{ row.count }}</span>
+              <span class="plus-space" aria-hidden="true"></span>
+            } @else {
+              <button
+                type="button"
+                class="minus"
+                [attr.aria-label]="'scoring.removeOne' | t: { rule: row.rule.name }"
+                [disabled]="locked() || row.count <= 0"
+                (click)="remove(row.rule)"
+              >
+                −
+              </button>
+              <span class="num count">{{ row.count }}</span>
+              <button
+                type="button"
+                class="plus"
+                [class.negative]="row.rule.points < 0"
+                [attr.aria-label]="'scoring.addOne' | t: { rule: row.rule.name }"
+                [disabled]="locked() || row.limitReached"
+                (click)="add(row.rule)"
+              >
+                +
+              </button>
             }
           </div>
-          @if (row.automatic) {
-            <!-- No + and −: the count stays in the column of the others -->
-            <span class="minus-space" aria-hidden="true"></span>
-            <span class="num count">{{ row.count }}</span>
-            <span class="plus-space" aria-hidden="true"></span>
-          } @else {
-            <button
-              type="button"
-              class="minus"
-              [attr.aria-label]="'scoring.removeOne' | t: { rule: row.rule.name }"
-              [disabled]="locked() || row.count <= 0"
-              (click)="remove(row.rule)"
-            >
-              −
-            </button>
-            <span class="num count">{{ row.count }}</span>
-            <button
-              type="button"
-              class="plus"
-              [class.negative]="row.rule.points < 0"
-              [attr.aria-label]="'scoring.addOne' | t: { rule: row.rule.name }"
-              [disabled]="locked() || row.limitReached"
-              (click)="add(row.rule)"
-            >
-              +
-            </button>
+          @if (showDetails() && description(row.rule); as text) {
+            <p class="description">{{ text }}</p>
           }
         </div>
       }
@@ -171,37 +215,47 @@
 
   @if (objectives().length > 0) {
     <section class="rules">
-      <span class="label">{{ 'scoring.objectives' | t }}</span>
+      <div class="heading">
+        <span class="label">{{ 'scoring.objectives' | t }}</span>
+        @if (actions().length === 0) {
+          <div class="tools"><ng-container [ngTemplateOutlet]="tools" /></div>
+        }
+      </div>
       @for (row of objectives(); track row.rule.id) {
         <div class="rule objective">
-          <div class="rule-texts">
-            <span class="rule-name">{{ row.rule.name }}</span>
-            @switch (row.state) {
-              @case ('reported') {
-                <span class="rule-points waiting">{{ 'scoring.reported' | t }}</span>
+          <div class="rule-line">
+            <div class="rule-texts">
+              <span class="rule-name">{{ row.rule.name }}</span>
+              @switch (row.state) {
+                @case ('reported') {
+                  <span class="rule-points waiting">{{ 'scoring.reported' | t }}</span>
+                }
+                @case ('rejected') {
+                  <span class="rule-points rejected">{{ 'scoring.rejected' | t }}</span>
+                }
+                @default {
+                  <span class="rule-points">{{ objectiveText(row.rule) }}</span>
+                }
               }
-              @case ('rejected') {
-                <span class="rule-points rejected">{{ 'scoring.rejected' | t }}</span>
+            </div>
+            @switch (row.state) {
+              @case ('approved') {
+                <span class="approved">{{ (row.isFirst ? 'scoring.approvedFirst' : 'scoring.approved') | t }}</span>
+              }
+              @case ('reported') {
+                <button type="button" class="report cancel" [disabled]="locked()" (click)="report(row.rule)">
+                  {{ 'scoring.cancelReport' | t }}
+                </button>
               }
               @default {
-                <span class="rule-points">{{ objectiveText(row.rule) }}</span>
+                <button type="button" class="report" [disabled]="locked()" (click)="report(row.rule)">
+                  {{ 'scoring.reportReached' | t }}
+                </button>
               }
             }
           </div>
-          @switch (row.state) {
-            @case ('approved') {
-              <span class="approved">{{ (row.isFirst ? 'scoring.approvedFirst' : 'scoring.approved') | t }}</span>
-            }
-            @case ('reported') {
-              <button type="button" class="report cancel" [disabled]="locked()" (click)="report(row.rule)">
-                {{ 'scoring.cancelReport' | t }}
-              </button>
-            }
-            @default {
-              <button type="button" class="report" [disabled]="locked()" (click)="report(row.rule)">
-                {{ 'scoring.reportReached' | t }}
-              </button>
-            }
+          @if (showDetails() && description(row.rule); as text) {
+            <p class="description">{{ text }}</p>
           }
         </div>
       }

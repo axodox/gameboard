@@ -1,3 +1,4 @@
+import { NgTemplateOutlet } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { MemberView, RuleScoreView, RuleView } from '../../core/api/models';
@@ -7,11 +8,13 @@ import { ClockPipe, NumberPipe, TranslatePipe } from '../../core/i18n/pipes';
 import { TranslationKey } from '../../core/i18n/translations/en';
 import { newId } from '../../core/ids';
 import { secondsUntil, serverClock } from '../../core/live/server-clock';
+import { StoredValue } from '../../core/storage/stored-value';
 import { Clock } from '../../core/time/clock';
 import { Avatar } from '../../shared/avatar/avatar';
 import { withStreak } from '../../shared/event-texts';
 import { PhoneLayout } from '../../shared/phone-layout/phone-layout';
 import { TeamContext } from '../team-context';
+import { hasSavedOrder, inSavedOrder, mostUsedFirst } from './action-order';
 import { ScoreQueue } from './score-queue';
 import { WhoScored } from './who-scored';
 
@@ -20,6 +23,18 @@ export const doubleTapMs = 700;
 
 /** The rules counted with + and − (streaks are counted from them, objectives reported to the referee). */
 const tappedTypes = new Set(['positive', 'negative']);
+
+/** Whether the phone shows the rules' descriptions: a setting of the device, for every event and match. */
+export const detailsKey = 'gameboard.team.details';
+
+/**
+ * The phone's own order of a game's actions (rule ids, see `action-order.ts`). Per game: the matches of a game have
+ * copies of it with the same rule ids, so the order follows into the next match of the game, and another game keeps
+ * its own.
+ */
+export function orderKey(gameId: string): string {
+  return `gameboard.team.order.${gameId}`;
+}
 
 /** An action of the scoring screen: a rule counted with + and −, or a streak counted from one on its own. */
 interface ActionRow {
@@ -42,10 +57,16 @@ interface ObjectiveRow {
  * seat (who plays, who is next, who spies) or the free play note, and the team's report: + / − for the actions,
  * "Report reached" / "Cancel report" for the objectives. Taps count at once on the screen and are sent in order
  * (`ScoreQueue`); during a break in the match scoring is locked.
+ *
+ * The list has two tools, both kept on the device: "Details" shows the rules' descriptions under their rows, and "Most
+ * used first" sorts the actions by this match's counts once, into the phone's own order of the game, which stays
+ * (also after a reload and in the game's next match) until it is sorted again or set back to the game's order. Rows
+ * never move by themselves, so a finger finds them where they were. The streaks (no buttons) always come last.
  */
 @Component({
   selector: 'app-team-scoring',
   imports: [
+    NgTemplateOutlet,
     PhoneLayout,
     RouterLink,
     Avatar,
@@ -162,19 +183,33 @@ export class TeamScoring {
   private readonly lines = computed(
     () => new Map<string, RuleScoreView>(this.mine().rules!.map((r) => [r.ruleId, r])),
   );
-  protected readonly actions = computed<ActionRow[]>(() =>
-    this.game()
-      .rules.filter((rule) => tappedTypes.has(rule.type) || rule.type === 'streak')
-      .map((rule) => {
-        const reported = this.lines().get(rule.id)!.reported;
-        if (rule.type === 'streak') {
-          return { rule, count: reported, limitReached: false, automatic: true };
-        }
-        const count = reported + this.queue.delta(this.match().itemId, rule.id);
-        const limitReached = rule.limit !== null && count >= rule.limit;
-        return { rule, count, limitReached, automatic: false };
-      }),
-  );
+  /** "Details": the rules' descriptions are shown. */
+  private readonly details = new StoredValue<boolean>(() => detailsKey, false);
+  protected readonly showDetails = this.details.value;
+  /** The phone's own order of the game's actions (rule ids), null for the game's order. */
+  private readonly order = new StoredValue<unknown>(() => orderKey(this.game().id), null);
+
+  /** The actions counted with + and −, in the game's order. */
+  private readonly tapped = computed(() => this.game().rules.filter((rule) => tappedTypes.has(rule.type)));
+  /** The actions are in the phone's own order ("Game order" sets them back). */
+  protected readonly ownOrder = computed(() => hasSavedOrder(this.tapped(), this.order.value()));
+  /** "Most used first" has something to sort. */
+  protected readonly canSort = computed(() => this.tapped().length > 1);
+  /** "Details" has something to show. */
+  protected readonly hasDetails = computed(() => this.game().rules.some((rule) => this.description(rule) !== null));
+
+  protected readonly actions = computed<ActionRow[]>(() => {
+    const manual = inSavedOrder(this.tapped(), this.order.value()).map((rule) => {
+      const count = this.lines().get(rule.id)!.reported + this.queue.delta(this.match().itemId, rule.id);
+      const limitReached = rule.limit !== null && count >= rule.limit;
+      return { rule, count, limitReached, automatic: false };
+    });
+    // The streaks are counted by the server from the actions: they have no buttons, so they never sit between them
+    const streaks = this.game()
+      .rules.filter((rule) => rule.type === 'streak')
+      .map((rule) => ({ rule, count: this.lines().get(rule.id)!.reported, limitReached: false, automatic: true }));
+    return [...manual, ...streaks];
+  });
   protected readonly objectives = computed<ObjectiveRow[]>(() =>
     this.game()
       .rules.filter((rule) => rule.type === 'objective' || rule.type === 'finish')
@@ -186,6 +221,29 @@ export class TeamScoring {
         return { rule, state, isFirst: line.isFirst };
       }),
   );
+
+  /** The rule's description from the game editor, null without one. */
+  protected description(rule: RuleView): string | null {
+    return rule.description.trim() || null;
+  }
+
+  /** "Details": shows or hides the descriptions, on this phone from now on. */
+  protected toggleDetails(): void {
+    this.details.set(!this.showDetails());
+  }
+
+  /**
+   * "Most used first": the actions by this match's counts (the taps not sent yet included, as on their rows), kept as
+   * the phone's own order of the game. A second tap with the same counts gives the same order.
+   */
+  protected sortByUse(): void {
+    this.order.set(mostUsedFirst(this.tapped(), (rule) => this.actionRow(rule).count));
+  }
+
+  /** "Game order": forgets the phone's own order. */
+  protected gameOrder(): void {
+    this.order.set(null);
+  }
 
   /** "+35", "−20", "±0". */
   protected delta(value: number): string {

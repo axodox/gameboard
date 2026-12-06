@@ -59,16 +59,30 @@ export interface EventOptions {
   sizes?: [number, number];
   /** Plays "Free for all" first and "Quick race" second. */
   freePlayFirst?: boolean;
+  /** Plays "Quick race" in both matches (the same game, so the same rule ids), instead of "Free for all" second. */
+  repeatGame?: boolean;
+  /** Gives "Reach the summit" and, with `actions`, "Coins" a description (the team phone's "Details"). */
+  descriptions?: boolean;
 }
 
 /**
  * Starts a new event from a new template: Match 1 "Quick race" (hot seat, spies), a 10 minute break, Match 2 "Free
- * for all" (free play, no spies), or the other way round (`freePlayFirst`). With `teams`, Team Orange (PIN 111111, five members) and Team Blue (PIN 222222,
- * four members) are registered. Each test gets its own event, so tests do not see each other's changes.
+ * for all" (free play, no spies), or the other way round (`freePlayFirst`), or "Quick race" twice (`repeatGame`).
+ * With `teams`, Team Orange (PIN 111111, five members) and Team Blue (PIN 222222, four members) are registered. Each
+ * test gets its own event, so tests do not see each other's changes.
  */
 export async function createEvent(
   baseURL: string,
-  { teams = true, actions = false, moreActions = 0, streaks = false, sizes, freePlayFirst }: EventOptions = {},
+  {
+    teams = true,
+    actions = false,
+    moreActions = 0,
+    streaks = false,
+    sizes,
+    freePlayFirst,
+    repeatGame,
+    descriptions,
+  }: EventOptions = {},
 ): Promise<TestEvent> {
   const client = await api(baseURL);
   const token = await adminToken(client);
@@ -85,6 +99,7 @@ export async function createEvent(
     {
       id: randomUUID(),
       name: "Reach the summit",
+      description: descriptions ? "The whole team stands on the summit tile." : "",
       type: "objective",
       points: 200,
       firstTeamBonus: 100,
@@ -94,6 +109,7 @@ export async function createEvent(
           {
             id: coins,
             name: "Coins",
+            description: descriptions ? "Gold coins only, silver ones do not count." : "",
             type: "positive",
             points: 10,
             isPerMember: true,
@@ -149,7 +165,7 @@ export async function createEvent(
         agenda: [
           { id: randomUUID(), game: freePlayFirst ? freePlay : game },
           { id: randomUUID(), breakDuration: "00:10:00" },
-          { id: randomUUID(), game: freePlayFirst ? game : freePlay },
+          { id: randomUUID(), game: freePlayFirst || repeatGame ? game : freePlay },
         ],
       },
     }),
