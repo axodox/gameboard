@@ -1,5 +1,13 @@
 <Project Sdk="Microsoft.NET.Sdk.Web">
 
+  <PropertyGroup>
+    <!--
+      The desktop app hosts the website in its process, as a library: one build of it whatever the runtime of the
+      project referencing it, or the desktop app would get it twice (from Desktop.Core without one, and with its own).
+    -->
+    <IsRidAgnostic>true</IsRidAgnostic>
+  </PropertyGroup>
+
   <ItemGroup>
     <!-- Fault injection into the file operations and smaller import limits -->
     <InternalsVisibleTo Include="Gameboard.Server.Tests" />

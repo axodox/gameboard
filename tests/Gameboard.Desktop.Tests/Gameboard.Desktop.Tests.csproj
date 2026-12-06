@@ -1,0 +1,44 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="coverlet.collector" />
+    <PackageReference Include="Microsoft.AspNetCore.SignalR.Client" />
+    <PackageReference Include="Microsoft.Extensions.TimeProvider.Testing" />
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="xunit" />
+    <PackageReference Include="xunit.runner.visualstudio" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Using Include="Xunit" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Gameboard.Desktop.Core\Gameboard.Desktop.Core.csproj" />
+    <!-- Built first, not referenced: the smoke test starts the app (Windows only, a target framework of its own) -->
+    <ProjectReference Include="..\..\src\Gameboard.Desktop\Gameboard.Desktop.csproj" ReferenceOutputAssembly="false" SkipGetTargetFrameworkProperties="true" OutputItemType="DesktopAppOutput" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- The app's project folder: the tests check its package manifest -->
+    <AssemblyAttribute Include="System.Reflection.AssemblyMetadataAttribute">
+      <_Parameter1>DesktopProject</_Parameter1>
+      <_Parameter2>$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)..\..\src\Gameboard.Desktop'))</_Parameter2>
+    </AssemblyAttribute>
+  </ItemGroup>
+
+  <!-- Where the app was built (its platform and runtime are its own): the smoke test reads it from the assembly -->
+  <Target Name="AddDesktopAppPath" AfterTargets="ResolveProjectReferences" BeforeTargets="GetAssemblyAttributes;CoreGenerateAssemblyInfo">
+    <ItemGroup>
+      <AssemblyAttribute Include="System.Reflection.AssemblyMetadataAttribute">
+        <_Parameter1>DesktopApp</_Parameter1>
+        <_Parameter2>@(DesktopAppOutput->'%(FullPath)')</_Parameter2>
+      </AssemblyAttribute>
+    </ItemGroup>
+  </Target>
+
+</Project>

@@ -20,12 +20,15 @@ This plan splits the implementation of [design.md](design.md) into modules (stru
 Gameboard.slnx
 src/Gameboard.Domain/         entities and pure game logic, no I/O
 src/Gameboard.Server/         ASP.NET Core host: file store, services, endpoints, hub, static web files
-src/Gameboard.Desktop/        WinUI 3 tray + settings, hosts the server, MSIX
+src/Gameboard.Desktop.Core/   the desktop app's logic: hosting the server, settings view model (tested)
+src/Gameboard.Desktop/        WinUI 3 tray + settings window, hosts the server, MSIX
 tests/Gameboard.Domain.Tests/ unit tests of the game logic
 tests/Gameboard.Server.Tests/ integration tests: HTTP + SignalR against a temp data folder
+tests/Gameboard.Desktop.Tests/ host and view model tests, smoke test of Gameboard.exe, package manifest checks
 web/                          Angular workspace (unit tests next to the code)
 e2e/                          Playwright workflows (big screen + team phones + referee phone)
 test.ps1                      run every test suite with coverage
+package.ps1                   build the signed MSIX package into artifacts/
 ```
 
 ## Module overview
@@ -178,9 +181,20 @@ Review and manual test fixes (each covered by unit tests, end to end or server t
 
 ## M11 · Desktop host
 
-- [ ] 11.1 WinUI 3 app hosting the server, tray icon and menu.
-- [ ] 11.2 Settings window (status, language, port, certificate export, admin PIN reset, export / import, about).
-- [ ] 11.3 MSIX package with the firewall rule.
+- [x] 11.1 WinUI 3 app hosting the server, tray icon and menu.
+- [x] 11.2 Settings window (status, language, port, certificate export, admin PIN reset, export / import, about).
+- [x] 11.3 MSIX package with the firewall rule.
+
+Tests: the logic lives in `Gameboard.Desktop.Core` (100 % of lines and branches): `ServerHost` against a real Kestrel on a free port with fake time (start and stop, the status with devices, running events and the scoreboard address, a new port, a port which cannot be used and the way back to the old one, a port used by another program, a data folder used by another Gameboard, damaged data and a damaged root certificate, the language, the admin PIN reset ending admin sessions, export, import, an invalid import, an import repairing data which could not be loaded, one instance per data folder) and `SettingsViewModel` against a fake shell (every command and its failure, a button pressed again while its action runs, cancelled pickers and dialogs, a busy clipboard, a failed export leaving no file, the backup before an import and its failure, the port validation and warning, each start problem explained, EN and HU texts with the same placeholders) The WinUI layer only binds to them. `DesktopAppTests` starts the built `Gameboard.exe` on a data folder of its own (on 127.0.0.1, so no firewall prompt): the website answers, the tray window exists, no window opens, a second start exits and opens the first one's settings window, and a killed app leaves the data folder loadable. `PackageTests` checks the package manifest (the firewall rule, the publisher of `package.ps1`, the version). Checked by hand with UI Automation and screenshots, in EN and HU: the tray menu (dark), a click on the icon, closing to the tray and Quit, the status while running and after a failed start (port in use, then Apply on another port), the language, the port warning and Apply (also with Enter), the certificate export, the admin PIN reset, export, import with the backup, the data folder, copy address, and a narrow window (520 px: the controls go under the texts).
+
+### Installing the desktop app (manual)
+
+1. On the build machine: `./package.ps1` (the .NET 10 SDK and Node). It builds the web app and the package, and signs it with the `CN=Gameboard` certificate of the current user (made, self-signed, on the first run). The result is the folder `artifacts/Gameboard.Desktop_<version>_<platform>_Test/`.
+2. Copy that folder to the event laptop and run `powershell -ExecutionPolicy Bypass -File Install.ps1` in it. It asks once for administrator rights to trust the certificate (Local Machine, Trusted People), then installs the package. By hand instead: open the `.cer`, Install Certificate, Local Machine, "Trusted People", then open the `.msix`.
+3. Start Gameboard from the Start menu: the icon appears in the tray and the website runs. No Windows Firewall prompt appears (the package brings its rule); a phone on the same Wi-Fi opens the address of the settings window.
+4. Uninstalling (Settings, Apps) deletes the data folder of the package: export the data first.
+
+Not checked automatically, to do by hand once installed: the steps above, a phone reaching the website through the firewall on a "public" Wi-Fi, the tray icon coming back after Explorer restarts (`taskkill /f /im explorer.exe`, then start `explorer`), and the About version of the package.
 
 ## M12 · Workflow testing
 
@@ -322,3 +336,13 @@ Open points decided during the implementation (sensible defaults, change them if
 - **M10 · Team PIN note:** "5 members · PIN set" instead of the mockup's "signed in on 1 phone": the server knows whether a PIN is set (setting it signs the phone in, a reset signs it out), not whether that phone still has the page open.
 - **M10 · Time fields:** the start time uses the browser's time input, which writes the time the way of the browser's own language (05:30 PM in an English Edge), not the page's; the agenda times follow the page's language.
 - **M10 · Layout:** the editors have three columns from 1280 px (narrower side columns below 1600 px), two (the agenda on top) from 861 px and one below; the rule list and the agenda rows fold through container queries wherever their column is narrow. The pages work on phones, but are made for the laptop.
+- **M11 · Data folder:** the unpackaged app (tests, debugging) uses the server's `%LOCALAPPDATA%\Gameboard\data`; the installed package uses its own `LocalState\data` (Windows redirects a package's writes to AppData, so "Open folder" would show a folder without the files). `--Storage:DataFolder=` overrides both. One instance runs per data folder: a second start hands over to it and opens its settings window; a start on another folder (the smoke test) runs on its own.
+- **M11 · The website in the app's process:** `Website.cs` sets up the same website for the server's `Program.cs` and the desktop's `ServerHost`. The host keeps the loaded data while it restarts the website (port change), and loads it again after an import. Kestrel's endpoints from the command line (`--Kestrel:Endpoints:...`) replace the port of the settings, which only the smoke test uses.
+- **M11 · Port change:** the port is a text box (1024 to 65535, Enter applies) rather than a number box, which would format it ("7 100"). The warning that phones must scan the QR codes again shows as soon as another valid port is typed, before Apply. If the new port cannot be used, the old one is saved again, the website goes back to it (if it ran before) and the message bar says why.
+- **M11 · Open scoreboard:** opens the big screen of the only running event, or of the only event not yet finished when none runs; otherwise (none or several) the admin page, where the right one can be chosen.
+- **M11 · Import:** the confirmation shows the file name and "Back up current data first" (checked; only when the current data could be loaded), which saves an export as `gameboard-backup-<date>-<time>.zip` in Downloads. The website stops during the import and starts again, with the imported settings (also their port). Exports are named `gameboard-export-<date>.zip`, the certificate `gameboard-root.cer`; a failed export deletes its partial file.
+- **M11 · Tray menu:** a Win32 menu (WinUI has none), dark when Windows is; its items have no icons (the mockup has some: Win32 menus would need a bitmap per theme and scale). The bold app name and a click on the icon open the settings; "Open scoreboard" is grayed while the website is not running. Closing the window keeps the app in the tray; Quit stops the website and exits.
+- **M11 · Messages:** the outcome of the last action (port, exports, import, errors) shows in a bar at the bottom of the window, with "Show in folder" for saved files; it is cleared when the window closes. "Copied" replaces "Copy address" for about 2 s. Errors the UI did not expect are logged (also to the Windows event log) and the app keeps running, so the event goes on.
+- **M11 · Failed start:** a port in use, a data folder used by another program or damaged data open the settings window at once with the reason and "Try again"; the port can be changed there.
+- **M11 · Package:** self-contained (the Windows App SDK and .NET are inside, the event laptop may be offline) with the WinUI component package of the Windows App SDK rather than the whole SDK (without its AI parts: 85 MB instead of about 150 MB more). The firewall rule allows incoming TCP to `Gameboard.exe` on every network profile (event Wi-Fi is often "public") and names no port, so it follows a port change. The normal build is unpackaged, which Windows Firewall asks about on its first start; `package.ps1` builds the MSIX, signed with a self-signed certificate (a Store or company certificate would make step 2 of the installation unnecessary). `Gameboard.Server` is built without a runtime identifier for the projects referencing it (`IsRidAgnostic`), or the package would get it twice.
+- **M11 · Narrow windows:** below 600 px of card width the controls of a card go under its texts (the window can be made 520 px wide).

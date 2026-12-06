@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    What the desktop app does, without WinUI: it runs the website (ServerHost) and holds the state and texts of the
+    tray menu and the settings window (SettingsViewModel), so all of it is covered by tests. Gameboard.Desktop only
+    shows it.
+  -->
+
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Gameboard.Desktop.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Gameboard.Server\Gameboard.Server.csproj" />
+  </ItemGroup>
+
+</Project>

@@ -1,0 +1,60 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    The desktop app: the tray icon and the settings window (WinUI 3), running the website in its own process (see
+    Gameboard.Desktop.Core). A normal build is an app which runs from its folder (Windows App SDK and .NET included),
+    so it starts without being installed (tests, debugging); ../../package.ps1 builds the MSIX package.
+  -->
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows10.0.22621.0</TargetFramework>
+    <TargetPlatformMinVersion>10.0.19041.0</TargetPlatformMinVersion>
+    <SupportedOSPlatformVersion>10.0.19041.0</SupportedOSPlatformVersion>
+    <RootNamespace>Gameboard.Desktop</RootNamespace>
+    <AssemblyName>Gameboard</AssemblyName>
+    <Version>1.0.0</Version>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>Assets\Gameboard.ico</ApplicationIcon>
+    <Platforms>x64;ARM64</Platforms>
+    <RuntimeIdentifiers>win-x64;win-arm64</RuntimeIdentifiers>
+    <RuntimeIdentifier Condition="'$(RuntimeIdentifier)' == ''">win-$(NETCoreSdkRuntimeIdentifier.Split('-')[1])</RuntimeIdentifier>
+    <UseWinUI>true</UseWinUI>
+    <EnableMsixTooling>true</EnableMsixTooling>
+    <!-- Unpackaged unless package.ps1 asks for MSIX -->
+    <WindowsPackageType Condition="'$(WindowsPackageType)' == ''">None</WindowsPackageType>
+    <!-- The event laptop may be offline: the package brings the Windows App SDK and .NET with it -->
+    <WindowsAppSDKSelfContained>true</WindowsAppSDKSelfContained>
+    <SelfContained>true</SelfContained>
+    <!-- The website (Gameboard.Server) is a program of its own too, but here it is a library: it runs in this process -->
+    <ValidateExecutableReferencesMatchSelfContained>false</ValidateExecutableReferencesMatchSelfContained>
+    <!-- Program.cs starts the app: one instance, the second start opens the first one's settings window -->
+    <DefineConstants>$(DefineConstants);DISABLE_XAML_GENERATED_MAIN</DefineConstants>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- WinUI and what it needs, without the AI and ML parts of the full SDK (DirectML, ONNX: 150 MB) -->
+    <PackageReference Include="Microsoft.WindowsAppSDK.WinUI" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Gameboard.Desktop.Core\Gameboard.Desktop.Core.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Content Include="Assets\**" />
+    <Manifest Include="$(ApplicationManifest)" />
+  </ItemGroup>
+
+  <!-- The web app (web/dist, built by "npm run build" in web/ or by package.ps1) is served from wwwroot next to the program -->
+  <PropertyGroup>
+    <WebDistFolder>$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)..\..\web\dist\gameboard\browser'))\</WebDistFolder>
+  </PropertyGroup>
+  <ItemGroup>
+    <Content Include="$(WebDistFolder)**" LinkBase="wwwroot" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+  <Target Name="RequireWebApp" BeforeTargets="Build" Condition="'$(WindowsPackageType)' == 'MSIX'">
+    <Error Text="The web app is not built: $(WebDistFolder)index.html is missing. Run 'npm run build' in web/." Condition="!Exists('$(WebDistFolder)index.html')" />
+  </Target>
+
+</Project>

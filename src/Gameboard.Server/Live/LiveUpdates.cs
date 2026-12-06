@@ -26,6 +26,15 @@ public sealed class LiveUpdates(IHubContext<EventHub> hub, SessionCheck sessions
     private readonly Lock sync = new();
     private readonly Dictionary<string, Follower> followers = [];
 
+    /// <summary>The connections following an event (screens, phones, admin pages): the devices the desktop app counts.</summary>
+    public int Count
+    {
+        get
+        {
+            lock (sync) return followers.Count;
+        }
+    }
+
     public void Subscribe(string connectionId, Subscription subscription)
     {
         lock (sync) followers[connectionId] = new Follower(subscription);

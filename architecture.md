@@ -30,10 +30,12 @@ Everything runs in one process on the event laptop. There is no cloud service an
 |---|---|---|
 | `src/Gameboard.Domain` | Entities and all game rules: scoring, match clock, hot seat and spies, agenda, results, event phases. No I/O, no clock, no framework. | – |
 | `src/Gameboard.Server` | ASP.NET Core host: file store, sessions and PINs, REST endpoints, SignalR hub, ticker, serves the web app. | Domain |
-| `src/Gameboard.Desktop` | WinUI 3 tray app and settings window, starts the server in process, MSIX packaging and firewall rule. | Server |
+| `src/Gameboard.Desktop.Core` | The desktop app's logic, without WinUI: `ServerHost` runs the website in process, `SettingsViewModel` and `DesktopTexts` (EN / HU) are what the tray and the settings window show and do. | Server |
+| `src/Gameboard.Desktop` | WinUI 3 tray app and settings window (a thin layer binding to Desktop.Core), MSIX packaging and firewall rule. | Desktop.Core |
 | `web/` | Angular app with every screen: big screen, team controller, referee controller, admin pages. | Server API |
 | `tests/Gameboard.Domain.Tests` | Unit tests of the domain. | Domain |
 | `tests/Gameboard.Server.Tests` | Integration tests over HTTP and SignalR, with fake time and a temp data folder. | Server |
+| `tests/Gameboard.Desktop.Tests` | The host and the view model against a real Kestrel and a fake shell, a smoke test of the built `Gameboard.exe`, checks of the package manifest. | Desktop.Core, Desktop (built) |
 | `e2e/` | Playwright workflows: big screen, team phones and referee phone as separate browser contexts. | Running server |
 
 ## Domain (`Gameboard.Domain`)
@@ -149,9 +151,15 @@ data.lock                  held while a Gameboard uses the folder
   - Settings (`EffectsSettings`): `?effects=high|low|off` (kept on the device, low by default when the device asks for reduced motion) and `?renderer=webgpu|webgl2|2d` (the kind tried first, for this page). The element says what draws (`data-renderer`: `webgpu`, `webgl2`, `2d`, `off`, `none`) and how many particles live (`data-particles`), for the end to end tests.
   - The teams' color glow of the background stays a CSS gradient of the screens (sharp at any size and free), not drawn on the back canvas as the design suggests.
 
-## Desktop (`Gameboard.Desktop`)
+## Desktop (`Gameboard.Desktop`, `Gameboard.Desktop.Core`)
 
-A WinUI 3 app packaged as MSIX. It starts the ASP.NET Core server in the same process, shows the tray icon (open scoreboard, settings, quit) and the settings window (status, language, port, certificate export, admin PIN reset, export / import, about). The MSIX manifest declares the firewall rule for the website port.
+A WinUI 3 tray app, packaged as MSIX by `package.ps1` (the normal build runs unpackaged from its folder, for tests and debugging). It runs the website in its own process from the start, shows the tray icon (the app name and status, open scoreboard, settings, quit) and, from the tray, a second start or a failed start, the settings window (status, language, port, certificate export, admin PIN reset, export / import, about). The MSIX manifest declares the firewall rule: incoming TCP to `Gameboard.exe` on every network profile, whatever the port.
+
+- **Website** (`Gameboard.Server/Website.cs`): `AddGameboard` and `UseGameboardAsync` set up the website the same way for the server's `Program.cs` and the desktop app; the caller registers the `DataStore`.
+- **Server host** (`Desktop.Core/Hosting/ServerHost`): builds and starts the website (`WebApplication`) on the loaded store, stops and starts it again for a port change (putting the old port back when the new one cannot be used) and an import (the store is closed, `DataStore.ImportAsync` swaps the folder, the website starts on the imported data). Operations run one at a time (a semaphore) off the UI thread. `Status()` is a snapshot for the window and the tray: the state (`Stopped`, `Starting`, `Running`, `Restarting`, `Failed` with the kind of failure: port in use, data folder in use, damaged data, other), the address phones open (`SiteAddress.ForThisMachine`), connected devices (`LiveUpdates.Count`), running events, the scoreboard address, the language, whether the admin PIN is set and the root certificate. `Changed` is raised on any thread. The language, the port and the admin PIN reset go through the store and `SessionService` in process.
+- **Data folder:** `--Storage:DataFolder=`, else the package's `LocalState\data` when installed, else the server's default. `Program` registers one app instance per data folder (`AppInstance.FindOrRegisterForKey`); a second start redirects its activation to the first one, which opens its settings window.
+- **Settings view model** (`Desktop.Core/Settings/SettingsViewModel`): every text, state and command of the window and the tray menu, refreshed from `Changed` and every 2 s (connected devices) on the injected `TimeProvider`. Commands are `AsyncCommand`s, disabled while they run (double clicks). Windows' parts (UI thread, clipboard, browser, Explorer, file pickers, dialogs, Downloads) are behind `IDesktopShell`, which `DesktopShell` implements with WinUI and Win32 and the tests fake. The outcome of an action goes to a message bar.
+- **WinUI layer** (`Gameboard.Desktop`): `App` (tray lifetime, `DispatcherShutdownMode.OnExplicitShutdown`, quit), `SettingsWindow` (Mica, `x:Bind` to the view model, `SettingsCard` cards which put their controls under the texts when narrow), `TrayIcon` (`Shell_NotifyIcon` on a hidden window, a Win32 popup menu, added again on `TaskbarCreated`), `NativeMethods`.
 
 ## Testing
 
@@ -161,6 +169,7 @@ A WinUI 3 app packaged as MSIX. It starts the ASP.NET Core server in the same pr
 | Server integration tests | Commands over HTTP, results observed through a SignalR client, time driven by `FakeTimeProvider`, storage in a temp folder | xUnit + `WebApplicationFactory` |
 | Web unit tests | Components and services (slide control, heat, effects with fake GPU / WebGL contexts, formatting, i18n), next to the code (`*.spec.ts`), with fakes for SignalR and the API (`src/testing`) | Vitest (`ng test`), coverage in `web/coverage/gameboard` |
 | End to end | Screens and whole event workflows with several browser contexts at once, against the real server (Production settings, port 7190, a new temp data folder per run) and the built web app; phones are touch emulated (`iPhone 13` sizes, real touch events through CDP), big screens at 16:9, 21:9 and 4:3 | Playwright in Microsoft Edge (`e2e/`) |
-| Manual | Real phones against the desktop app, checklist in plan.md | – |
+| Desktop tests | `ServerHost` on a real Kestrel (free port, fake time), `SettingsViewModel` with a fake shell; a smoke test starting the built `Gameboard.exe` on its own data folder and 127.0.0.1 (website, tray window, second start opening the settings); the MSIX manifest | xUnit (`tests/Gameboard.Desktop.Tests`) |
+| Manual | Real phones against the desktop app, checklist in plan.md; installing the MSIX (plan.md) | – |
 
 Run everything with `./test.ps1`: .NET tests, web unit tests, the web build and the end to end tests, then the line coverage of .NET and the web app together.

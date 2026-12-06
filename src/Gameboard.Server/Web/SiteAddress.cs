@@ -22,6 +22,9 @@ public static class SiteAddress
         app.MapGet("/api/site-address", (HttpContext context) =>
             new SiteAddressResponse(Choose(context.Request.Host, context.Connection.LocalPort, LocalAddresses())));
 
+    /// <summary>The address phones open the website at, as the big screen opened on this machine shows it.</summary>
+    public static string ForThisMachine(int port) => Choose(new HostString("localhost", port), port, LocalAddresses());
+
     /// <summary>
     /// The page's own host when it was opened at a network address (phones reach it the same way), otherwise the
     /// first LAN address of the machine (one with a gateway first; loopback and link-local addresses never), and the
