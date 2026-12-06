@@ -25,10 +25,12 @@
     <EnableMsixTooling>true</EnableMsixTooling>
     <!--
       Visual Studio builds the package layout, so F5 registers it and debugs the app as installed (the "Package"
-      launch profile). Elsewhere (dotnet build, test.ps1) the app is unpackaged unless package.ps1 asks for MSIX.
-      Either build of Gameboard.exe also runs without a package (the "Unpackaged" profile, the smoke test).
+      launch profile). Visual Studio is told apart by its MSBuild (.NET Framework, "Full"), as BuildingInsideVisualStudio
+      is not set when it reads the project to pick its launcher. Elsewhere (dotnet build, test.ps1) the app is unpackaged
+      unless package.ps1 asks for MSIX. Either build of Gameboard.exe also runs without a package (the "Unpackaged"
+      profile, the smoke test).
     -->
-    <WindowsPackageType Condition="'$(WindowsPackageType)' == '' and '$(BuildingInsideVisualStudio)' == 'true'">MSIX</WindowsPackageType>
+    <WindowsPackageType Condition="'$(WindowsPackageType)' == '' and '$(MSBuildRuntimeType)' == 'Full'">MSIX</WindowsPackageType>
     <WindowsPackageType Condition="'$(WindowsPackageType)' == ''">None</WindowsPackageType>
     <!-- The event laptop may be offline: the package brings the Windows App SDK and .NET with it -->
     <WindowsAppSDKSelfContained>true</WindowsAppSDKSelfContained>

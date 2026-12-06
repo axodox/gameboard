@@ -53,8 +53,8 @@ public sealed class PackageTests
         // Unpackaged by default (dotnet build, tests): package.ps1 asks for MSIX, Visual Studio builds the layout for F5
         var types = project.Descendants("WindowsPackageType").ToDictionary(type => type.Value, type => (string?)type.Attribute("Condition"));
         Assert.Equal(["MSIX", "None"], types.Keys.Order());
-        Assert.Contains("'$(BuildingInsideVisualStudio)' == 'true'", types["MSIX"]);
-        Assert.DoesNotContain("BuildingInsideVisualStudio", types["None"]);
+        Assert.Contains("'$(MSBuildRuntimeType)' == 'Full'", types["MSIX"]);
+        Assert.DoesNotContain("MSBuildRuntimeType", types["None"]);
         var profiles = File.ReadAllText(Path.Combine(BuildFacts.DesktopProject, "Properties", "launchSettings.json"));
         Assert.Contains("\"commandName\": \"MsixPackage\"", profiles);
     }
