@@ -447,6 +447,7 @@ The big screen pages (scoreboard, event start, match end, break, results) scale 
 
 - They are laid out for a 1920 × 1080 reference, and every size (text, icons, avatars, spacing, effect sizes) is derived from one scale factor, `scale = min(width / 1920, height / 1080)` (e.g. as the root font size with `rem` based sizes), so the page looks the same on a laptop and on a 4K TV.
 - Other aspect ratios are not letterboxed: the background, team colors and particles always fill the whole screen. The header and footer stick to the top and bottom edges, and the team sides to the left and right edges. Wider screens (21:9) widen the gap between the team panels, taller screens (16:10, 4:3) add the extra height between the panels and the member row. As the scale follows the smaller dimension, nothing is cut off.
+- The browser's page zoom still works: zooming in makes the whole page proportionally larger and leaves less room, which the screens reflow into (smaller members, lists which scroll by themselves), zooming out the other way round, between 50 % and 125 % (beyond, the screen keeps the layout of the limit).
 
 ### Languages
 
