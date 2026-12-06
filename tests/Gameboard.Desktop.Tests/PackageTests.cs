@@ -50,8 +50,13 @@ public sealed class PackageTests
     public void The_package_runs_the_app_as_a_desktop_program()
     {
         Assert.Contains(manifest.Descendants(), element => element.Name.LocalName == "Capability" && (string?)element.Attribute("Name") == "runFullTrust");
-        // Unpackaged by default (tests, debugging): package.ps1 asks for MSIX
-        Assert.Equal("None", Property("WindowsPackageType"));
+        // Unpackaged by default (dotnet build, tests): package.ps1 asks for MSIX, Visual Studio builds the layout for F5
+        var types = project.Descendants("WindowsPackageType").ToDictionary(type => type.Value, type => (string?)type.Attribute("Condition"));
+        Assert.Equal(["MSIX", "None"], types.Keys.Order());
+        Assert.Contains("'$(BuildingInsideVisualStudio)' == 'true'", types["MSIX"]);
+        Assert.DoesNotContain("BuildingInsideVisualStudio", types["None"]);
+        var profiles = File.ReadAllText(Path.Combine(BuildFacts.DesktopProject, "Properties", "launchSettings.json"));
+        Assert.Contains("\"commandName\": \"MsixPackage\"", profiles);
     }
 
     private string Property(string name) => project.Descendants(name).Single().Value;
