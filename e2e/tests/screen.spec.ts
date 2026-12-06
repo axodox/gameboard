@@ -51,6 +51,40 @@ async function expectSoundButtonClear(page: Page): Promise<void> {
   expect(covered).toEqual([]);
 }
 
+/**
+ * The breakdowns of the screen (`.rows`, the part which shows, its first child the track which moves), each put at
+ * `at` of its scrolling (0 is the start, 1 the end of one round trip; the animation is paused there): whether it
+ * scrolls, its overflow and glide (px, ms per round trip), and where the part which shows and its rows are.
+ */
+async function breakdownsAt(page: Page, at: number) {
+  return page.locator('.rows').evaluateAll(async (all, at) => {
+    // A size which just changed is measured by the scrolling before the next frame is drawn
+    await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    const rem = parseFloat(getComputedStyle(document.documentElement).fontSize);
+    return all.map((rows) => {
+      const track = rows.firstElementChild as HTMLElement;
+      const [animation] = track.getAnimations();
+      if (animation) {
+        animation.pause();
+        animation.currentTime = at * (animation.effect!.getComputedTiming().duration as number);
+      }
+      const box = rows.getBoundingClientRect();
+      const lines = [...track.children].map((row) => row.getBoundingClientRect());
+      return {
+        scrolls: !!animation,
+        clips: getComputedStyle(rows).overflow === 'hidden',
+        overflow: track.offsetHeight - rows.clientHeight,
+        rem,
+        duration: animation ? (animation.effect!.getComputedTiming().duration as number) : 0,
+        top: box.top,
+        bottom: box.bottom,
+        first: { top: lines[0].top, bottom: lines[0].bottom },
+        last: { top: lines.at(-1)!.top, bottom: lines.at(-1)!.bottom },
+      };
+    });
+  }, at);
+}
+
 for (const { width, height, scale } of screens) {
   test.describe(`big screen at ${width}x${height}`, () => {
     test.use({ viewport: { width, height } });
@@ -178,9 +212,7 @@ for (const { width, height, scale } of screens) {
       await expect(page.getByRole('heading', { name: 'Match over' })).toBeVisible();
       await expect(page.getByText('Waiting for the referee to certify')).toBeVisible();
       await referee.send('POST', '/match/certify', {});
-      await expect(
-        page.getByRole('heading', { name: 'Team Orange wins the match!' }),
-      ).toBeVisible();
+      await expect(page.getByText('Team Orange · breakdown')).toBeVisible();
       await expect(page.getByText('Certified by the referee')).toBeVisible();
       await expect(page.getByText('Team Orange takes the overall lead by 340')).toBeVisible();
       await expectNoScrolling(page, width, height);
@@ -197,9 +229,7 @@ for (const { width, height, scale } of screens) {
 
       // The break is over: "Starting soon" until the referee starts the match
       await referee.send('POST', '/break/adjust', { seconds: -3600 });
-      await expect(
-        page.getByRole('heading', { name: 'Team Orange wins the match!' }),
-      ).toBeVisible();
+      await expect(page.getByText('Team Orange · breakdown')).toBeVisible();
       await skipMinute(page, page.getByText('Starting soon'));
       await expect(page.getByText('Break time is up · Match 2 of 2 next')).toBeVisible();
       await expectNoScrolling(page, width, height);
@@ -299,6 +329,77 @@ for (const { width, height, scale } of screens) {
       expect(trophy.height).toBeCloseTo(72 * scale, 0);
       await expectNoScrolling(page, width, height);
       await shoot(page, info, 'results-large');
+      await referee.dispose();
+    });
+
+    test('a long breakdown scrolls by itself, clear of the members', async ({
+      page,
+      baseURL,
+    }, info) => {
+      test.setTimeout(120_000);
+      // 18 rules (19 rows with the first team bonus) and teams of 8: 4:3 screens have room for every row
+      const scrolls = width / height > 1.5;
+      const event = await createEvent(baseURL!, { actions: true, moreActions: 15, sizes: [8, 8] });
+      const referee = await Referee.signIn(baseURL!, event);
+      await referee.approveAndStart(event);
+      const client = await api(baseURL!);
+      const match = (await referee.view()).match!;
+      const rule = (name: string) => match.game.rules.find((r) => r.name === name)!.id;
+      const orange = new TeamPhone(client, event.eventId, event.orange);
+      for (let i = 0; i < 2; i++) await orange.score(match.itemId, rule('Fell off'));
+      await orange.score(match.itemId, rule('Action 7'));
+      await page.goto(`/screen/${event.eventId}`);
+      const panel = page.getByRole('region', { name: 'Team Orange' });
+      // The rows which brought the most points first, a penalty too; the rest in the game's order
+      await expect(panel.locator('.row .rule')).toHaveText([
+        'Fell off',
+        'Action 7',
+        'Reach the summit',
+        'Reach the summit · first team',
+        'Coins',
+        ...Array.from({ length: 15 }, (_, i) => `Action ${i + 1}`).filter((a) => a !== 'Action 7'),
+      ]);
+
+      // At the start it rests at the top, halfway down the glide it moves, then it rests with the last row shown
+      const crew = (await panel.locator('.crew-head').boundingBox())!;
+      const [top] = await breakdownsAt(page, 0);
+      expect(top.scrolls).toBe(scrolls);
+      expect(top.clips).toBe(true);
+      expect(top.overflow > 0).toBe(scrolls);
+      expect(top.first.top).toBeCloseTo(top.top, 0);
+      expect(top.bottom).toBeLessThanOrEqual(crew.y);
+      await shoot(page, info, 'breakdown-top');
+      if (scrolls) {
+        // 3 s at each end, and the glide there and back at 2 rem a second
+        const glide = (top.overflow / top.rem / 2) * 1000;
+        expect(top.duration).toBeCloseTo(2 * (3000 + glide), -2);
+        const restsAtBottom = (3000 + glide + 1500) / top.duration;
+        const [middle] = await breakdownsAt(page, (3000 + glide / 2) / top.duration);
+        expect(middle.first.top).toBeLessThan(top.first.top - 1);
+        expect(middle.first.top).toBeGreaterThan(top.first.top - top.overflow + 1);
+        const [bottom] = await breakdownsAt(page, restsAtBottom);
+        expect(bottom.last.bottom).toBeCloseTo(bottom.bottom, 0);
+        expect(bottom.bottom).toBeLessThanOrEqual(crew.y);
+        await shoot(page, info, 'breakdown-bottom');
+        // And back up
+        const [back] = await breakdownsAt(page, 0.999);
+        expect(back.first.top).toBeCloseTo(top.top, 0);
+      }
+      await expectNoScrolling(page, width, height);
+
+      // The match end scrolls its breakdowns too, above the stars of the match
+      await referee.send('POST', '/match/end', { reason: 'referee' });
+      await referee.send('POST', '/match/certify', {});
+      await expect(page.getByText('Team Orange · breakdown')).toBeVisible();
+      const footer = (await page.locator('footer').boundingBox())!;
+      for (const end of await breakdownsAt(page, 0)) {
+        expect(end.clips).toBe(true);
+        expect(end.scrolls).toBe(end.overflow > 0);
+        expect(end.bottom).toBeLessThanOrEqual(footer.y);
+      }
+      await expectNoScrolling(page, width, height);
+      await shoot(page, info, 'breakdown-match-end');
+      await client.dispose();
       await referee.dispose();
     });
 

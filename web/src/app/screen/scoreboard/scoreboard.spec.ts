@@ -93,10 +93,11 @@ describe('Scoreboard', () => {
     expect(panel(0).style.getPropertyValue('--team')).toBe('#FF8A3D');
     expect(bed.texts('.panel .match')).toEqual(['30', '20']);
     expect(bed.texts('.panel .before .num')).toEqual(['120', '80']);
+    // The rows which brought the most points first
     expect(bed.rows('.panel:first-child .row')).toEqual([
+      '+ Coins collected ×3 +30',
       'Reach the summit — —',
       'Reach the summit · first team — —',
-      '+ Coins collected ×3 +30',
       '− Falls ×0 0',
     ]);
     expect(panel(0).querySelector('.rows')!.className).toBe('rows');

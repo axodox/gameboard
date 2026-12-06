@@ -4,6 +4,7 @@ import { withAlpha } from '../../core/color/color';
 import { I18n } from '../../core/i18n/i18n';
 import { NumberPipe, SignedPipe, TranslatePipe } from '../../core/i18n/pipes';
 import { itemLength, itemTitle } from '../../shared/event-texts';
+import { AutoScroll } from '../auto-scroll';
 import { breakdown, BreakdownRow } from '../breakdown';
 import { RowIcon } from '../row-icon';
 import { comingItems, headlineSize, leaders, matchCount, sides } from '../screen-state';
@@ -36,7 +37,7 @@ const starCount = 2;
  */
 @Component({
   selector: 'app-match-end',
-  imports: [ScreenMember, RowIcon, TranslatePipe, NumberPipe, SignedPipe],
+  imports: [ScreenMember, RowIcon, AutoScroll, TranslatePipe, NumberPipe, SignedPipe],
   templateUrl: './match-end.html',
   styleUrl: './match-end.css',
   changeDetection: ChangeDetectionStrategy.OnPush,

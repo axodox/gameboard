@@ -62,15 +62,17 @@
             <span class="num">{{ panel.line.before | num }}</span>
           </div>
         </div>
-        <div class="rows" [class]="layout().density">
-          @for (row of panel.rows; track row.key) {
-            <div class="row" [class]="row.tone">
-              <app-row-icon [icon]="row.icon" />
-              <span class="rule">{{ row.label }}</span>
-              <span class="count num">{{ row.count }}</span>
-              <span class="points num">{{ row.points }}</span>
-            </div>
-          }
+        <div class="rows" [class]="layout().density" appAutoScroll>
+          <div class="track">
+            @for (row of panel.rows; track row.key) {
+              <div class="row" [class]="row.tone">
+                <app-row-icon [icon]="row.icon" />
+                <span class="rule">{{ row.label }}</span>
+                <span class="count num">{{ row.count }}</span>
+                <span class="points num">{{ row.points }}</span>
+              </div>
+            }
+          </div>
         </div>
         <div class="crew">
           <div class="crew-head">

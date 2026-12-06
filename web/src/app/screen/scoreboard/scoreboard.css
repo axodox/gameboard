@@ -173,13 +173,17 @@ h2 {
   color: var(--text-2);
 }
 
-/* The breakdown: as wide as its content, at the team's own edge */
+/*
+ * The breakdown: as wide as its content, at the team's own edge. Rows which do not fit (a game with very many rules
+ * and large teams) are not drawn over the members: the rows scroll by themselves (AutoScroll moves the track).
+ */
 .rows {
   align-self: flex-start;
   max-width: 100%;
   min-height: 0;
-  /* Rows which do not fit (a game with very many rules and very large teams) are cut, not drawn over the members */
   overflow: hidden;
+}
+.track {
   display: flex;
   flex-direction: column;
   gap: 0.25rem;
@@ -230,7 +234,7 @@ h2 {
   height: 1.75rem;
   font-size: 1.125rem;
 }
-.tiny {
+.tiny .track {
   gap: 0.125rem;
 }
 .tiny .row {

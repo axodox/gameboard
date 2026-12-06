@@ -42,6 +42,56 @@ describe('breakdown', () => {
     ]);
   });
 
+  it('puts the rows which brought the most points first, a large penalty too', () => {
+    const lines = [
+      ruleScore('summit'),
+      ruleScore('coins', { counted: 3, points: 30 }),
+      ruleScore('falls', { counted: 4, points: -80 }),
+    ];
+    expect(rows(lines).map(([key]) => key)).toEqual(['falls', 'coins', 'summit', 'summit-first']);
+  });
+
+  it('keeps an objective and its first team bonus together, by the sum of the two', () => {
+    // 150 + 100 for the summit, against 200 coins: the objective alone would be smaller
+    const summit150 = { ...summit, points: 150 };
+    const lines = [
+      ruleScore('summit', { claim: 'approved', points: 250, bonus: 100, isFirst: true }),
+      ruleScore('coins', { counted: 20, points: 200 }),
+      ruleScore('falls', { counted: 11, points: -220 }),
+    ];
+    expect(
+      rows(lines, [summit150, coins, falls]).map(([key, , , , points]) => [key, points]),
+    ).toEqual([
+      ['summit', '+150'],
+      ['summit-first', '+100'],
+      ['falls', '−220'],
+      ['coins', '+200'],
+    ]);
+  });
+
+  it("keeps the order of the game's rules for rows with the same points", () => {
+    const lines = [
+      ruleScore('summit'),
+      ruleScore('coins', { counted: 2, points: 20 }),
+      ruleScore('falls', { counted: 1, points: -20 }),
+    ];
+    expect(rows(lines).map(([key]) => key)).toEqual(['coins', 'falls', 'summit', 'summit-first']);
+    expect(rows(lines, [falls, coins, summit]).map(([key]) => key)).toEqual([
+      'falls',
+      'coins',
+      'summit',
+      'summit-first',
+    ]);
+    // Nothing scored yet: the rules' own order
+    const none = [ruleScore('summit'), ruleScore('coins'), ruleScore('falls')];
+    expect(rows(none, [coins, falls, summit]).map(([key]) => key)).toEqual([
+      'coins',
+      'falls',
+      'summit',
+      'summit-first',
+    ]);
+  });
+
   it('shows a claim waiting for the referee, which does not count yet', () => {
     const finish = rule({ id: 'finish', name: 'Cross the line', type: 'finish', points: 100 });
     expect(rows([ruleScore('finish', { claim: 'pending' })], [finish])).toEqual([

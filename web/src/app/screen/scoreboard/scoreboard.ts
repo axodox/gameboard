@@ -22,6 +22,7 @@ import { ClockPipe, NumberPipe, TranslatePipe } from '../../core/i18n/pipes';
 import { secondsUntil, serverClock } from '../../core/live/server-clock';
 import { HudStage } from '../../shared/hud-stage/hud-stage';
 import { itemLength, itemTitle } from '../../shared/event-texts';
+import { AutoScroll } from '../auto-scroll';
 import { breakdown, BreakdownRow } from '../breakdown';
 import { memberZooms, membersHeight, MemberRows, memberWidth, perRow } from '../member-fit';
 import { RowIcon } from '../row-icon';
@@ -102,7 +103,7 @@ const roundEnding = 10;
  */
 @Component({
   selector: 'app-scoreboard',
-  imports: [ScreenMember, RowIcon, TranslatePipe, NumberPipe, ClockPipe],
+  imports: [ScreenMember, RowIcon, AutoScroll, TranslatePipe, NumberPipe, ClockPipe],
   templateUrl: './scoreboard.html',
   styleUrl: './scoreboard.css',
   changeDetection: ChangeDetectionStrategy.OnPush,

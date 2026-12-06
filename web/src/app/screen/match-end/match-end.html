@@ -55,20 +55,22 @@
         [style.--team-soft]="side.soft"
       >
         <span class="label">{{ 'screen.breakdown' | t: { team: side.team.name } }}</span>
-        <div class="rows" [class.compact]="side.rows.length > 7">
-          @for (row of side.rows; track row.key) {
-            <div class="row" [class]="row.tone">
-              <app-row-icon [icon]="row.icon" />
-              <span class="rule">
-                {{ row.label }}
-                @if (row.note) {
-                  <span class="note">{{ row.note }}</span>
-                }
-              </span>
-              <span class="count num">{{ row.count }}</span>
-              <span class="points num">{{ row.points }}</span>
-            </div>
-          }
+        <div class="rows" [class.compact]="side.rows.length > 7" appAutoScroll>
+          <div class="track">
+            @for (row of side.rows; track row.key) {
+              <div class="row" [class]="row.tone">
+                <app-row-icon [icon]="row.icon" />
+                <span class="rule">
+                  {{ row.label }}
+                  @if (row.note) {
+                    <span class="note">{{ row.note }}</span>
+                  }
+                </span>
+                <span class="count num">{{ row.count }}</span>
+                <span class="points num">{{ row.points }}</span>
+              </div>
+            }
+          </div>
         </div>
       </section>
     }

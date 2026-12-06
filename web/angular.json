@@ -82,6 +82,9 @@
         "test": {
           "builder": "@angular/build:unit-test",
           "options": {
+            "setupFiles": [
+              "src/testing/setup.ts"
+            ],
             "coverageInclude": [
               "src/app/**/*.ts"
             ],
