@@ -101,17 +101,24 @@ data.lock                  held while a Gameboard uses the folder
 
 ## Web app (`web/`)
 
-- Angular standalone components with signals. One app, routes per screen:
-  - `/screen/:event`: the big screen (event start, scoreboard, break, match end, results).
-  - `/team/:event`: the team controller.
-  - `/referee/:event`: the referee controller.
-  - `/admin`: games and events, editors.
-- **Live state:** a connection service wraps the SignalR client. It keeps the latest snapshot in a signal, reconnects with backoff, and resyncs on reconnect. While disconnected it shows the "Reconnecting…" popup.
+- **Stack:** Angular 21 (standalone components, signals, zoneless change detection, `OnPush` everywhere), `@microsoft/signalr`, Vitest with jsdom for the unit tests. Fonts (Inter, Space Grotesk) are bundled from `@fontsource`, as the event Wi-Fi may have no internet.
+- **Routes** (`app.routes.ts`, each screen loaded lazily): `/screen/:event` (the big screen), `/team/:event` (the team controller), `/referee/:event` (the referee controller), `/admin` (games and events, editors; `/` goes there), `/kit` (the UI kit: the shared phone controls on a page of their own, to try them on the event phones). An event route matches only a GUID; anything else is the "Page not found" page. M5 has first versions of the screen (event, teams, agenda), the controllers (title and session) and the admin page (event cards with their links); the later modules replace them.
+- **Serving:** in production the server serves the build (`web/dist/gameboard/browser`, published to `wwwroot` by the `PublishWebApp` target of the server project) from the folder of the `Web:Root` setting (relative to the content root, by default `wwwroot`), with `index.html` for every address under the app's first segments (`Web/WebApp.cs`), so a QR code link or a reload opens the screen; `index.html` is sent with `Cache-Control: no-cache` (the other files have hashed names), so a reload after an update gets the new app. Unknown addresses outside those segments, missing files and `/api/*` stay `404` problems. Without a build only the API is served (a warning is logged). Development points `Web:Root` at `web/dist`; the Angular dev server (`npm start`, port 4200) proxies `/api` and `/hubs` to `https://localhost:7100` (`proxy.conf.json`).
+- **Core services** (`core/`):
+  - `ApiClient`: `get` / `post` / `put` / `delete` with the session token (`Authorization: Bearer`) and, for commands, an `X-Request-Id` kept over the retries. Requests without an answer (offline, `502`–`504`) are sent again after 0.5, 1, 2, 4 and 8 s (about 15 s in all), then fail with `ApiError` `isOffline`; `pin.busy` is retried after its `retryAfterSeconds`. Refusals become an `ApiError` with the problem (`code`, `attemptsLeft`, `retryAfterSeconds`).
+  - `SessionStore`: the device id (`gameboard.device`) and the session tokens per role and event in local storage (`gameboard.session.team.{event}`, `gameboard.session.referee.{event}`, `gameboard.session.admin`); local storage falls back to memory when the browser refuses it (private mode).
+  - `I18n`: English and Hungarian texts (`core/i18n/translations`, the English file defines the keys and the Hungarian one must have each of them with the same placeholders), `t(key, params)` with plural forms (`count`) and `{name}` placeholders, error codes of the server translated as `errors.<code>`, numbers with the language's grouping (`3,040` / `3 040`), signed numbers with a real minus, clocks (`m:ss`, `h:mm:ss`) and 24 hour times. The language is switched at runtime and stored per device (`gameboard.language`); until a device picks one, it is the server's default language (`GET /api/client-settings`, anonymous, `{ defaultLanguage }`, read once at start with a 3 s limit, English if the server does not answer). Pipes: `t`, `num`, `signed`, `clock`, `timeOfDay`.
+  - `LiveConnection` (provided per screen): joins the event over SignalR in the screen's role and keeps the view in a signal (`isNewer`: the higher `version`, equal versions by `serverTime`; the first view after each (re)connect replaces the old one, as the revision restarts with the server). It does its own reconnects instead of SignalR's: after a lost connection or a failed attempt it waits 1, 2, 4, 8, then every 10 s, tries at once when the browser comes back online or the page becomes visible (an unlocked phone), and drops the connection at once when the browser goes offline. The client gives up on a silent server after 12 s and sends a keep alive every 5 s; the server sends one every 5 s and drops a silent client after 15 s (`Program.cs`). A refused join or an `ended` message ends the connection for good (`endedCode`), as does a command refused with `401` (`end(code)`). `serverNow()` follows the server's clock (offset from the view's `serverTime`).
+- **Shared components** (`shared/`):
+  - `ConnectionOverlay`: the "Reconnecting…" popup (shown with a short delay, so a quick reconnect does not flash it; attempt and countdown) and the ended popups: "Signed in on another phone" (`session.revoked`), "Signed out" (other session ends) with "Sign in again", and "Event not found" with a link to the library on the screen and admin pages. On the big screen it is sized in `rem`, so it scales with the HUD.
+  - `PhoneLayout`: the phone page with a scrolling content area and a fixed footer (`footer` attribute on the projected elements), full height (`100dvh`), safe area insets, at most 520 px wide.
+  - `SlideToConfirm`: the knob is dragged with pointer events (pointer capture, `touch-action: none`), counts when let go at 90 % of the way or more, otherwise slides back; a cancelled pointer (the browser started scrolling) sends it back. It stays at the end once done (`done` model) until it is reset, so the action cannot run twice; keyboard: arrows (in the slide's direction), Home, End. `direction="left"` for the reject sliders.
+  - `Confirmation` / `ConfirmSheet`: `confirmation.open({ title, detail, slideLabel, action })` shows the bottom sheet; the slide runs the action, the sheet closes on success, shows the translated error and resets the slider on failure (Cancel is disabled while it runs), Escape and the backdrop cancel. One sheet at a time.
+  - `PinKeypad` / `PinDots`: the 3 × 4 keypad (6 to 12 digits, delete, the keyboard works too: digits, Backspace, Enter) and the dots with the count for screen readers.
+  - `LanguageToggle`: EN / HU.
+  - `HudStage`: the big screen stage, fixed to the window; it sets the root font size to `16px × min(width / 1920, height / 1080)`, so the screens are laid out in `rem` on the 1920 × 1080 reference and scale as a whole like a game HUD, while the stage (background, effects) always fills the window whatever its aspect ratio.
 - **Commands** are plain HTTP calls. The UI waits for the pushed state, so all screens show the same truth.
-- **Shared phone components:** slide to confirm, confirmation sheet, PIN keypad, fixed footer layout.
-- **Big screen:** laid out on a 1920 × 1080 reference and scaled as a whole like a game HUD (`scale = min(width / 1920, height / 1080)`). The background and effects always fill the screen, whatever its aspect ratio.
 - **Effects:** a separate renderer (WebGPU, WebGL 2 fallback) on a canvas behind the UI and a transparent one in front, fed with score events and team heat.
-- **Languages:** English and Hungarian translation files, switched at runtime, the choice stored per device.
 
 ## Desktop (`Gameboard.Desktop`)
 
@@ -123,8 +130,8 @@ A WinUI 3 app packaged as MSIX. It starts the ASP.NET Core server in the same pr
 |---|---|---|
 | Domain unit tests | Every rule in design.md, with time stepped explicitly | xUnit |
 | Server integration tests | Commands over HTTP, results observed through a SignalR client, time driven by `FakeTimeProvider`, storage in a temp folder | xUnit + `WebApplicationFactory` |
-| Web unit tests | Components and services (slide control, heat, formatting, i18n) | Vitest |
-| End to end | Whole event workflows with several browser contexts at once | Playwright |
+| Web unit tests | Components and services (slide control, heat, formatting, i18n), next to the code (`*.spec.ts`), with fakes for SignalR (`src/testing`) | Vitest (`ng test`), coverage in `web/coverage/gameboard` |
+| End to end | Screens and whole event workflows with several browser contexts at once, against the real server (Production settings, port 7190, a new temp data folder per run) and the built web app; phones are touch emulated (`iPhone 13` sizes, real touch events through CDP), big screens at 16:9, 21:9 and 4:3 | Playwright in Microsoft Edge (`e2e/`) |
 | Manual | Real phones against the desktop app, checklist in plan.md | – |
 
-Run everything with `./test.ps1`.
+Run everything with `./test.ps1`: .NET tests, web unit tests, the web build and the end to end tests, then the line coverage of .NET and the web app together.

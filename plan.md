@@ -9,10 +9,10 @@ This plan splits the implementation of [design.md](design.md) into modules (stru
 | Server | .NET 10, ASP.NET Core minimal APIs, SignalR |
 | Storage | JSON files in the data folder: one file per game, template and event, a settings file, and a photos folder. Safe writes: write `x.new.json`, rename `x.json` to `x.old.json`, rename `x.new.json` to `x.json`, delete `x.old.json` |
 | Time | `TimeProvider` everywhere (fake time in tests) |
-| Web UI | Angular 22, standalone components, signals, `@microsoft/signalr` client |
+| Web UI | Angular 21 (22 needs Node 24.15, see Decisions), standalone components, signals, `@microsoft/signalr` client |
 | Desktop | WinUI 3 tray app and settings window, MSIX package |
 | .NET tests | xUnit, `Microsoft.Extensions.TimeProvider.Testing`, `Microsoft.AspNetCore.Mvc.Testing` |
-| Web tests | Vitest (Angular unit tests), Playwright (end to end, several browser contexts at once) |
+| Web tests | Vitest (Angular unit tests), Playwright in Microsoft Edge (end to end, several browser contexts at once) |
 
 ## Repository layout
 
@@ -110,11 +110,15 @@ Review and manual test fixes (each covered by tests, then repeated against the r
 
 ## M5 · Web foundation
 
-- [ ] 5.1 Angular workspace, routes per screen (`/screen/:event`, `/team/:event`, `/referee/:event`, `/admin`), API client, served by the server in production, proxied in development.
-- [ ] 5.2 i18n EN / HU with runtime switching and per device storage, number formats.
-- [ ] 5.3 Live connection service (SignalR, reconnect with backoff, snapshot resync), "Reconnecting…" and "Signed in on another phone" popups.
-- [ ] 5.4 Shared phone components: slide to confirm, confirmation sheet, PIN keypad, fixed footer layout.
-- [ ] 5.5 Big screen HUD scaling (1920 × 1080 reference, aspect ratio handling).
+- [x] 5.1 Angular workspace, routes per screen (`/screen/:event`, `/team/:event`, `/referee/:event`, `/admin`), API client, served by the server in production, proxied in development.
+- [x] 5.2 i18n EN / HU with runtime switching and per device storage, number formats.
+- [x] 5.3 Live connection service (SignalR, reconnect with backoff, snapshot resync), "Reconnecting…" and "Signed in on another phone" popups.
+- [x] 5.4 Shared phone components: slide to confirm, confirmation sheet, PIN keypad, fixed footer layout.
+- [x] 5.5 Big screen HUD scaling (1920 × 1080 reference, aspect ratio handling).
+
+Tests: Vitest for every service, component and page (100 % of lines and branches); server integration tests for the static files, the app's addresses and the client settings; Playwright (`e2e/`, run by `test.ps1`) against the real server: routes, deep links and reloads, not found pages, language switching and storage, number formats, slide to confirm with touch and mouse, the confirmation sheet with a failing action, the PIN keypad with taps and the keyboard, the fixed footer at 390 × 844 and 360 × 740, a team phone going offline (popup, then catching up with a change made meanwhile), a phone signed out by another phone, the big screen at 1920 × 1080, 2560 × 1080 and 1600 × 1200 (scale, no scrolling, live updates, reconnecting popup).
+
+Also checked by hand in Edge (Playwright screenshots of every screen at the phone and big screen sizes, EN and HU): the UI kit, the sheet, the popups, the screen and the admin page. A finger dragged too fast is taken by Chromium as a fling, and the next tap only stops it (no click): the end to end helper drags at a person's pace, a real phone behaves the same way.
 
 ## M6 · Team controller
 
@@ -214,3 +218,12 @@ Open points decided during the implementation (sensible defaults, change them if
 - **M4 · Equal versions:** of two views with the same `version` the client keeps the one with the later `serverTime` (a phase changed by time alone is published with the same revision).
 - **M4 · Limits:** names at most 40 characters, a change of time at most an hour, a break at most 4 hours, 2 teams per template (the two panel scoreboard). A team saves at least one member, and the first match needs a member who plays in every team.
 - **M4 · Event cards before the reveal:** `GET /api/admin/events` is anonymous, so between the finish and the reveal it leaves the totals out unless the request has the admin session.
+- **M5 · Angular 21:** the plan named Angular 22, which needs Node 24.15 or later; the machine has Node 24.14.1, and upgrading it needs administrator rights (`winget upgrade OpenJS.NodeJS.24`). The app uses Angular 21.2 with the same features (standalone, signals, zoneless, Vitest); after the Node upgrade, `npx ng update @angular/core@22 @angular/cli@22` in `web/` moves it to 22.
+- **M5 · First versions of the screens:** the big screen shows the event, its teams with members and the agenda; the team and referee pages show the event, the team or referee signed in on this phone (with a session stored by a later sign in page) and the popups; the admin page lists the events with links to their scoreboard, team and referee pages. M6 to M10 replace them.
+- **M5 · UI kit page:** `/kit` shows the shared phone controls (sliders, the confirmation sheet with a failing action, numbers in both languages, the PIN keypad), so they can be tried on the event phones before the event; it does not touch any event. The admin page links to it.
+- **M5 · Client settings:** `GET /api/client-settings` (anonymous) gives the web app the default language of the settings; it is read once when a page loads, with a 3 s limit (English if the server does not answer in time). A device which picked a language keeps it.
+- **M5 · Reconnects:** the web app reconnects itself (1, 2, 4, 8, then every 10 s, at once when the phone is back online or unlocked) instead of SignalR's automatic reconnect, which gives up after four tries. The server sends a keep alive every 5 s and drops a client silent for 15 s; the client gives up after 12 s without a message, so a phone that left the Wi-Fi shows "Reconnecting…" within about 12 s (at once when the browser knows it is offline).
+- **M5 · Command retries:** commands without an answer are sent again with the same `X-Request-Id` after 0.5, 1, 2, 4 and 8 s (about 15 s), then the error says the device has no connection. The modules with offline queues (team scoring, M6) build on it.
+- **M5 · Web root:** the server serves the app from the `Web:Root` folder (relative to the content root; missing or empty: `wwwroot`, where `dotnet publish` puts the build through the `PublishWebApp` target, which runs `npm ci` when needed and `npm run build`; `-p:SkipWebBuild=true` uses an existing build). Only the app's own first segments (`admin`, `screen`, `team`, `referee`, `kit`) load `index.html`; other unknown addresses stay `404` problems, so a wrong API call is never answered with HTML.
+- **M5 · Slide threshold:** a slide counts when the knob is let go at 90 % of the way or more; the knob does not snap on its own before it is let go, so a finger can still pull back.
+- **M5 · End to end browser:** the Playwright tests run in the installed Microsoft Edge (`channel: 'msedge'`), so no browser download is needed; phones are Chromium touch emulations at the iPhone 13 size (390 × 844) and 360 × 740, with touch drags sent as real touch events through CDP. Safari on real iPhones is part of the manual checklist.

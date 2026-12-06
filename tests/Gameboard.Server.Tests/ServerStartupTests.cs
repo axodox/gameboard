@@ -31,7 +31,7 @@ public sealed class ServerStartupTests : IDisposable
         {
             using var client = server.CreateClient();
 
-            Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/")).StatusCode);
+            Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/api/admin/pin")).StatusCode);
             var loaded = server.Services.GetRequiredService<DataStore>();
             Assert.Equal(temp.Data, loaded.Folder);
             Assert.Equal(game.Name, loaded.Games.Find(game.Id)!.Name);

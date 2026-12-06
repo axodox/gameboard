@@ -6,6 +6,7 @@ using Gameboard.Domain.Events;
 using Gameboard.Server.Events;
 using Gameboard.Server.Security;
 using Gameboard.Server.Storage;
+using Gameboard.Server.Web;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
@@ -20,7 +21,14 @@ public sealed class GameboardServer : IAsyncDisposable
     private readonly TempFolder temp;
 
     /// <param name="environment">The hosting environment, Development unless given.</param>
-    public GameboardServer(TempFolder temp, FakeTimeProvider? time = null, string? environment = null)
+    /// <param name="webRoot">The folder of the web app's files, by default one without a build (only the API is served).</param>
+    /// <param name="configure">Changes the host settings after the ones above.</param>
+    public GameboardServer(
+        TempFolder temp,
+        FakeTimeProvider? time = null,
+        string? environment = null,
+        string? webRoot = null,
+        Action<IWebHostBuilder>? configure = null)
     {
         this.temp = temp;
         Time = time ?? new FakeTimeProvider(Sample.T0);
@@ -28,12 +36,15 @@ public sealed class GameboardServer : IAsyncDisposable
         {
             if (environment is not null) host.UseEnvironment(environment);
             host.UseSetting("Storage:DataFolder", temp.Data);
+            // Not the build of web/dist which Development serves: the tests must not depend on whether there is one
+            host.UseSetting(WebApp.RootSetting, webRoot ?? temp.PathOf("web"));
             host.ConfigureTestServices(services =>
             {
                 services.AddSingleton<TimeProvider>(Time);
                 // File retries (a file briefly held by a virus scanner) wait in real time, the fake time never gets there
                 services.AddSingleton(_ => new DataStore(temp.Data, TimeProvider.System));
             });
+            configure?.Invoke(host);
         });
     }
 

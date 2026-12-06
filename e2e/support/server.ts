@@ -1,0 +1,197 @@
+import { APIRequestContext, CDPSession, expect, Locator, Page, request } from '@playwright/test';
+import { randomUUID } from 'node:crypto';
+
+/** The admin PIN of the test server, set by the first test which needs it. */
+export const adminPin = '246810';
+
+export interface TeamSession {
+  teamId: string;
+  token: string;
+}
+
+export interface TestEvent {
+  eventId: string;
+  adminToken: string;
+  orange: TeamSession;
+  blue: TeamSession;
+}
+
+/** A client of the test server's API (the address and certificate settings come from the config). */
+export async function api(baseURL: string): Promise<APIRequestContext> {
+  return request.newContext({ baseURL, ignoreHTTPSErrors: true });
+}
+
+/** Sets the admin PIN on the first call of the run, signs in with it on the later ones (any worker may be first). */
+export async function adminToken(client: APIRequestContext): Promise<string> {
+  const set = await client.post('/api/admin/pin', { data: { pin: adminPin } });
+  if (set.ok()) return (await set.json()).token;
+  const signIn = await client.post('/api/admin/sign-in', { data: { pin: adminPin } });
+  expect(signIn.ok(), await signIn.text()).toBe(true);
+  return (await signIn.json()).token;
+}
+
+/**
+ * Starts a new event from a new template, with two teams: Team Orange (PIN 111111, five members) and Team Blue
+ * (PIN 222222, four members). Each test gets its own event, so tests do not see each other's changes.
+ */
+export async function createEvent(baseURL: string, { teams = true } = {}): Promise<TestEvent> {
+  const client = await api(baseURL);
+  const token = await adminToken(client);
+  const headers = { Authorization: `Bearer ${token}` };
+  const game = {
+    id: randomUUID(),
+    name: 'Quick race',
+    description: 'A short race',
+    icon: '🏁',
+    matchLength: '00:20:00',
+    hotSeatInterval: '00:01:00',
+    spySwapInterval: '00:01:00',
+    rules: [
+      {
+        id: randomUUID(),
+        name: 'Reach the summit',
+        type: 'objective',
+        points: 200,
+        firstTeamBonus: 100,
+      },
+    ],
+  };
+  await ok(client.put(`/api/admin/games/${game.id}`, { data: game, headers }));
+  const templateId = randomUUID();
+  await ok(
+    client.put(`/api/admin/templates/${templateId}`, {
+      headers,
+      data: {
+        id: templateId,
+        name: 'Friday team building',
+        description: 'Three rounds of games, then the awards.',
+        plannedStartTime: '17:30:00',
+        maxTeams: 2,
+        agenda: [
+          { id: randomUUID(), game },
+          { id: randomUUID(), breakDuration: '00:10:00' },
+          { id: randomUUID(), game },
+        ],
+      },
+    }),
+  );
+  const eventId = randomUUID();
+  await ok(client.post(`/api/admin/templates/${templateId}/start`, { data: { eventId }, headers }));
+  const event: TestEvent = { eventId, adminToken: token, orange: null!, blue: null! };
+  if (teams) {
+    event.orange = await createTeam(client, eventId, 'Team Orange', '#FF8A3D', '111111', [
+      'Anna',
+      'Bence',
+      'Csilla',
+      'Dóra',
+      'Ede',
+    ]);
+    event.blue = await createTeam(client, eventId, 'Team Blue', '#3DA5FF', '222222', [
+      'Gergő',
+      'Hanna',
+      'István',
+      'Júlia',
+    ]);
+  }
+  await client.dispose();
+  return event;
+}
+
+/** Creates a team the way its first phone does, and returns that phone's session. */
+export async function createTeam(
+  client: APIRequestContext,
+  eventId: string,
+  name: string,
+  color: string,
+  pin: string,
+  members: string[],
+): Promise<TeamSession> {
+  const response = await ok(
+    client.post(`/api/events/${eventId}/teams`, {
+      data: {
+        name,
+        color,
+        pin,
+        deviceId: randomUUID(),
+        members: members.map((member) => ({ id: randomUUID(), name: member })),
+      },
+    }),
+  );
+  return (await response.json()) as TeamSession;
+}
+
+/** Signs a team in on "another phone", which signs out the phone holding the team's session. */
+export async function signInTeamElsewhere(
+  baseURL: string,
+  eventId: string,
+  teamId: string,
+  pin: string,
+): Promise<void> {
+  const client = await api(baseURL);
+  await ok(
+    client.post(`/api/events/${eventId}/teams/${teamId}/sign-in`, {
+      data: { pin, deviceId: randomUUID() },
+    }),
+  );
+  await client.dispose();
+}
+
+async function ok(response: ReturnType<APIRequestContext['get']>) {
+  const answer = await response;
+  expect(answer.ok(), `${answer.url()}: ${await answer.text()}`).toBe(true);
+  return answer;
+}
+
+/** Puts a team session on the phone, as signing in would. */
+export async function storeTeamSession(page: Page, eventId: string, token: string): Promise<void> {
+  await page.goto('/kit');
+  await page.evaluate(
+    ([key, value]) => localStorage.setItem(key, value),
+    [`gameboard.session.team.${eventId}`, token],
+  );
+}
+
+/**
+ * Drags with a finger (real touch events, so the browser applies `touch-action`), at the pace of a person: an
+ * instant flick would be taken as a fling, and Chromium swallows the next tap to stop it. The finger stays on the
+ * screen, and starts on the target once it is still: a swipe elsewhere can start the browser's back navigation.
+ */
+export async function touchDrag(page: Page, target: Locator, dx: number): Promise<void> {
+  // Waits until the target stopped moving (a knob sliding back, a sheet sliding in) and nothing covers it (but
+  // unlike a tap, not until it is enabled: a finished slider can be tried too)
+  await target.hover({ trial: true });
+  const box = (await target.boundingBox())!;
+  const width = page.viewportSize()!.width;
+  const cdp: CDPSession = await page.context().newCDPSession(page);
+  const x = box.x + box.width / 2;
+  const y = box.y + box.height / 2;
+  const end = Math.min(width - 8, Math.max(8, x + dx));
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
+  for (let step = 1; step <= 10; step++) {
+    await cdp.send('Input.dispatchTouchEvent', {
+      type: 'touchMove',
+      touchPoints: [{ x: x + ((end - x) * step) / 10, y }],
+    });
+    await page.waitForTimeout(30);
+  }
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  await cdp.detach();
+  // Lets the browser finish the gesture, or it may take the next tap as part of it
+  await page.waitForTimeout(300);
+}
+
+/** Renames the event as the organizer, which every screen and phone of the event sees live. */
+export async function renameEvent(baseURL: string, event: TestEvent, name: string): Promise<void> {
+  const client = await api(baseURL);
+  await ok(
+    client.put(`/api/admin/events/${event.eventId}/details`, {
+      headers: { Authorization: `Bearer ${event.adminToken}` },
+      data: {
+        name,
+        description: 'Three rounds of games, then the awards.',
+        plannedStart: '2026-12-06T17:30:00+01:00',
+      },
+    }),
+  );
+  await client.dispose();
+}

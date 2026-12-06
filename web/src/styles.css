@@ -1,0 +1,164 @@
+/*
+ * Global styles: the design tokens of the mockups, the base typography and a few shared classes.
+ * Phone pages are sized in px; the big screen pages in rem, which the HUD stage scales (see shared/hud-stage).
+ */
+:root {
+  --bg: #0b0e14;
+  --surface: #151a23;
+  --surface-2: #262d3b;
+  --line: #3a4357;
+  --line-soft: #1d2330;
+  --text: #f2f4f8;
+  --text-2: #c4cad6;
+  --text-3: #9aa3b2;
+  --text-4: #6b7487;
+  --green: #36d399;
+  --red: #ff6b7a;
+  --pink: #ff8fa3;
+  --yellow: #ffd27a;
+  --dim: rgba(5, 7, 10, 0.72);
+  --font: Inter, system-ui, sans-serif;
+  --font-num: 'Space Grotesk', Inter, system-ui, sans-serif;
+
+  color-scheme: dark;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  height: 100%;
+}
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font);
+  -webkit-font-smoothing: antialiased;
+  -webkit-tap-highlight-color: transparent;
+}
+
+button,
+input,
+select,
+textarea {
+  font: inherit;
+  color: inherit;
+}
+
+button {
+  cursor: pointer;
+}
+
+button:disabled {
+  cursor: default;
+}
+
+a {
+  color: var(--text-2);
+}
+
+a:hover {
+  color: var(--text);
+}
+
+:focus-visible {
+  outline: 2px solid var(--text);
+  outline-offset: 2px;
+}
+
+/* Numbers and titles use Space Grotesk with digits of equal width, so counting down does not jiggle */
+.num {
+  font-family: var(--font-num);
+  font-variant-numeric: tabular-nums;
+}
+
+.label {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-3);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+/* Buttons of the phone screens */
+.btn {
+  height: 48px;
+  padding: 0 16px;
+  border-radius: 14px;
+  border: 1px solid var(--line);
+  background: transparent;
+  color: var(--text);
+  font-size: 15px;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  text-decoration: none;
+}
+
+.btn:disabled {
+  color: var(--text-4);
+  border-color: var(--surface-2);
+}
+
+.btn-primary {
+  border: none;
+  background: var(--text);
+  color: var(--bg);
+  font-weight: 700;
+}
+
+.btn-primary:disabled {
+  background: var(--surface-2);
+  color: var(--text-4);
+}
+
+.card {
+  padding: 16px;
+  border-radius: 18px;
+  background: var(--surface);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.spinner {
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  border: 4px solid var(--surface-2);
+  border-top-color: var(--text);
+  animation: spin 1s linear infinite;
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

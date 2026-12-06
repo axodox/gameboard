@@ -1,16 +1,47 @@
 # Runs every test suite with code coverage, then prints the coverage per project and the lines
 # no test fully exercises (a line counts as covered if any test project covers it).
-# Results go to TestResults/<timestamp>/.
+# .NET results go to TestResults/<timestamp>/, the web app's coverage to web/coverage/gameboard/ (index.html),
+# the end to end report to e2e/playwright-report/.
 $ErrorActionPreference = 'Stop'
 Set-Location $PSScriptRoot
 
+# Runs a command, and stops the script with its exit code when it fails.
+function Invoke-Checked([string]$command, [string[]]$arguments) {
+    & $command @arguments
+    if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+}
+
+# Installs the packages of a Node project on the first run (and after a clean checkout).
+function Install-NodePackages([string]$folder) {
+    if (-not (Test-Path (Join-Path $folder 'node_modules'))) {
+        Push-Location $folder
+        Invoke-Checked npm @('ci')
+        Pop-Location
+    }
+}
+
 $results = Join-Path 'TestResults' (Get-Date -Format 'yyyyMMdd-HHmmss')
-dotnet test --collect:"XPlat Code Coverage" --results-directory $results
-if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+Invoke-Checked dotnet @('test', '--collect:XPlat Code Coverage', '--results-directory', $results)
+
+# Web app: the unit tests with coverage, then the production build the end to end tests run against
+Install-NodePackages 'web'
+Push-Location web
+Invoke-Checked npx @('ng', 'test', '--watch=false', '--coverage')
+Invoke-Checked npm @('run', 'build')
+Pop-Location
+
+# End to end: the built web app on the server built by dotnet test, in Microsoft Edge
+Install-NodePackages 'e2e'
+Push-Location e2e
+$env:GAMEBOARD_E2E_NO_BUILD = '1'
+Invoke-Checked npx @('playwright', 'test')
+Remove-Item Env:GAMEBOARD_E2E_NO_BUILD
+Pop-Location
 
 # file -> line -> $true when fully covered (hit, and every branch taken) in at least one report
 $lines = @{}
-foreach ($report in Get-ChildItem $results -Recurse -Filter coverage.cobertura.xml) {
+$reports = @(Get-ChildItem $results -Recurse -Filter coverage.cobertura.xml) + @(Get-Item 'web/coverage/gameboard/cobertura-coverage.xml')
+foreach ($report in $reports) {
     [xml]$xml = Get-Content $report.FullName
     $roots = @($xml.coverage.sources.source)
     foreach ($class in $xml.coverage.packages.package.classes.class) {

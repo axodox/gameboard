@@ -4,6 +4,7 @@ using Gameboard.Server.Events;
 using Gameboard.Server.Live;
 using Gameboard.Server.Security;
 using Gameboard.Server.Storage;
+using Gameboard.Server.Web;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -21,7 +22,13 @@ builder.Services.AddSingleton<MemberPhotos>();
 builder.Services.AddSingleton<Library>();
 builder.Services.AddHostedService<Ticker>();
 builder.Services.AddGameboardSecurity();
-builder.Services.AddSignalR().AddJsonProtocol(options => DomainJson.Configure(options.PayloadSerializerOptions));
+// Short keep alives, so a phone which left the Wi-Fi notices it within seconds (its client waits 12 s for a message,
+// see web/src/app/core/live/hub.ts), and the server drops a silent phone after 15 s
+builder.Services.AddSignalR(options =>
+{
+    options.KeepAliveInterval = TimeSpan.FromSeconds(5);
+    options.ClientTimeoutInterval = TimeSpan.FromSeconds(15);
+}).AddJsonProtocol(options => DomainJson.Configure(options.PayloadSerializerOptions));
 // The API sends and reads the model the way it is stored; a body without a required property is a bad request
 builder.Services.ConfigureHttpJsonOptions(options =>
 {
@@ -41,10 +48,11 @@ await app.InitializeSecurityAsync();
 app.UseExceptionHandler();
 // Error answers without a body (an unknown address, an unsupported content type) become problems too
 app.UseStatusCodePages();
+app.UseWebApp();
 app.UseAuthentication();
 app.UseAuthorization();
 
-app.MapGet("/", () => "Hello World!");
+app.MapClientSettings();
 app.MapSecurityEndpoints();
 app.MapAdminEndpoints();
 app.MapTeamEndpoints();
