@@ -28,7 +28,7 @@ public static class WebApp
     public const string DefaultRoot = "wwwroot";
 
     /// <summary>The first segments of the app's own addresses (see <c>web/src/app/app.routes.ts</c>).</summary>
-    public static readonly IReadOnlyList<string> Routes = ["admin", "screen", "team", "referee", "kit"];
+    public static readonly IReadOnlyList<string> Routes = ["admin", "screen", "team", "referee"];
 
     public static void MapClientSettings(this IEndpointRouteBuilder app) =>
         app.MapGet("/api/client-settings", (DataStore store) => new ClientSettings(store.Settings.DefaultLanguage));

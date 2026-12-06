@@ -33,7 +33,6 @@ public sealed class WebAppTests : IDisposable
     [InlineData("/team/9b1f0d4e-3c1a-4c55-9a43-2f5e0f6b7a10")]
     [InlineData("/referee/9b1f0d4e-3c1a-4c55-9a43-2f5e0f6b7a10")]
     [InlineData("/referee/9b1f0d4e-3c1a-4c55-9a43-2f5e0f6b7a10/agenda")]
-    [InlineData("/kit")]
     public async Task The_screens_load_the_app_which_is_checked_for_updates_on_every_load(string url)
     {
         await using var server = new GameboardServer(temp, environment: "Production", webRoot: temp.PathOf("web"));

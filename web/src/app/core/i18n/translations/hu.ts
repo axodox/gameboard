@@ -954,7 +954,6 @@ export const hu: Translations = {
   'admin.archiveTextNoPhotos':
     'Az eseménynek nincsenek törlendő tagfotói. A pontszámok, eredmények és a tagok nevei megmaradnak, az esemény továbbra is megnyitható.',
   'admin.archiveConfirm': 'Archiválás és fotók törlése',
-  'admin.kit': 'A telefonos vezérlők kipróbálása (UI-készlet)',
 
   'unlock.title': 'Szerkesztés feloldása',
   'unlock.text':
@@ -1156,28 +1155,6 @@ export const hu: Translations = {
   'eventEditor.agendaNote':
     'A lejátszott meccseket a játékvezető a telefonjáról zárhatja ki vagy játszathatja újra. Az itteni módosítások mentés után jelennek meg a kivetítőn.',
   'eventEditor.readonlyNote': 'Az esemény véget ért: a programja már nem változhat.',
-
-  'kit.title': 'UI-készlet',
-  'kit.intro':
-    'A csapat- és játékvezetői telefonok vezérlői, hogy kipróbálhasd őket ezen az eszközön. Itt semmi sem módosít eseményt.',
-  'kit.slide': 'Csúsztatós megerősítés',
-  'kit.slideRight': 'Csúsztasd a jóváhagyáshoz',
-  'kit.slideLeft': 'Csúsztasd az elutasításhoz',
-  'kit.slideReset': 'Csúszkák visszaállítása',
-  'kit.sheet': 'Megerősítő panel',
-  'kit.sheetOpen': 'Megerősítő panel megnyitása',
-  'kit.sheetFail': 'A következő megerősítés hibát ad',
-  'kit.sheetTitle': 'Hozzáadsz 5 percet?',
-  'kit.sheetDetail': 'A hátralévő idő 22:47 lesz, a meccs 18:35 helyett 18:40-kor ér véget.',
-  'kit.sheetSlide': 'Csúsztasd: +5 perc',
-  'kit.sheetResult': 'Utolsó eredmény: {result}',
-  'kit.confirmed': 'megerősítve',
-  'kit.cancelled': 'megszakítva',
-  'kit.numbers': 'Számok',
-  'kit.pin': 'PIN-billentyűzet',
-  'kit.pinPrompt': 'Adj meg egy PIN-kódot (legalább 6 számjegy)',
-  'kit.pinEntered': '{count} számjegy megadva',
-  'kit.submit': 'PIN ellenőrzése',
 
   'notFound.title': 'Az oldal nem található',
   'notFound.text': 'Hibás a cím, vagy az eseményt eltávolították. Olvasd be újra a QR-kódot.',

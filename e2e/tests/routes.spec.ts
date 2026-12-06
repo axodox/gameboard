@@ -33,7 +33,6 @@ test.describe('routes', () => {
       `/team/${eventId}`,
       `/referee/${eventId}`,
       '/admin',
-      '/kit',
     ]) {
       const response = await page.goto(path);
       expect(response?.status(), path).toBe(200);
@@ -41,11 +40,11 @@ test.describe('routes', () => {
       await expect(page.getByText('Page not found'), path).toHaveCount(0);
     }
     await page.reload();
-    await expect(page.getByRole('heading', { name: 'UI kit' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Games and events' })).toBeVisible();
   });
 
   test('a wrong address shows the page not found', async ({ page }) => {
-    for (const path of ['/screen/not-an-event', '/team', '/kit/nonsense']) {
+    for (const path of ['/screen/not-an-event', '/team']) {
       await page.goto(path);
       await expect(page.getByRole('heading', { name: 'Page not found' }), path).toBeVisible();
     }
@@ -54,7 +53,8 @@ test.describe('routes', () => {
   test('a mistyped address outside the app shows the page not found too, with a 404', async ({
     page,
   }) => {
-    for (const path of ['/nope', '/teams/9b1f0d4e-3c1a-4c55-9a43-2f5e0f6b7a10']) {
+    // The UI kit page (`/kit`) was removed: its address is now like any other mistyped one
+    for (const path of ['/nope', '/teams/9b1f0d4e-3c1a-4c55-9a43-2f5e0f6b7a10', '/kit']) {
       const response = await page.goto(path);
       expect(response?.status(), path).toBe(404);
       await expect(page.getByRole('heading', { name: 'Page not found' }), path).toBeVisible();

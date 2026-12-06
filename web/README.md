@@ -1,6 +1,6 @@
 # Gameboard web app
 
-The Angular app with every screen of Gameboard: the big screen (`/screen/:event`), the team and referee phones (`/team/:event`, `/referee/:event`), the admin pages (`/admin`) and the UI kit (`/kit`). The structure is described in [architecture.md](../architecture.md).
+The Angular app with every screen of Gameboard: the big screen (`/screen/:event`), the team and referee phones (`/team/:event`, `/referee/:event`) and the admin pages (`/admin`). The structure is described in [architecture.md](../architecture.md).
 
 ## Development
 

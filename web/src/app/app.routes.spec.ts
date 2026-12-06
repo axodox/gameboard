@@ -9,7 +9,6 @@ import { eventId } from '../testing/views';
 import { AdminLibrary } from './admin/library/admin-library';
 import { routes } from './app.routes';
 import { HUB_FACTORY } from './core/live/hub';
-import { KitPage } from './kit/kit-page';
 import { NotFound } from './not-found/not-found';
 import { RefereePage } from './referee/referee-page';
 import { ANIMATION_FRAMES, EFFECTS_RENDERER } from './screen/effects/screen-effects';
@@ -55,12 +54,9 @@ describe('routes', () => {
     expect(harness.routeNativeElement!.querySelector('app-referee-sign-in')).not.toBeNull();
   });
 
-  it('opens the UI kit', async () => {
-    await harness.navigateByUrl('/kit', KitPage);
-  });
-
   it('shows not found for other addresses and broken event links', async () => {
     await harness.navigateByUrl('/other', NotFound);
+    await harness.navigateByUrl('/kit', NotFound);
     await harness.navigateByUrl('/screen/not-an-id', NotFound);
     await harness.navigateByUrl('/team', NotFound);
     expect(hubs.made.length).toBe(0);

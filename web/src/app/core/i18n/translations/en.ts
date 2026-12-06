@@ -945,7 +945,6 @@ export const en = {
   'admin.archiveTextNoPhotos':
     'This event has no member photos to delete. Scores, results and member names are kept, and the event can still be opened.',
   'admin.archiveConfirm': 'Archive and delete photos',
-  'admin.kit': 'Check the phone controls (UI kit)',
 
   'unlock.title': 'Unlock editing',
   'unlock.text':
@@ -1143,28 +1142,6 @@ export const en = {
   'eventEditor.agendaNote':
     'Played matches can be excluded or replayed by the referee from their phone. Changes here show on the big screen after saving.',
   'eventEditor.readonlyNote': 'The event is over: its agenda can no longer change.',
-
-  'kit.title': 'UI kit',
-  'kit.intro':
-    'The controls of the team and referee phones, to try them on this device. Nothing here changes an event.',
-  'kit.slide': 'Slide to confirm',
-  'kit.slideRight': 'Slide to approve',
-  'kit.slideLeft': 'Slide to reject',
-  'kit.slideReset': 'Reset the sliders',
-  'kit.sheet': 'Confirmation sheet',
-  'kit.sheetOpen': 'Open a confirmation sheet',
-  'kit.sheetFail': 'The next confirmation fails',
-  'kit.sheetTitle': 'Add 5 minutes?',
-  'kit.sheetDetail': 'Time left becomes 22:47, the match ends at 18:40 instead of 18:35.',
-  'kit.sheetSlide': 'Slide to add 5 min',
-  'kit.sheetResult': 'Last result: {result}',
-  'kit.confirmed': 'confirmed',
-  'kit.cancelled': 'cancelled',
-  'kit.numbers': 'Numbers',
-  'kit.pin': 'PIN keypad',
-  'kit.pinPrompt': 'Enter a PIN (at least 6 digits)',
-  'kit.pinEntered': 'Entered {count} digits',
-  'kit.submit': 'Check PIN',
 
   'notFound.title': 'Page not found',
   'notFound.text': 'The address is wrong, or the event was removed. Scan the QR code again.',

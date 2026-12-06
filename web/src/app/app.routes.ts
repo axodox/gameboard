@@ -34,10 +34,5 @@ export const routes: Routes = [
     canMatch: [eventIdMatches],
     loadChildren: () => import('./referee/referee.routes').then((m) => m.refereeRoutes),
   },
-  {
-    path: 'kit',
-    title: 'Gameboard',
-    loadComponent: () => import('./kit/kit-page').then((m) => m.KitPage),
-  },
   { path: '**', title: 'Gameboard', component: NotFound },
 ];

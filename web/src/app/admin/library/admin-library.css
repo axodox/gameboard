@@ -269,12 +269,6 @@ h3 {
   color: var(--text-3);
 }
 
-.kit {
-  align-self: flex-start;
-  font-size: 13px;
-  color: var(--text-4);
-}
-
 @media (max-width: 480px) {
   .game {
     flex-wrap: wrap;
