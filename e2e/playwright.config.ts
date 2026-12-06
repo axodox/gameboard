@@ -57,7 +57,7 @@ export default defineConfig({
     {
       name: 'desktop',
       use: { ...devices['Desktop Edge'], channel: 'msedge' },
-      testMatch: /(screen|routes|desktop)\.spec/,
+      testMatch: /(screen|effects|routes|desktop)\.spec/,
     },
   ],
   webServer: {

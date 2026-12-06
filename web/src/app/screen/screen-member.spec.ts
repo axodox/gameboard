@@ -1,5 +1,6 @@
 import { TestBed } from '@angular/core/testing';
 import { MemberView } from '../core/api/models';
+import { EffectAvatars } from './effects/effect-avatars';
 import { ScreenMember } from './screen-member';
 
 describe('ScreenMember', () => {
@@ -11,6 +12,8 @@ describe('ScreenMember', () => {
     photoConsent: false,
   };
 
+  beforeEach(() => TestBed.configureTestingModule({ providers: [EffectAvatars] }));
+
   const make = async (inputs: Record<string, unknown>) => {
     const fixture = TestBed.createComponent(ScreenMember);
     fixture.componentRef.setInput('member', anna);
@@ -18,7 +21,7 @@ describe('ScreenMember', () => {
     for (const [name, value] of Object.entries(inputs)) fixture.componentRef.setInput(name, value);
     await fixture.whenStable();
     const host = fixture.nativeElement as HTMLElement;
-    return { host, ring: host.querySelector<HTMLElement>('.ring')! };
+    return { fixture, host, ring: host.querySelector<HTMLElement>('.ring')! };
   };
 
   it('shows the initial in a pale ring of the team color, glowing with the heat', async () => {
@@ -69,5 +72,33 @@ describe('ScreenMember', () => {
     expect(off.host.classList.contains('off')).toBe(true);
     expect(off.ring.style.borderColor).toBe('var(--line)');
     expect(off.ring.style.boxShadow).toBe('none');
+  });
+
+  it('asks the effects for a halo or flames around the ring, while it is on the screen', async () => {
+    const avatars = TestBed.inject(EffectAvatars);
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue(
+      DOMRect.fromRect({ x: 10, y: 20, width: 40, height: 40 }),
+    );
+    expect((await make({})).fixture.componentInstance.look()).toBeNull();
+    expect(avatars.read(1)).toEqual([]);
+
+    const burning = await make({ effect: 'burn', heat: 3, spy: true });
+    expect(burning.fixture.componentInstance.look()).toEqual({
+      key: 'm1',
+      color: '#FF8A3D',
+      heat: 1,
+      burning: true,
+      spy: true,
+    });
+    expect(avatars.read(2)).toMatchObject([{ key: 'm1', x: 15, y: 20, radius: 10, heat: 1 }]);
+    const halo = await make({ effect: 'halo', heat: -1 });
+    expect(halo.fixture.componentInstance.look()).toMatchObject({ heat: 0, burning: false });
+    // Switched off: no effect
+    halo.fixture.componentRef.setInput('member', { ...anna, isActive: false });
+    expect(halo.fixture.componentInstance.look()).toBeNull();
+
+    burning.fixture.destroy();
+    halo.fixture.destroy();
+    expect(avatars.read(1)).toEqual([]);
   });
 });

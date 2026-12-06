@@ -100,6 +100,8 @@ describe('EventStart', () => {
     expect(bed.texts('.team .name')).toEqual(['Anna', 'Bence']);
     expect(bed.texts('.free')).toEqual(['+Waiting for a team to join…']);
     expect(bed.get('.team .dot').style.background).toBe('rgb(255, 138, 61)');
+    // The effects draw a halo around the members switched on
+    expect(bed.looks()).toEqual({ Anna: { heat: 0.3, burning: false }, Bence: null });
 
     await bed.push(eventView({ teams: [team(), blueTeam()] }));
     expect(bed.texts('.team h2')).toEqual(['Team Orange', 'Team Blue']);

@@ -96,6 +96,7 @@
               [color]="side.team.color"
               [heat]="1"
               [dim]="revealed() && !side.won"
+              [effect]="revealed() && side.won ? 'burn' : 'none'"
             />
           }
         </div>

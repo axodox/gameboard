@@ -39,6 +39,8 @@ describe('Results', () => {
     expect(bed.texts('.roster > .label')).toEqual(['Team Orange', 'Team Blue']);
     expect(bed.element.querySelector('.roster .tag')).toBeNull();
     expect(bed.get('.roster .members').style.zoom).toBe('1');
+    // Nobody burns before the reveal
+    expect(Object.values(bed.looks()).every((look) => look === null)).toBe(true);
   });
 
   /** Teams of 12 and 17 members. */
@@ -78,7 +80,11 @@ describe('Results', () => {
     expect(bed.texts('.card .label')).toEqual(['Match 1', 'Match 2', 'Match 4']);
     expect(bed.texts('.card .game')).toEqual(['Quick race', 'Quick race', 'Quick race']);
     expect(bed.rows('.card-scores')).toEqual(['120 : 80', '— : —', '30 : 40']);
-    expect(bed.texts('.card .winner')).toEqual(['Team Orange by 40', 'Abandoned', 'Team Blue by 10']);
+    expect(bed.texts('.card .winner')).toEqual([
+      'Team Orange by 40',
+      'Abandoned',
+      'Team Blue by 10',
+    ]);
     const cards = [...bed.element.querySelectorAll<HTMLElement>('.card')];
     expect(cards.map((card) => card.style.borderTopColor)).toEqual([
       'rgb(255, 138, 61)',
@@ -105,6 +111,13 @@ describe('Results', () => {
     );
     expect(rings[0]).toContain('inset');
     expect(rings[2]).not.toContain('inset');
+    // The winners burn, but the one switched off
+    expect(Object.values(bed.looks()).map((look) => look?.burning ?? false)).toEqual([
+      true,
+      false,
+      false,
+      false,
+    ]);
   });
 
   it('says when the winner won fewer matches', async () => {

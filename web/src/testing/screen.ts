@@ -1,20 +1,19 @@
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { By } from '@angular/platform-browser';
 import { provideRouter } from '@angular/router';
-import {
-  AgendaItemView,
-  EventView,
-  MatchView,
-  MemberView,
-  RuleView,
-} from '../app/core/api/models';
+import { AgendaItemView, EventView, MatchView, MemberView, RuleView } from '../app/core/api/models';
 import { I18n } from '../app/core/i18n/i18n';
 import { HUB_FACTORY } from '../app/core/live/hub';
 import { tickMs } from '../app/core/live/server-clock';
 import { Clock } from '../app/core/time/clock';
+import { RendererKind, RendererOptions } from '../app/screen/effects/renderer';
+import { ANIMATION_FRAMES, EFFECTS_RENDERER } from '../app/screen/effects/screen-effects';
 import { AUDIO_CONTEXT } from '../app/screen/screen-sound';
+import { ScreenMember } from '../app/screen/screen-member';
 import { ScreenPage } from '../app/screen/screen-page';
+import { FakeRenderer, ManualFrames } from './effects';
 import { FakeHubs } from './fake-hub';
 import { agendaBreak, agendaMatch, matchResult, refereeMatch } from './referee';
 import { blueId, blueTeam, orangeId, role, rule, ruleScore, settle } from './team';
@@ -229,7 +228,8 @@ export function screenView(overrides: Partial<EventView> = {}): EventView {
 
 /**
  * The test bed of the big screen: the screen page following the sample event over a fake live connection, a fake
- * clock at the sample views' time, a fake audio context and the HTTP testing backend.
+ * clock at the sample views' time, a fake audio context, fake effects (renderers on recording backends, animation
+ * frames run by the test) and the HTTP testing backend.
  */
 export class ScreenBed {
   readonly hubs = new FakeHubs();
@@ -238,6 +238,13 @@ export class ScreenBed {
   /** The audio context the page gets, null for a browser without Web Audio. */
   audio: FakeAudio | null = new FakeAudio();
   fixture!: ComponentFixture<ScreenPage>;
+  /** The animation frames of the effects: they run when the test says so. */
+  readonly frames = new ManualFrames();
+  /** The renderers the effects asked for, with the options of each request. */
+  readonly renderers: { options: RendererOptions; renderer: FakeRenderer | null }[] = [];
+  /** Makes the renderer of a request: the first kind asked for, by default. */
+  makeRenderer: (kinds: readonly RendererKind[]) => Promise<FakeRenderer | null> = async (kinds) =>
+    new FakeRenderer(kinds[0]);
   private version = 100;
 
   constructor() {
@@ -251,6 +258,16 @@ export class ScreenBed {
         { provide: HUB_FACTORY, useValue: this.hubs.factory },
         { provide: Clock, useValue: { now: () => this.now } },
         { provide: AUDIO_CONTEXT, useValue: () => this.audio?.context ?? null },
+        { provide: ANIMATION_FRAMES, useValue: this.frames },
+        {
+          provide: EFFECTS_RENDERER,
+          useValue: async (_: HTMLElement, options: RendererOptions) => {
+            const request = { options, renderer: null as FakeRenderer | null };
+            this.renderers.push(request);
+            request.renderer = await this.makeRenderer(options.kinds);
+            return request.renderer;
+          },
+        },
       ],
     });
   }
@@ -299,6 +316,17 @@ export class ScreenBed {
   async site(url = 'https://192.168.1.10:7190'): Promise<void> {
     for (const request of this.http.match('/api/site-address')) request.flush({ url });
     await settle(this.fixture);
+  }
+
+  /** What the members on the screen ask of the effects, by name (null for no effect). */
+  looks(): Record<string, { heat: number; burning: boolean } | null> {
+    const looks: Record<string, { heat: number; burning: boolean } | null> = {};
+    for (const element of this.fixture.debugElement.queryAll(By.directive(ScreenMember))) {
+      const member = element.componentInstance as ScreenMember;
+      const look = member.look();
+      looks[member.member().name] = look && { heat: look.heat, burning: look.burning };
+    }
+    return looks;
   }
 
   /** The text of the first element matching `selector`, trimmed and with single spaces. */

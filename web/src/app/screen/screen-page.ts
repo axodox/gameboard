@@ -15,6 +15,8 @@ import { serverClock } from '../core/live/server-clock';
 import { ConnectionOverlay } from '../shared/connection-overlay/connection-overlay';
 import { HudStage } from '../shared/hud-stage/hud-stage';
 import { ScreenBreak } from './break/screen-break';
+import { EffectAvatars } from './effects/effect-avatars';
+import { ScreenEffects } from './effects/screen-effects';
 import { EventStart } from './event-start/event-start';
 import { MatchEnd } from './match-end/match-end';
 import { Results } from './results/results';
@@ -39,7 +41,8 @@ const noTeam = '#262D3B';
 /**
  * The big screen of an event (`/screen/:event`), following the event live in the screen view on the scaled HUD
  * stage: the event start before the first match, the scoreboard while a match runs, the break (also a break in the
- * match, and "Starting soon"), the match end and the final results (see `screenOf`). The hot seat sounds need the
+ * match, and "Starting soon"), the match end and the final results (see `screenOf`), between the canvases of the
+ * effects (`ScreenEffects`). The hot seat sounds need the
  * browser's permission: until the page gets a tap, the scoreboard of a hot seat match asks for one over the screen,
  * the other screens with a small button in the bottom right corner (in the margin below their content, which every
  * screen keeps) while a hot seat match is still to come.
@@ -54,10 +57,11 @@ const noTeam = '#262D3B';
     ScreenBreak,
     MatchEnd,
     Results,
+    ScreenEffects,
     NgTemplateOutlet,
     TranslatePipe,
   ],
-  providers: [LiveConnection, ScreenSound],
+  providers: [LiveConnection, ScreenSound, EffectAvatars],
   templateUrl: './screen-page.html',
   styleUrl: './screen-page.css',
   changeDetection: ChangeDetectionStrategy.OnPush,

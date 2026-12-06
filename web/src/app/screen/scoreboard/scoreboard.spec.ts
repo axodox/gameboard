@@ -134,6 +134,11 @@ describe('Scoreboard', () => {
     expect(rings[2]).toContain(', 0 0 0.83');
     expect(panel(0).querySelector('.ring')!.classList.contains('spy')).toBe(false);
     expect(panel(1).querySelector('.ring')!.classList.contains('spy')).toBe(true);
+    // The effects burn the members as hot as they glow
+    const looks = bed.looks();
+    expect(looks['Anna']).toEqual({ heat: 1, burning: true });
+    expect(looks['Bence']).toBeNull();
+    expect(looks['Csaba']!.burning).toBe(true);
   });
 
   it('shows the other roles, and members without one yet', async () => {

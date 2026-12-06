@@ -49,7 +49,12 @@
           </div>
           <div class="members" [style.zoom]="memberZoom()">
             @for (member of team.members; track member.id) {
-              <app-screen-member [member]="member" [color]="team.color" [heat]="0.3" />
+              <app-screen-member
+                [member]="member"
+                [color]="team.color"
+                [heat]="0.3"
+                effect="halo"
+              />
             }
           </div>
         </div>

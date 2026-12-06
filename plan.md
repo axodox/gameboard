@@ -162,9 +162,9 @@ Review and manual test fixes (each covered by unit and end to end tests, then re
 
 ## M9 · Visual effects
 
-- [ ] 9.1 Heat calculation (TypeScript, unit tested).
-- [ ] 9.2 Renderer: WebGPU with WebGL 2 fallback, back and front canvases, particles driven by score events and heat, burning avatars, spy fog.
-- [ ] 9.3 Quality setting and particle budget, 2D fallback.
+- [x] 9.1 Heat calculation (TypeScript, unit tested).
+- [x] 9.2 Renderer: WebGPU with WebGL 2 fallback, back and front canvases, particles driven by score events and heat, burning avatars, spy fog.
+- [x] 9.3 Quality setting and particle budget, 2D fallback.
 
 ## M10 · Admin pages
 
@@ -195,6 +195,7 @@ Review and manual test fixes (each covered by unit and end to end tests, then re
 - [ ] Wi-Fi off on a phone (reconnecting), second phone signing in (signed out).
 - [ ] Finish, reveal, results reopened from the admin page, archive.
 - [ ] Language switching on every page, big screen on 16:9, 21:9 and 4:3.
+- [ ] Effects on the event laptop and display: smooth at high quality during a scoring streak, `?effects=low` and `?renderer=webgl2` / `2d` (or the reduced motion setting) when it stutters.
 - [ ] Desktop: tray, port change, certificate export, export / import, admin PIN reset.
 
 ## Decisions
@@ -296,3 +297,10 @@ Open points decided during the implementation (sensible defaults, change them if
 - **M8 · Break after the last match:** once it ended, the big screen says the final results come next ("Final results" up next) instead of showing the result of the last match again; the match end shows the break which started with the certification as "Break · until 18:30", and an abandoned match as "Match 3 of 4 abandoned".
 - **M8 · Sound button:** "Tap to enable sound" on the screens other than the hot seat scoreboard is a small pill in the bottom right corner, in the bottom margin every screen keeps below its content, so it never covers a star, a name or the agenda. A finger lifted anywhere on a touch screen enables the sound too (a touch only lets a page start audio when it ends).
 - **M8 · QR codes:** drawn as SVG paths with `qrcode-generator` (MIT, no dependencies), medium error correction, so they stay sharp at any scale of the HUD.
+- **M9 · Heat scale:** a typical score is the lower median of the game's positive rule points (10 when there are none: a game of coins and one big objective scores coins most of the time); the reference rate starts at that of 4 typical scores at once, so the first score of a match gives a quarter of the heat; a score of 3 typical ones or more is large (flames onto the screen for 4 s). The burst of a score grows with `1 + log2(size in typical scores)`, up to 80 flames.
+- **M9 · Effects on every big screen, not only the scoreboard:** the event start has haloed avatars and a few drifting embers, the break embers, the match end the winner's side hot (both warm on a draw, cold when abandoned) with the stars burning, the results the winner's side hot and its members burning once revealed. Bursts are only shown on the scoreboard, for score events at most 10 s old (a screen opened during a match does not burst the whole log).
+- **M9 · Settings by address:** `?effects=high|low|off` is kept on the device (high by default, low when it asks for reduced motion); `?renderer=webgpu|webgl2|2d` picks the kind tried first for the page. There is no settings screen: the big screen has no controls.
+- **M9 · Budgets:** live particles per layer (back + front) are capped at 20,000 + 6,000 with WebGPU, 12,000 + 4,000 with WebGL 2 and 1,500 on the 2D canvas, a quarter to a half of that at low quality (which also spawns half the particles and draws at 0.6 px per CSS px). An adaptive budget spawns fewer particles (down to a quarter) while the frames are 40 % slower than the best for 2 s, and more again after 5 smooth seconds. 64 halo slots are kept on the front layer (more avatars get no halo).
+- **M9 · 2D fallback:** only the back layer (stream, bursts, ash); no avatar effects or flame tongues in front.
+- **M9 · Deviations from the design:** WebGL 2 simulates with transform feedback instead of texture ping-pong; the teams' background glow stays the CSS gradient of the screens rather than being drawn on the back canvas. When the GPU or WebGL context is lost the next renderer takes over.
+- **M9 · Headline glow:** the big headlines of the match end and the results get padding (with a negative margin) so their glowing text shadow is not clipped into a visible box by their overflow.

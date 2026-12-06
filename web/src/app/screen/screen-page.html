@@ -1,4 +1,5 @@
 <app-hud-stage [style.background]="background()">
+  <app-screen-effects [view]="live.view()" [kind]="kind()" />
   @if (live.view(); as view) {
     @switch (kind()) {
       @case ('start') {

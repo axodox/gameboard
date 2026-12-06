@@ -1,14 +1,24 @@
-import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  DestroyRef,
+  ElementRef,
+  inject,
+  input,
+  viewChild,
+} from '@angular/core';
 import { MemberView } from '../core/api/models';
 import { lighten, withAlpha } from '../core/color/color';
 import { SignedPipe } from '../core/i18n/pipes';
 import { initial } from '../shared/avatar/avatar';
+import { AvatarEffect, AvatarLook, EffectAvatars } from './effects/effect-avatars';
 
 /**
  * A member on the big screen, sized in rem so it scales with the HUD: the round picture (photo or initial) in a pale
  * ring of the team color with a glow, the score of the match in a small pill overlapping the bottom of the ring
- * (only above zero), the name, and on the scoreboard the role tags ("Playing → spy"). The flames, embers and spy fog
- * are drawn by the effects renderer.
+ * (only above zero), the name, and on the scoreboard the role tags ("Playing → spy"). The halo, the flames and the
+ * spy fog (`effect`) are drawn by the effects of the screen, which follow the ring (`EffectAvatars`).
  */
 @Component({
   selector: 'app-screen-member',
@@ -17,6 +27,7 @@ import { initial } from '../shared/avatar/avatar';
   template: `
     <div class="picture">
       <span
+        #avatar
         class="ring num"
         [class.spy]="spy()"
         [style.border-color]="ring()"
@@ -142,8 +153,26 @@ export class ScreenMember {
   readonly tag = input('');
   readonly nextTag = input('');
   readonly tagColor = input('var(--text-3)');
+  /** How the effects show the avatar (a member switched off gets none). */
+  readonly effect = input<AvatarEffect>('none');
+
+  private readonly ringElement = viewChild.required<ElementRef<HTMLElement>>('avatar');
+
+  /** What the effects draw around the ring, null for nothing. */
+  readonly look = computed<AvatarLook | null>(() => {
+    const member = this.member();
+    if (this.effect() === 'none' || !member.isActive) return null;
+    return {
+      key: member.id,
+      color: this.color(),
+      heat: Math.min(1, Math.max(0, this.heat())),
+      burning: this.effect() === 'burn',
+      spy: this.spy(),
+    };
+  });
 
   protected readonly letter = computed(() => initial(this.member().name));
+
   protected readonly ring = computed(() => {
     if (!this.member().isActive) return 'var(--line)';
     if (this.playing()) return '#FFF4E8';
@@ -161,4 +190,12 @@ export class ScreenMember {
   });
   protected readonly pillBorder = computed(() => withAlpha(this.color(), 0.7));
   protected readonly pillColor = computed(() => lighten(this.color(), 0.25));
+
+  constructor() {
+    const remove = inject(EffectAvatars).add({
+      ring: () => this.ringElement().nativeElement,
+      look: this.look,
+    });
+    inject(DestroyRef).onDestroy(remove);
+  }
 }

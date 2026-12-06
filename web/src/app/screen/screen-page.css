@@ -1,3 +1,17 @@
+/* The screens lie between the canvases of the effects (behind: 0, in front: 2), the sound prompt above them all */
+app-event-start,
+app-scoreboard,
+app-screen-break,
+app-match-end,
+app-results {
+  position: relative;
+  z-index: 1;
+}
+.sound-backdrop,
+.sound-button {
+  z-index: 3;
+}
+
 /* "Tap to enable sound": the browser plays the hot seat sounds only after a tap or a click on the page */
 .sound-backdrop {
   position: absolute;

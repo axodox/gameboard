@@ -141,6 +141,8 @@ describe('MatchEnd', () => {
     expect(bed.texts('.stars > .label')).toEqual(['Team Orange · stars of the match']);
     expect(bed.texts('.stars .name')).toEqual(['Bence', 'Anna']);
     expect(bed.texts('.stars .pill')).toEqual(['+40', '+10']);
+    // The stars burn, but the one switched off
+    expect(bed.looks()).toEqual({ Bence: null, Anna: { heat: expect.any(Number), burning: true } });
   });
 
   it('leaves out members without a line in the match', async () => {

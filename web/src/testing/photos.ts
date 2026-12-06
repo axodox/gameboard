@@ -36,10 +36,14 @@ export function stubPhotoApis(): PhotoApis {
   URL.revokeObjectURL = (url: string) => apis.revoked.push(url);
   HTMLImageElement.prototype.decode = () =>
     apis.failDecode ? Promise.reject(new Error('not an image')) : Promise.resolve();
-  vi.spyOn(HTMLImageElement.prototype, 'naturalWidth', 'get').mockImplementation(() => apis.size.width);
-  vi.spyOn(HTMLImageElement.prototype, 'naturalHeight', 'get').mockImplementation(() => apis.size.height);
+  vi.spyOn(HTMLImageElement.prototype, 'naturalWidth', 'get').mockImplementation(
+    () => apis.size.width,
+  );
+  vi.spyOn(HTMLImageElement.prototype, 'naturalHeight', 'get').mockImplementation(
+    () => apis.size.height,
+  );
   vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(
-    () => ({ drawImage: (...args: unknown[]) => apis.drawn.push(args) }) as unknown as CanvasRenderingContext2D,
+    () => ({ drawImage: (...args: unknown[]) => apis.drawn.push(args) }) as never,
   );
   vi.spyOn(HTMLCanvasElement.prototype, 'toDataURL').mockImplementation(
     (type?: string, quality?: unknown) => `data:${type};q=${String(quality)}`,

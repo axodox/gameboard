@@ -50,8 +50,10 @@ h1 {
 }
 /* One line: a long team name gets a smaller font (see headlineSize) */
 h2 {
-  max-width: 100%;
-  margin: 0;
+  /* Room for the glow of the text, which the overflow would otherwise cut off in a visible box */
+  max-width: calc(100% + 6rem);
+  margin: -3rem;
+  padding: 3rem;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;

@@ -28,8 +28,12 @@ async function contentBoxes(page: Page, within = 'app-hud-stage') {
     [...root.querySelectorAll('*')]
       .filter(
         (element) =>
-          element.children.length === 0 ||
-          [...element.childNodes].some((node) => node.nodeType === 3 && node.textContent!.trim()),
+          // The effects' canvases cover the whole stage, they are not content
+          element.tagName !== 'CANVAS' &&
+          (element.children.length === 0 ||
+            [...element.childNodes].some(
+              (node) => node.nodeType === 3 && node.textContent!.trim(),
+            )),
       )
       .map((element) => ({ element, box: element.getBoundingClientRect() }))
       .filter(({ box }) => box.width > 0 && box.height > 0)
