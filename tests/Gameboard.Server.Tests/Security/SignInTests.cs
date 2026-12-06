@@ -204,6 +204,105 @@ public sealed class SignInTests : IAsyncLifetime
         server.Client().TokenAsync(url, new { pin, deviceId });
 
     [Fact]
+    public async Task Setting_the_pin_again_from_the_same_phone_keeps_its_session()
+    {
+        var admin = await AdminTokenAsync();
+        var phone = Guid.NewGuid();
+        var other = Guid.NewGuid();
+
+        // A double tap on "Set PIN", then a retry after a lost answer: every answer is the session of the phone
+        var taps = await Task.WhenAll(PostTokenAsync($"{Referee}/pin", "999999", phone), PostTokenAsync($"{Referee}/pin", "999999", phone));
+        var retry = await PostTokenAsync($"{Referee}/pin", "999999", phone);
+        foreach (var token in taps.Append(retry))
+            Assert.Equal(HttpStatusCode.NoContent, (await server.Client(token).GetAsync($"{Referee}/session")).StatusCode);
+        Assert.True(Pin.Verify("999999", server.Store.Events.Find(ev.Id)!.RefereePinHash));
+
+        // Not for another phone, another PIN, or a phone without a device id
+        await server.Client().PostAsJsonAsync($"{Referee}/pin", new { pin = "999999", deviceId = other }).ProblemAsync(HttpStatusCode.BadRequest, "pin.alreadySet");
+        await server.Client().PostAsJsonAsync($"{Referee}/pin", new { pin = "888888", deviceId = phone }).ProblemAsync(HttpStatusCode.BadRequest, "pin.alreadySet");
+        await server.Client().PostAsJsonAsync($"{Referee}/pin", new { pin = "999999" }).ProblemAsync(HttpStatusCode.BadRequest, "pin.alreadySet");
+
+        // Once another phone signed in, the first one has to sign in like any other
+        await PostTokenAsync($"{Referee}/sign-in", "999999", other);
+        await server.Client().PostAsJsonAsync($"{Referee}/pin", new { pin = "999999", deviceId = phone }).ProblemAsync(HttpStatusCode.BadRequest, "pin.alreadySet");
+
+        // A team whose PIN came with it, which no phone signed in to yet
+        await server.Client().PostAsJsonAsync($"{TeamUrl(Blue)}/pin", new { pin = "222222", deviceId = phone }).ProblemAsync(HttpStatusCode.BadRequest, "pin.alreadySet");
+
+        // The same for a team setting its new PIN after a reset
+        await server.Client(admin).DeleteAsync($"/api/admin/events/{ev.Id}/teams/{Orange.Id}/pin");
+        await PostTokenAsync($"{TeamUrl(Orange)}/pin", "123456", phone);
+        var again = await PostTokenAsync($"{TeamUrl(Orange)}/pin", "123456", phone);
+        Assert.Equal(Orange.Id, (await server.Client(again).GetFromJsonAsync<JsonElement>(TeamSession)).GetProperty("teamId").GetGuid());
+    }
+
+    /// <summary>Holds the event's lock with a long command until the returned function is called, which ends it after <paramref name="change"/>.</summary>
+    private async Task<Func<Task>> HoldEventAsync(Action<GameEvent>? change = null)
+    {
+        var entered = new TaskCompletionSource();
+        var release = new TaskCompletionSource();
+        var command = Task.Run(() => server.UpdateEventAsync(ev.Id, e =>
+        {
+            entered.SetResult();
+            release.Task.Wait();
+            change?.Invoke(e);
+            return true;
+        }));
+        await entered.Task;
+        return async () =>
+        {
+            release.SetResult();
+            await command;
+        };
+    }
+
+    [Fact]
+    public async Task Wrong_pins_are_checked_without_holding_up_the_event()
+    {
+        var release = await HoldEventAsync();
+
+        // The event is busy with another command, the wrong PIN is answered anyway
+        var wrong = server.Client().PostAsJsonAsync($"{TeamUrl(Orange)}/sign-in", new { pin = "000000" });
+        await wrong.WaitAsync(TimeSpan.FromSeconds(10)).ProblemAsync(HttpStatusCode.BadRequest, "pin.wrong");
+
+        await release();
+    }
+
+    [Fact]
+    public async Task Sign_ins_waiting_for_others_being_checked_retry_shortly_instead_of_a_lockout()
+    {
+        var sessions = server.Service<SessionService>();
+        var release = await HoldEventAsync();
+
+        // Five phones with the right PIN at once: their PINs are checked, and they wait for the event
+        var phones = Enumerable.Range(0, PinAttempts.MaxAttempts).Select(_ => sessions.SignInTeamAsync(ev.Id, Orange.Id, OrangePin, Guid.NewGuid())).ToList();
+
+        // A sixth one is told to try again in a second, not that there were too many wrong PINs
+        var busy = await server.Client().PostAsJsonAsync($"{TeamUrl(Orange)}/sign-in", new { pin = OrangePin });
+        Assert.Equal(1, (await busy.ProblemAsync(HttpStatusCode.TooManyRequests, "pin.busy")).GetProperty("retryAfterSeconds").GetInt32());
+        Assert.Equal(TimeSpan.FromSeconds(1), busy.Headers.RetryAfter!.Delta);
+
+        await release();
+        Assert.All(await Task.WhenAll(phones), result => Assert.NotNull(result.Token));
+        await server.Client().TokenAsync($"{TeamUrl(Orange)}/sign-in", OrangePin);
+    }
+
+    [Fact]
+    public async Task A_pin_changed_while_a_sign_in_waits_for_the_event_makes_it_wrong()
+    {
+        // The organizer reset the PIN and a phone set a new one, while the old PIN was being checked
+        var release = await HoldEventAsync(e => e.Team(Orange.Id).PinHash = Pin.Hash("123456"));
+        var signIn = server.Service<SessionService>().SignInTeamAsync(ev.Id, Orange.Id, OrangePin, Guid.NewGuid());
+
+        await release();
+
+        var result = await signIn;
+        Assert.Null(result.Token);
+        Assert.Equal(PinAttempts.MaxAttempts - 1, result.AttemptsLeft);
+        Assert.Null(server.Store.Events.Find(ev.Id)!.Team(Orange.Id).SessionId);
+    }
+
+    [Fact]
     public async Task The_organizer_resets_the_referee_pin_and_the_next_phone_sets_a_new_one()
     {
         var admin = await AdminTokenAsync();

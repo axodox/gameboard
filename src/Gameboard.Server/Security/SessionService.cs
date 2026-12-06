@@ -7,8 +7,8 @@ using Gameboard.Server.Storage;
 
 namespace Gameboard.Server.Security;
 
-/// <summary>The outcome of a PIN sign in: a token, or the wrong PIN with the attempts left, or a lockout.</summary>
-public sealed record SignInResult(string? Token, int AttemptsLeft = 0, TimeSpan? RetryAfter = null);
+/// <summary>The outcome of a PIN sign in: a token, or the wrong PIN with the attempts left, or a wait (a lockout, or other attempts being checked).</summary>
+public sealed record SignInResult(string? Token, int AttemptsLeft = 0, PinWait? Wait = null);
 
 /// <summary>
 /// The PINs and sessions of the admin, the referee and the teams.
@@ -67,12 +67,12 @@ public sealed class SessionService(DataStore store, EventService events, Session
     public bool IsTeamPinSet(Guid eventId, Guid teamId) => events.Get(eventId).Team(teamId).PinHash is not null;
 
     /// <summary>The first phone opening the referee link (or the first after a reset) sets the PIN and becomes the referee.</summary>
-    /// <param name="deviceId">See <see cref="StartSession"/>.</param>
+    /// <param name="deviceId">See <see cref="StartSession"/>. The phone holding the session may send its PIN again (a double tap, a retry after a lost answer) and gets its session back.</param>
     /// <exception cref="DomainException"><c>pin.invalid</c>, <c>pin.alreadySet</c>, <c>event.notFound</c>.</exception>
     public Task<string> SetRefereePinAsync(Guid eventId, string? pin, Guid? deviceId = null) => SetPinAsync(eventId, teamId: null, pin, deviceId);
 
     /// <summary>After a reset, the next phone picking the team sets its new PIN.</summary>
-    /// <param name="deviceId">See <see cref="StartSession"/>.</param>
+    /// <param name="deviceId">See <see cref="SetRefereePinAsync"/>.</param>
     /// <exception cref="DomainException"><c>pin.invalid</c>, <c>pin.alreadySet</c>, <c>event.notFound</c>, <c>team.notFound</c>.</exception>
     public Task<string> SetTeamPinAsync(Guid eventId, Guid teamId, string? pin, Guid? deviceId = null) => SetPinAsync(eventId, teamId, pin, deviceId);
 
@@ -124,9 +124,16 @@ public sealed class SessionService(DataStore store, EventService events, Session
         var token = await events.UpdateAsync(eventId, ev =>
         {
             var seat = Seat.Of(ev, teamId);
-            if (seat.PinHash is not null) throw AlreadySet();
-            seat.PinHash = hash;
-            return Start(ev, seat, deviceId);
+            if (seat.PinHash is null)
+            {
+                seat.PinHash = hash;
+                return Start(ev, seat, deviceId);
+            }
+
+            // The phone holding the session sent its PIN again: it keeps its session. Only that phone knows its device
+            // id (the session id), so no other phone can use this to try PINs past the attempt limit.
+            if (deviceId is { } device && seat.SessionId == device && Pin.Verify(pin, seat.PinHash)) return Start(ev, seat, device);
+            throw AlreadySet();
         });
         attempts.Clear(AttemptKey(eventId, teamId));
         return token;
@@ -134,20 +141,24 @@ public sealed class SessionService(DataStore store, EventService events, Session
 
     private Task<SignInResult> SignInAsync(Guid eventId, Guid? teamId, string? pin, Guid? deviceId)
     {
-        if (Seat.Of(events.Get(eventId), teamId).PinHash is null) throw NotSet();
+        var hash = Seat.Of(events.Get(eventId), teamId).PinHash ?? throw NotSet();
 
-        // A reset meanwhile leaves no hash, so the PIN does not match
-        return SignInAsync(AttemptKey(eventId, teamId), () => events.UpdateAsync(eventId, ev =>
-        {
-            var seat = Seat.Of(ev, teamId);
-            return Pin.Verify(pin, seat.PinHash) ? Start(ev, seat, deviceId) : null;
-        }));
+        // The PIN check (PBKDF2, tens of milliseconds) runs outside the event's lock, so sign ins, wrong PINs above all,
+        // do not hold up the commands of the event. Under the lock the PIN must still be the one checked: a reset
+        // meanwhile (with a new PIN or none) makes the old PIN wrong.
+        return SignInAsync(AttemptKey(eventId, teamId), async () => Pin.Verify(pin, hash)
+            ? await events.UpdateAsync(eventId, ev =>
+            {
+                var seat = Seat.Of(ev, teamId);
+                return seat.PinHash == hash ? Start(ev, seat, deviceId) : null;
+            })
+            : null);
     }
 
     /// <summary>Counts the attempt, runs <paramref name="signIn"/> (a token, or null for a wrong PIN) and ends the attempt.</summary>
     private async Task<SignInResult> SignInAsync(string attemptKey, Func<Task<string?>> signIn)
     {
-        if (attempts.Begin(attemptKey) is { } wait) return new SignInResult(null, RetryAfter: wait);
+        if (attempts.Begin(attemptKey) is { } wait) return new SignInResult(null, Wait: wait);
 
         string? token = null;
         int left;
@@ -162,7 +173,7 @@ public sealed class SessionService(DataStore store, EventService events, Session
         }
         return token is not null ? new SignInResult(token)
             : left > 0 ? new SignInResult(null, left)
-            : new SignInResult(null, RetryAfter: PinAttempts.Lockout);
+            : new SignInResult(null, Wait: new PinWait(PinAttempts.Lockout, Busy: false));
     }
 
     private async Task ResetPinAsync(Guid eventId, Guid? teamId)

@@ -23,6 +23,8 @@ app.Logger.LogInformation("Data folder: {Folder}", store.Folder);
 await app.InitializeSecurityAsync();
 
 app.UseExceptionHandler();
+// Error answers without a body (an unknown address, an unsupported content type) become problems too
+app.UseStatusCodePages();
 app.UseAuthentication();
 app.UseAuthorization();
 

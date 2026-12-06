@@ -34,7 +34,8 @@ public sealed class SessionTokens(DataStore store)
         DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull
     };
 
-    private byte[] key = [];
+    /// <summary>Null until <see cref="InitializeAsync"/>: signing with an empty key would make tokens anyone can forge.</summary>
+    private byte[]? key;
 
     /// <summary>Reads the key from the settings. Creates it if there is none, or if it was damaged (signing everyone out).</summary>
     public async Task InitializeAsync()
@@ -48,6 +49,7 @@ public sealed class SessionTokens(DataStore store)
         key = stored;
     }
 
+    /// <exception cref="InvalidOperationException"><see cref="InitializeAsync"/> has not run yet.</exception>
     public string Create(Session session)
     {
         var payload = JsonSerializer.SerializeToUtf8Bytes(session, Json);
@@ -55,6 +57,7 @@ public sealed class SessionTokens(DataStore store)
     }
 
     /// <summary>The session of a token signed with the key, null for anything else.</summary>
+    /// <exception cref="InvalidOperationException"><see cref="InitializeAsync"/> has not run yet.</exception>
     public Session? Read(string token)
     {
         if (token.Split('.') is not [var payloadText, var signatureText]
@@ -69,5 +72,6 @@ public sealed class SessionTokens(DataStore store)
         return JsonSerializer.Deserialize<Session>(payload, Json)!;
     }
 
-    private byte[] Sign(byte[] payload) => HMACSHA256.HashData(key, payload);
+    private byte[] Sign(byte[] payload) =>
+        HMACSHA256.HashData(key ?? throw new InvalidOperationException("The session key is not loaded yet: initialize the security services first."), payload);
 }

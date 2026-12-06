@@ -6,6 +6,7 @@ using Gameboard.Domain.Events;
 using Gameboard.Server.Events;
 using Gameboard.Server.Security;
 using Gameboard.Server.Storage;
+using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
@@ -18,12 +19,14 @@ public sealed class GameboardServer : IAsyncDisposable
 {
     private readonly TempFolder temp;
 
-    public GameboardServer(TempFolder temp, FakeTimeProvider? time = null)
+    /// <param name="environment">The hosting environment, Development unless given.</param>
+    public GameboardServer(TempFolder temp, FakeTimeProvider? time = null, string? environment = null)
     {
         this.temp = temp;
         Time = time ?? new FakeTimeProvider(Sample.T0);
         Factory = new WebApplicationFactory<Program>().WithWebHostBuilder(host =>
         {
+            if (environment is not null) host.UseEnvironment(environment);
             host.UseSetting("Storage:DataFolder", temp.Data);
             host.ConfigureTestServices(services =>
             {

@@ -3,13 +3,15 @@ using System.Net.NetworkInformation;
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 using Gameboard.Server.Storage;
+using Microsoft.AspNetCore.Connections;
 
 namespace Gameboard.Server.Security;
 
 /// <summary>
 /// The HTTPS certificates. A long lived self-signed root (<c>certificates/root.pfx</c> in the data folder, created on
-/// the first start and part of the export) signs a server certificate created at each start for the current names and
-/// addresses of the machine. The phones install (trust) the root once.
+/// the first start and part of the export) signs a server certificate for the current names and addresses of the
+/// machine, created when the first connection comes in and again whenever a connection comes in on an address it does
+/// not cover (an address the machine got later). The phones install (trust) the root once.
 /// </summary>
 /// <remarks>
 /// The server certificate follows the rules of the phones (iOS, Android): RSA 2048, SHA-256, the names in the subject
@@ -25,30 +27,82 @@ public sealed class CertificateAuthority(DataStore store, TimeProvider time, ILo
     /// <summary>Certificates start to be valid a day early, so a phone whose clock is a bit behind accepts them.</summary>
     private static readonly TimeSpan ClockSkew = TimeSpan.FromDays(1);
 
-    /// <summary>The host names the server certificate is valid for.</summary>
-    public static IReadOnlyList<string> DnsNames { get; } = ["localhost", Environment.MachineName];
+    /// <summary>The host names the server certificate is valid for (see <see cref="DnsNamesOf"/>), from the current settings of the machine.</summary>
+    public static IReadOnlyList<string> DnsNames()
+    {
+        var machine = IPGlobalProperties.GetIPGlobalProperties();
+        var suffixes = UpNetworks().Select(network => network.GetIPProperties().DnsSuffix).Prepend(machine.DomainName);
+        return DnsNamesOf(Environment.MachineName, machine.HostName, suffixes);
+    }
+
+    /// <summary>
+    /// <c>localhost</c>, the machine name (on Windows the NetBIOS name, cut to 15 characters), the full host name, its
+    /// mDNS name (<c>host.local</c>, which iOS and Android resolve) and the host name with each DNS suffix (the primary
+    /// one of a domain, those of the networks such as <c>lan</c> from DHCP), without duplicates.
+    /// </summary>
+    internal static IReadOnlyList<string> DnsNamesOf(string machineName, string hostName, IEnumerable<string> suffixes) =>
+        new[] { "localhost", machineName, hostName, $"{hostName}.local" }
+            .Concat(suffixes.Select(suffix => suffix.Trim('.')).Where(suffix => suffix.Length > 0).Select(suffix => $"{hostName}.{suffix}"))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
 
     /// <summary>The addresses the server certificate is valid for: every address the machine has now, and loopback.</summary>
     public static IEnumerable<IPAddress> Addresses() =>
-        NetworkInterface.GetAllNetworkInterfaces()
-            .Where(network => network.OperationalStatus == OperationalStatus.Up)
+        UpNetworks()
             .SelectMany(network => network.GetIPProperties().UnicastAddresses.Select(unicast => unicast.Address))
             .Append(IPAddress.Loopback)
             .Append(IPAddress.IPv6Loopback)
+            .Select(Normalize)
             .Distinct();
+
+    /// <summary>
+    /// The address as a certificate holds it: without the IPv6 scope (link-local addresses), and IPv4 for an IPv4
+    /// address mapped to IPv6 (how a dual-mode socket sees IPv4 connections).
+    /// </summary>
+    internal static IPAddress Normalize(IPAddress address) =>
+        address.IsIPv4MappedToIPv6 ? address.MapToIPv4() : new IPAddress(address.GetAddressBytes());
+
+    private static IEnumerable<NetworkInterface> UpNetworks() =>
+        NetworkInterface.GetAllNetworkInterfaces().Where(network => network.OperationalStatus == OperationalStatus.Up);
 
     private readonly Lock serverGate = new();
     private X509Certificate2? server;
+    private HashSet<IPAddress> serverAddresses = [];
+
+    /// <summary>Certificates replaced by a newer one: connections may still use them, so they are disposed at the end.</summary>
+    private readonly List<X509Certificate2> replaced = [];
 
     /// <summary>The root with its private key (set by <see cref="InitializeAsync"/>).</summary>
     public X509Certificate2 Root { get; private set; } = null!;
 
-    /// <summary>The certificate of the website, created on first use (once, even if connections come in at once), signed by <see cref="Root"/>.</summary>
-    public X509Certificate2 ServerCertificate
+    /// <summary>The current certificate of the website, signed by <see cref="Root"/> (created if there is none yet).</summary>
+    public X509Certificate2 ServerCertificate => ServerCertificateFor(null);
+
+    /// <summary>Kestrel's certificate selector: the certificate for the local address of the connection.</summary>
+    public X509Certificate2 SelectServerCertificate(ConnectionContext? connection, string? hostName) =>
+        ServerCertificateFor((connection?.LocalEndPoint as IPEndPoint)?.Address);
+
+    /// <summary>
+    /// The certificate for a connection which came in on <paramref name="localAddress"/>: the current one, or a new one
+    /// if it does not cover that address, because the machine got it after the certificate was made (a hotspot turned
+    /// on, another network, a new DHCP lease). Created once, even if connections come in at once.
+    /// </summary>
+    public X509Certificate2 ServerCertificateFor(IPAddress? localAddress)
     {
-        get
+        var address = localAddress is null ? null : Normalize(localAddress);
+        lock (serverGate)
         {
-            lock (serverGate) return server ??= CreateServerCertificate();
+            if (server is not null && (address is null || serverAddresses.Contains(address))) return server;
+            if (server is not null)
+            {
+                logger.LogInformation("A connection came in on {Address}, which the HTTPS certificate does not cover: creating a new one.", address);
+                replaced.Add(server);
+            }
+
+            // The address of the connection is the machine's, even if the network list does not show it (yet)
+            var addresses = address is null ? Addresses() : Addresses().Append(address);
+            serverAddresses = addresses.ToHashSet();
+            return server = CreateServerCertificate(serverAddresses);
         }
     }
 
@@ -73,6 +127,7 @@ public sealed class CertificateAuthority(DataStore store, TimeProvider time, ILo
 
     public void Dispose()
     {
+        foreach (var certificate in replaced) certificate.Dispose();
         server?.Dispose();
         Root?.Dispose();
     }
@@ -111,7 +166,7 @@ public sealed class CertificateAuthority(DataStore store, TimeProvider time, ILo
         return request.CreateSelfSigned(now - ClockSkew, now + RootLifetime);
     }
 
-    private X509Certificate2 CreateServerCertificate()
+    private X509Certificate2 CreateServerCertificate(IReadOnlyCollection<IPAddress> addresses)
     {
         using var key = RSA.Create(2048);
         var name = new X500DistinguishedNameBuilder();
@@ -125,8 +180,8 @@ public sealed class CertificateAuthority(DataStore store, TimeProvider time, ILo
         request.CertificateExtensions.Add(X509AuthorityKeyIdentifierExtension.CreateFromCertificate(Root, includeKeyIdentifier: true, includeIssuerAndSerial: false));
 
         var names = new SubjectAlternativeNameBuilder();
-        foreach (var dnsName in DnsNames) names.AddDnsName(dnsName);
-        var addresses = Addresses().ToList();
+        var dnsNames = DnsNames();
+        foreach (var dnsName in dnsNames) names.AddDnsName(dnsName);
         foreach (var address in addresses) names.AddIpAddress(address);
         request.CertificateExtensions.Add(names.Build());
 
@@ -142,7 +197,7 @@ public sealed class CertificateAuthority(DataStore store, TimeProvider time, ILo
 
         // Loaded from a PFX, so the key is one Windows TLS (SChannel) can use: the in-memory key is not
         var certificate = X509CertificateLoader.LoadPkcs12(withKey.Export(X509ContentType.Pkcs12), null);
-        logger.LogInformation("HTTPS certificate for {Names} and {Addresses}, valid until {Date}.", string.Join(", ", DnsNames), string.Join(", ", addresses), certificate.NotAfter);
+        logger.LogInformation("HTTPS certificate for {Names} and {Addresses}, valid until {Date}.", string.Join(", ", dnsNames), string.Join(", ", addresses), certificate.NotAfter);
         return certificate;
     }
 }

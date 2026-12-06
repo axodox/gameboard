@@ -36,7 +36,7 @@ public sealed class EventService(DataStore store)
             var copy = JsonSerializer.Deserialize<GameEvent>(stored, DomainJson.Options)!;
             var result = command(copy);
 
-            // Commands which change nothing (a wrong PIN, an entry sent twice) do not write the file
+            // Commands which change nothing (a phone signing in again, an entry sent twice) do not write the file
             if (!JsonSerializer.SerializeToUtf8Bytes(copy, DomainJson.Options).AsSpan().SequenceEqual(stored))
                 await store.Events.SaveAsync(copy);
             return result;

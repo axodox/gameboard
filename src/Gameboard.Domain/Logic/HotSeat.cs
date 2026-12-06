@@ -89,7 +89,8 @@ public static class HotSeat
             var then = NextRole.None;
             if (next is not null && eligibleCount > 1)
             {
-                if (next.PlayerId == member.Id && current.PlayerId != member.Id) then = NextRole.Player;
+                // With more than one active member the next hot seat round always has a player
+                if (next.PlayerId!.Value == member.Id && current.PlayerId != member.Id) then = NextRole.Player;
                 // Next spy is only shown when the spy changes
                 else if (next.SpyId == member.Id && current.SpyId != member.Id) then = NextRole.Spy;
             }

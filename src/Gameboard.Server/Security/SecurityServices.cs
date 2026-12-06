@@ -24,8 +24,15 @@ public static class SecurityServices
             .AddPolicy(SessionPolicies.Referee, policy => policy.AddRequirements(new SessionRequirement(SessionRole.Referee)))
             .AddPolicy(SessionPolicies.Team, policy => policy.AddRequirements(new SessionRequirement(SessionRole.Team)));
 
-        services.AddProblemDetails();
-        services.AddExceptionHandler<DomainExceptionHandler>();
+        services.AddProblemDetails(options => options.CustomizeProblemDetails = context =>
+        {
+            // Another content type than JSON is refused before the body is read (an empty 415, see UseStatusCodePages)
+            if (context.ProblemDetails.Status == StatusCodes.Status415UnsupportedMediaType)
+                context.ProblemDetails.Extensions.TryAdd("code", ApiExceptionHandler.InvalidRequest);
+        });
+        services.AddExceptionHandler<ApiExceptionHandler>();
+        // A body which cannot be read becomes a problem with a code in every environment, not an empty 400 (Production) or a 500 (Development)
+        services.Configure<RouteHandlerOptions>(options => options.ThrowOnBadRequest = true);
         return services;
     }
 
@@ -45,11 +52,12 @@ public static class SecurityServices
 
     /// <summary>
     /// HTTPS uses the server certificate signed by the root. Kestrel reads its options before the store is loaded,
-    /// so the certificate is picked when the first connection comes in.
+    /// so the certificate is picked for each connection: it is made when the first one comes in, and made again when
+    /// one comes in on an address it does not cover.
     /// </summary>
     public static void UseGameboardHttps(this IWebHostBuilder host) => host.ConfigureKestrel(options =>
     {
         var authority = options.ApplicationServices.GetRequiredService<CertificateAuthority>();
-        options.ConfigureHttpsDefaults(https => https.ServerCertificateSelector = (_, _) => authority.ServerCertificate);
+        options.ConfigureHttpsDefaults(https => https.ServerCertificateSelector = authority.SelectServerCertificate);
     });
 }

@@ -88,9 +88,6 @@ public sealed class DataStore : IDisposable
     /// <summary>Unlocks the folder.</summary>
     public void Dispose() => folderLock?.Dispose();
 
-    public Task SaveSettingsAsync(AppSettings value) =>
-        files.WriteAsync(PathOf(DataLayout.Settings), StoredJson.Serialize(value), () => settings = value);
-
     /// <summary>
     /// Saves the settings <paramref name="change"/> makes of the current ones. Updates run one at a time, so two of
     /// them (setting the admin PIN in two browsers) cannot both start from the same settings.
@@ -108,6 +105,10 @@ public sealed class DataStore : IDisposable
             settingsGate.Release();
         }
     }
+
+    /// <summary>Writes the settings. Only <see cref="UpdateSettingsAsync"/> (one update at a time) and the first load call it.</summary>
+    private Task SaveSettingsAsync(AppSettings value) =>
+        files.WriteAsync(PathOf(DataLayout.Settings), StoredJson.Serialize(value), () => settings = value);
 
     /// <summary>A file of the <see cref="DataLayout.Certificates"/> folder, null if there is none.</summary>
     public Task<byte[]?> ReadCertificateAsync(string fileName) => files.ReadAsync(PathOf(DataLayout.Certificate(fileName)));

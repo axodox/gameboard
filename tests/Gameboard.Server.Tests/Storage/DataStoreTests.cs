@@ -55,7 +55,7 @@ public sealed class DataStoreTests : IDisposable
     {
         var store = await Start();
         var changed = store.Settings with { Port = 8443, AdminPinHash = "admin-hash", DefaultLanguage = Language.Hu };
-        await store.SaveSettingsAsync(changed);
+        await store.UpdateSettingsAsync(_ => changed);
         Assert.Same(changed, store.Settings);
 
         Assert.Equal(changed, (await Start()).Settings);

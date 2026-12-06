@@ -61,13 +61,25 @@ public sealed class SessionTokensTests : IDisposable
             var (store, tokens) = await LoadAsync();
             using var _ = store;
             token = tokens.Create(new Session(SessionRole.Admin, "stamp"));
-            await store.SaveSettingsAsync(store.Settings with { SessionKey = damaged });
+            await store.UpdateSettingsAsync(settings => settings with { SessionKey = damaged });
         }
 
         var (restarted, again) = await LoadAsync();
         using var __ = restarted;
         Assert.NotEqual(damaged, restarted.Settings.SessionKey);
         Assert.Null(again.Read(token));
+    }
+
+    [Fact]
+    public async Task Tokens_cannot_be_made_or_read_before_the_key_is_loaded()
+    {
+        // An empty key would sign tokens which anyone can make: a host which forgot to initialize fails instead
+        using var store = new DataStore(temp.Data, TimeProvider.System);
+        await store.LoadAsync();
+        var tokens = new SessionTokens(store);
+
+        Assert.Throws<InvalidOperationException>(() => tokens.Create(new Session(SessionRole.Admin, "stamp")));
+        Assert.Throws<InvalidOperationException>(() => tokens.Read("e30.AAAA"));
     }
 
     [Fact]

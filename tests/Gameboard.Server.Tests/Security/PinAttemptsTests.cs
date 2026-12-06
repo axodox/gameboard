@@ -10,6 +10,10 @@ public sealed class PinAttemptsTests
 
     public PinAttemptsTests() => attempts = new PinAttempts(time);
 
+    private static PinWait Locked(TimeSpan retryAfter) => new(retryAfter, Busy: false);
+
+    private static readonly PinWait Busy = new(PinAttempts.BusyWait, Busy: true);
+
     private int Fail(string key = "team")
     {
         Assert.Null(attempts.Begin(key));
@@ -21,9 +25,9 @@ public sealed class PinAttemptsTests
     {
         Assert.Equal([4, 3, 2, 1, 0], Enumerable.Range(0, PinAttempts.MaxAttempts).Select(_ => Fail()));
 
-        Assert.Equal(PinAttempts.Lockout, attempts.Begin("team"));
+        Assert.Equal(Locked(PinAttempts.Lockout), attempts.Begin("team"));
         time.Advance(TimeSpan.FromSeconds(45));
-        Assert.Equal(TimeSpan.FromSeconds(15), attempts.Begin("team"));
+        Assert.Equal(Locked(TimeSpan.FromSeconds(15)), attempts.Begin("team"));
 
         // After the lockout the count starts again
         time.Advance(TimeSpan.FromSeconds(15));
@@ -46,13 +50,27 @@ public sealed class PinAttemptsTests
     {
         for (var i = 0; i < PinAttempts.MaxAttempts; i++) Assert.Null(attempts.Begin("team"));
 
-        Assert.Equal(PinAttempts.Lockout, attempts.Begin("team"));
+        // Not a lockout: the attempts being checked may be right, so the next one only waits a moment
+        Assert.Equal(Busy, attempts.Begin("team"));
         Assert.Null(attempts.Begin("referee"));
 
         // The burst was wrong: the last failure starts the lockout
         for (var i = 0; i < PinAttempts.MaxAttempts - 1; i++) attempts.End("team", succeeded: false);
         Assert.Equal(0, attempts.End("team", succeeded: false));
-        Assert.Equal(PinAttempts.Lockout, attempts.Begin("team"));
+        Assert.Equal(Locked(PinAttempts.Lockout), attempts.Begin("team"));
+    }
+
+    [Fact]
+    public void After_four_wrong_pins_an_attempt_being_checked_makes_the_next_one_wait_a_moment()
+    {
+        for (var i = 0; i < PinAttempts.MaxAttempts - 1; i++) Fail();
+        Assert.Null(attempts.Begin("team"));
+
+        Assert.Equal(Busy, attempts.Begin("team"));
+
+        // The right PIN: the next attempt goes on with the full count
+        Assert.Equal(PinAttempts.MaxAttempts, attempts.End("team", succeeded: true));
+        Assert.Null(attempts.Begin("team"));
     }
 
     [Fact]

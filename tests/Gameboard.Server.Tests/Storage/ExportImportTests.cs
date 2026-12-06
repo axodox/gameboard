@@ -89,7 +89,7 @@ public sealed class ExportImportTests : IDisposable
     private async Task<(DataStore Store, Domain.Events.GameEvent Event)> Filled(string folder)
     {
         var store = await Start(folder);
-        await store.SaveSettingsAsync(store.Settings with { Port = 8443, AdminPinHash = "admin-hash", DefaultLanguage = Language.Hu });
+        await store.UpdateSettingsAsync(settings => settings with { Port = 8443, AdminPinHash = "admin-hash", DefaultLanguage = Language.Hu });
         var game = Sample.Game();
         await store.Games.SaveAsync(game);
         await store.Templates.SaveAsync(Sample.Template(game));

@@ -6,7 +6,9 @@ namespace Gameboard.Server.Security;
 /// </summary>
 /// <remarks>
 /// An attempt is counted when it starts, before the PIN is checked, so many attempts sent at once cannot get past
-/// the limit while the first ones are still being checked. The counts are kept in memory only: a restart clears them.
+/// the limit while the first ones are still being checked. Such an attempt is told to wait <see cref="BusyWait"/>
+/// (<see cref="PinWait.Busy"/>), not locked out: the attempts being checked may well be right. The counts are kept in
+/// memory only: a restart clears them.
 /// </remarks>
 public sealed class PinAttempts(TimeProvider time)
 {
@@ -14,18 +16,21 @@ public sealed class PinAttempts(TimeProvider time)
 
     public static TimeSpan Lockout { get; } = TimeSpan.FromMinutes(1);
 
+    /// <summary>How long an attempt waits for the attempts still being checked (a PIN check takes tens of milliseconds).</summary>
+    public static TimeSpan BusyWait { get; } = TimeSpan.FromSeconds(1);
+
     private readonly Dictionary<string, State> states = [];
 
-    /// <summary>Starts an attempt. Returns null if it may go on, or how long to wait (locked out).</summary>
+    /// <summary>Starts an attempt. Returns null if it may go on, otherwise how long to wait and why.</summary>
     /// <param name="key">What is signed in to (e.g. one team).</param>
-    public TimeSpan? Begin(string key)
+    public PinWait? Begin(string key)
     {
         lock (states)
         {
             var state = StateOf(key);
             var now = time.GetUtcNow();
-            if (state.LockedUntil > now) return state.LockedUntil - now;
-            if (state.Failures + state.Pending >= MaxAttempts) return Lockout; // the last attempts are still being checked
+            if (state.LockedUntil > now) return new PinWait(state.LockedUntil - now, Busy: false);
+            if (state.Failures + state.Pending >= MaxAttempts) return new PinWait(BusyWait, Busy: true);
             state.Pending++;
             return null;
         }
@@ -79,3 +84,9 @@ public sealed class PinAttempts(TimeProvider time)
         public DateTimeOffset LockedUntil { get; set; } = DateTimeOffset.MinValue;
     }
 }
+
+/// <summary>Why a PIN attempt may not start now, and how long to wait.</summary>
+/// <param name="Busy">
+/// True if other attempts are still being checked (try again shortly), false for a lockout after wrong PINs.
+/// </param>
+public sealed record PinWait(TimeSpan RetryAfter, bool Busy);

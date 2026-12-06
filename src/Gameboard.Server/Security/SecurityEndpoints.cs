@@ -23,7 +23,8 @@ public sealed record TeamSessionResponse(Guid TeamId);
 /// </summary>
 /// <remarks>
 /// A wrong PIN is a 400 problem with the code <c>pin.wrong</c> and <c>attemptsLeft</c>; a lockout is a 429 with
-/// <c>pin.locked</c>, <c>retryAfterSeconds</c> and the <c>Retry-After</c> header.
+/// <c>pin.locked</c>, <c>retryAfterSeconds</c> and the <c>Retry-After</c> header, and a sign in which has to wait for
+/// other attempts still being checked is the same with <c>pin.busy</c> (a second or so).
 /// </remarks>
 public static class SecurityEndpoints
 {
@@ -70,11 +71,14 @@ public static class SecurityEndpoints
     private static IResult SignedIn(SignInResult result, HttpContext http)
     {
         if (result.Token is { } token) return Results.Ok(new TokenResponse(token));
-        if (result.RetryAfter is not { } wait)
+        if (result.Wait is not { } wait)
             return ApiProblem.Create(StatusCodes.Status400BadRequest, "pin.wrong", "Wrong PIN.", new Dictionary<string, object?> { ["attemptsLeft"] = result.AttemptsLeft });
 
-        var seconds = (int)Math.Ceiling(wait.TotalSeconds);
+        var seconds = (int)Math.Ceiling(wait.RetryAfter.TotalSeconds);
         http.Response.Headers.RetryAfter = seconds.ToString(CultureInfo.InvariantCulture);
-        return ApiProblem.Create(StatusCodes.Status429TooManyRequests, "pin.locked", "Too many wrong PINs, try again later.", new Dictionary<string, object?> { ["retryAfterSeconds"] = seconds });
+        var extensions = new Dictionary<string, object?> { ["retryAfterSeconds"] = seconds };
+        return wait.Busy
+            ? ApiProblem.Create(StatusCodes.Status429TooManyRequests, "pin.busy", "Another sign in is being checked, try again in a moment.", extensions)
+            : ApiProblem.Create(StatusCodes.Status429TooManyRequests, "pin.locked", "Too many wrong PINs, try again later.", extensions);
     }
 }

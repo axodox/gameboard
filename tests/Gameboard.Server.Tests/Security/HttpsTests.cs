@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.Http.Json;
+using System.Net.NetworkInformation;
 using System.Net.Security;
 using System.Net.Sockets;
 using System.Security.Cryptography.X509Certificates;
@@ -33,7 +34,7 @@ public sealed class HttpsTests : IDisposable
         using (var store = new DataStore(temp.Data, TimeProvider.System))
         {
             await store.LoadAsync();
-            await store.SaveSettingsAsync(store.Settings with { Port = port });
+            await store.UpdateSettingsAsync(settings => settings with { Port = port });
         }
 
         await using var factory = new WebApplicationFactory<Program>().WithWebHostBuilder(host => host.UseSetting("Storage:DataFolder", temp.Data));
@@ -43,25 +44,41 @@ public sealed class HttpsTests : IDisposable
 
         // A phone which installed the root: the chain and the name have to be right
         var errors = new List<SslPolicyErrors>();
-        using var handler = new HttpClientHandler
+        RemoteCertificateValidationCallback validate = (_, certificate, _, policyErrors) =>
         {
-            ServerCertificateCustomValidationCallback = (_, certificate, _, policyErrors) =>
-            {
-                using var chain = new X509Chain();
-                chain.ChainPolicy.TrustMode = X509ChainTrustMode.CustomRootTrust;
-                chain.ChainPolicy.CustomTrustStore.Add(root);
-                chain.ChainPolicy.RevocationMode = X509RevocationMode.NoCheck;
-                errors.Add(policyErrors & ~SslPolicyErrors.RemoteCertificateChainErrors);
-                return chain.Build(certificate!) && (policyErrors & ~SslPolicyErrors.RemoteCertificateChainErrors) == SslPolicyErrors.None;
-            }
+            using var chain = new X509Chain();
+            chain.ChainPolicy.TrustMode = X509ChainTrustMode.CustomRootTrust;
+            chain.ChainPolicy.CustomTrustStore.Add(root);
+            chain.ChainPolicy.RevocationMode = X509RevocationMode.NoCheck;
+            var nameErrors = policyErrors & ~SslPolicyErrors.RemoteCertificateChainErrors;
+            errors.Add(nameErrors);
+            return chain.Build((X509Certificate2)certificate!) && nameErrors == SslPolicyErrors.None;
         };
-        using var phone = new HttpClient(handler);
+        using var phone = new HttpClient(new SocketsHttpHandler { SslOptions = { RemoteCertificateValidationCallback = validate } });
 
-        foreach (var host in (string[])["localhost", "127.0.0.1", "[::1]"])
+        // 127.0.0.2 reaches this machine but is not one of its network addresses: like an address the machine gets
+        // after the start (a hotspot), the first connection on it gets a new certificate, and the others keep working
+        foreach (var host in (string[])["localhost", "127.0.0.1", "[::1]", "127.0.0.2", "localhost"])
         {
             var status = await phone.GetFromJsonAsync<PinStatus>($"https://{host}:{port}/api/admin/pin");
             Assert.False(status!.IsSet);
         }
+
+        // Host names other than localhost, as a phone resolves them (the mDNS name, the full host name), go to this machine
+        using var named = new HttpClient(new SocketsHttpHandler
+        {
+            SslOptions = { RemoteCertificateValidationCallback = validate },
+            ConnectCallback = async (context, cancellation) =>
+            {
+                var socket = new Socket(SocketType.Stream, ProtocolType.Tcp);
+                await socket.ConnectAsync(IPAddress.Loopback, context.DnsEndPoint.Port, cancellation);
+                return new NetworkStream(socket, ownsSocket: true);
+            }
+        });
+        var hostName = IPGlobalProperties.GetIPGlobalProperties().HostName;
+        foreach (var host in (string[])[$"{hostName}.local", hostName, Environment.MachineName])
+            Assert.False((await named.GetFromJsonAsync<PinStatus>($"https://{host}:{port}/api/admin/pin"))!.IsSet);
+
         Assert.All(errors, error => Assert.Equal(SslPolicyErrors.None, error));
 
         // Without the root the connection is refused, and there is no plain HTTP
@@ -76,7 +93,7 @@ public sealed class HttpsTests : IDisposable
     [Fact]
     public async Task Other_exceptions_are_left_to_the_default_error_handling()
     {
-        var handled = await new DomainExceptionHandler().TryHandleAsync(new DefaultHttpContext(), new IOException("disk full"), CancellationToken.None);
+        var handled = await new ApiExceptionHandler().TryHandleAsync(new DefaultHttpContext(), new IOException("disk full"), CancellationToken.None);
 
         Assert.False(handled);
     }

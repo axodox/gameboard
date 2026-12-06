@@ -1,8 +1,11 @@
 using System.Net;
+using System.Net.NetworkInformation;
+using System.Net.Sockets;
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 using Gameboard.Server.Security;
 using Gameboard.Server.Storage;
+using Microsoft.AspNetCore.Connections;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Time.Testing;
 
@@ -81,7 +84,8 @@ public sealed class CertificateAuthorityTests : IDisposable
         Assert.Equal("1.3.6.1.5.5.7.3.1", Assert.Single(server.Extensions.OfType<X509EnhancedKeyUsageExtension>().Single().EnhancedKeyUsages.Cast<Oid>()).Value);
 
         var names = server.Extensions.OfType<X509SubjectAlternativeNameExtension>().Single();
-        Assert.Equal(["localhost", Environment.MachineName], names.EnumerateDnsNames());
+        Assert.Equal(CertificateAuthority.DnsNames(), names.EnumerateDnsNames());
+        Assert.Contains($"{IPGlobalProperties.GetIPGlobalProperties().HostName}.local", names.EnumerateDnsNames(), StringComparer.OrdinalIgnoreCase);
         var addresses = names.EnumerateIPAddresses().ToList();
         Assert.Contains(IPAddress.Loopback, addresses);
         Assert.Contains(IPAddress.IPv6Loopback, addresses);
@@ -91,6 +95,65 @@ public sealed class CertificateAuthorityTests : IDisposable
         Assert.True(root.Extensions.OfType<X509BasicConstraintsExtension>().Single().CertificateAuthority);
         Assert.Contains($"Gameboard root ({Environment.MachineName})", root.Subject);
         Assert.True(root.NotAfter >= Sample.T0.AddYears(19).UtcDateTime);
+    }
+
+    [Fact]
+    public void The_names_cover_the_full_host_name_its_mdns_name_and_the_dns_suffixes()
+    {
+        // Windows cuts the machine name to 15 characters; phones use the full name, mDNS (.local) or a DHCP suffix
+        var names = CertificateAuthority.DnsNamesOf("CONFERENCE-ROOM", "conference-room-laptop", ["corp.example.com", "", "lan.", "LAN", "local"]);
+
+        Assert.Equal(
+            ["localhost", "CONFERENCE-ROOM", "conference-room-laptop", "conference-room-laptop.local", "conference-room-laptop.corp.example.com", "conference-room-laptop.lan"],
+            names);
+        Assert.Equal(["localhost", "PC", "pc.local"], CertificateAuthority.DnsNamesOf("PC", "pc", []));
+    }
+
+    private static List<IPAddress> AddressesOf(X509Certificate2 certificate) =>
+        certificate.Extensions.OfType<X509SubjectAlternativeNameExtension>().Single().EnumerateIPAddresses().ToList();
+
+    [Fact]
+    public async Task A_connection_on_an_address_the_certificate_does_not_cover_gets_a_new_one()
+    {
+        var authority = await LoadAsync(Sample.T0);
+        var first = authority.ServerCertificateFor(IPAddress.Loopback);
+        Assert.Same(first, authority.ServerCertificate);
+        Assert.Same(first, authority.ServerCertificateFor(IPAddress.Parse("::ffff:127.0.0.1"))); // IPv4 on a dual-mode socket
+
+        // The machine got a new address (a hotspot turned on, another network): a phone connects to it
+        var hotspot = IPAddress.Parse("192.0.2.10");
+        Assert.DoesNotContain(hotspot, AddressesOf(first));
+        var renewed = authority.ServerCertificateFor(hotspot);
+
+        Assert.NotSame(first, renewed);
+        Assert.Contains(hotspot, AddressesOf(renewed));
+        Assert.Contains(IPAddress.Loopback, AddressesOf(renewed));
+        Assert.True(Chains(renewed, authority.Root, Sample.T0));
+        Assert.Same(renewed, authority.ServerCertificateFor(hotspot));
+        Assert.Same(renewed, authority.ServerCertificate);
+
+        // A link-local address is the same whatever its scope (the certificate holds the address only)
+        var linkLocal = authority.ServerCertificateFor(IPAddress.Parse("fe80::1234%7"));
+        Assert.Contains(IPAddress.Parse("fe80::1234"), AddressesOf(linkLocal));
+        Assert.Same(linkLocal, authority.ServerCertificateFor(IPAddress.Parse("fe80::1234%9")));
+
+        // The replaced certificates stay usable for the connections which have them
+        Assert.True(first.HasPrivateKey);
+    }
+
+    [Fact]
+    public async Task Kestrel_gets_the_certificate_for_the_local_address_of_the_connection()
+    {
+        var authority = await LoadAsync(Sample.T0);
+        var current = authority.ServerCertificate;
+
+        Assert.Same(current, authority.SelectServerCertificate(null, null));
+        Assert.Same(current, authority.SelectServerCertificate(new DefaultConnectionContext { LocalEndPoint = new UnixDomainSocketEndPoint("gameboard") }, "localhost"));
+        Assert.Same(current, authority.SelectServerCertificate(new DefaultConnectionContext { LocalEndPoint = new IPEndPoint(IPAddress.Loopback, 7100) }, "localhost"));
+
+        var other = authority.SelectServerCertificate(new DefaultConnectionContext { LocalEndPoint = new IPEndPoint(IPAddress.Parse("192.0.2.20"), 7100) }, null);
+        Assert.NotSame(current, other);
+        Assert.Contains(IPAddress.Parse("192.0.2.20"), AddressesOf(other));
     }
 
     [Fact]

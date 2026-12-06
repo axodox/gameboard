@@ -15,14 +15,34 @@ public static class ApiProblem
     }
 }
 
-/// <summary>A rejected command (<see cref="DomainException"/>) becomes a 400 problem with its code, 404 for <c>*.notFound</c>.</summary>
-public sealed class DomainExceptionHandler : IExceptionHandler
+/// <summary>
+/// Turns the errors a client can cause into problems with a code: a rejected command (<see cref="DomainException"/>)
+/// is a 400 with its code (404 for <c>*.notFound</c>), and a request whose body cannot be read (not JSON, wrong types,
+/// missing, another content type) is a <c>request.invalid</c> with the status of <see cref="BadHttpRequestException"/>
+/// (400, or e.g. 415).
+/// </summary>
+/// <remarks>
+/// The endpoints throw <see cref="BadHttpRequestException"/> in every environment (see
+/// <see cref="Security.SecurityServices.AddGameboardSecurity"/>): by default only Development does, and Production
+/// answers with an empty 400.
+/// </remarks>
+public sealed class ApiExceptionHandler : IExceptionHandler
 {
+    public const string InvalidRequest = "request.invalid";
+
     public async ValueTask<bool> TryHandleAsync(HttpContext httpContext, Exception exception, CancellationToken cancellationToken)
     {
-        if (exception is not DomainException rejected) return false;
-        var status = rejected.Code.EndsWith(".notFound", StringComparison.Ordinal) ? StatusCodes.Status404NotFound : StatusCodes.Status400BadRequest;
-        await ApiProblem.Create(status, rejected.Code, rejected.Message).ExecuteAsync(httpContext);
+        var problem = exception switch
+        {
+            DomainException rejected => ApiProblem.Create(
+                rejected.Code.EndsWith(".notFound", StringComparison.Ordinal) ? StatusCodes.Status404NotFound : StatusCodes.Status400BadRequest,
+                rejected.Code,
+                rejected.Message),
+            BadHttpRequestException bad => ApiProblem.Create(bad.StatusCode, InvalidRequest, "The request is not valid."),
+            _ => null
+        };
+        if (problem is null) return false;
+        await problem.ExecuteAsync(httpContext);
         return true;
     }
 }
