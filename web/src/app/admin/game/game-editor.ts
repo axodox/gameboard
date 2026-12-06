@@ -334,7 +334,7 @@ export class GameEditor {
     if (rule.limit)
       flags.push({ text: this.i18n.t('gameEditor.flag.max', { count: rule.limit }), tone: '' });
     if (rule.type === 'streak')
-      flags.push({ text: this.i18n.t('gameEditor.flag.check'), tone: 'yellow' });
+      flags.push({ text: this.i18n.t('gameEditor.flag.automatic'), tone: '' });
     if (!rule.isActive) flags.push({ text: this.i18n.t('gameEditor.flag.removed'), tone: 'pink' });
     return {
       rule,

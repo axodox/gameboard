@@ -289,10 +289,6 @@ input[type='radio'] {
   font-size: 12px;
 }
 
-.chip.yellow {
-  color: var(--yellow);
-}
-
 .chip.pink {
   color: var(--pink);
 }
@@ -371,12 +367,12 @@ input[type='radio'] {
   font-weight: 700;
 }
 
-.warning {
+.info {
   margin: 0;
   padding: 12px 14px;
   border-radius: 12px;
-  background: rgba(255, 210, 122, 0.1);
-  color: var(--yellow);
+  background: var(--line-soft);
+  color: var(--text-2);
   font-size: 14px;
   line-height: 1.5;
 }

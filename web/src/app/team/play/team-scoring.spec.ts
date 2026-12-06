@@ -26,7 +26,7 @@ const streak = rule({
   name: 'Streak',
   type: 'streak',
   points: 5,
-  streak: { action: 'Coins', count: 3, windowSeconds: 30 },
+  streak: { actionId: 'r1', action: 'Coins', count: 3, windowSeconds: 30 },
 });
 const castle = rule({ id: 'o1', name: 'Castle', type: 'objective', points: 200, firstTeamBonus: 100 });
 const finish = rule({ id: 'o2', name: 'Finish', type: 'finish', points: 300 });
@@ -211,8 +211,10 @@ describe('TeamScoring', () => {
   it('says the teams play together without spies, and asks who scored only for per member actions', async () => {
     await create(
       scoringView((match) => {
-        match.game = { ...match.game, hotSeatSeconds: 0, spySwapSeconds: 0, rules: [fell, castle] };
-        match.teams[0].rules = [ruleScore(fell.id), ruleScore(castle.id)];
+        // A streak is not tapped, even when it counts for a member
+        const memberStreak = { ...streak, isPerMember: true };
+        match.game = { ...match.game, hotSeatSeconds: 0, spySwapSeconds: 0, rules: [fell, memberStreak, castle] };
+        match.teams[0].rules = [ruleScore(fell.id), ruleScore(streak.id), ruleScore(castle.id)];
         match.teams[0].members = [];
       }),
     );
@@ -231,13 +233,18 @@ describe('TeamScoring', () => {
     expect(minus('Coins').disabled).toBe(true);
     expect(plus('Coins').getAttribute('aria-label')).toBe('Add one Coins');
 
+    // A streak is counted by the server: its count, without + and −
+    expect(row('Streak').querySelectorAll('button')).toHaveLength(0);
+    expect(count('Streak')).toBe('0');
+    expect(textOf(row('Streak'), '.auto-tag')).toBe('Automatic');
+    expect(row('Streak').querySelector('.auto-tag')!.getAttribute('title')).toBe(
+      'Counted automatically from the actions logged',
+    );
+
     plus('Coins').click();
     await stable();
     expect(count('Coins')).toBe('1');
     expect(textOf(element, '.last')).toBe('Last: Coins → Anna');
-    plus('Streak').click();
-    await stable();
-    expect(textOf(element, '.last')).toBe('Last: Streak → team');
 
     // A double tap at the limit counts once
     plus('Fell off').click();
@@ -249,26 +256,27 @@ describe('TeamScoring', () => {
     expect(textOf(row('Fell off'), '.limit.reached')).toBe('limit reached');
     expect(plus('Fell off').disabled).toBe(true);
 
-    // The score line counts the taps the server has not shown yet, as the rows do: 120 + 10 + 5 − 40
-    expect(textsOf(element, '.score .value')).toEqual(['95', '475']);
-    expect(textsOf(element, '.delta')).toEqual(['−55', '+75']);
+    // The score line counts the taps the server has not shown yet, as the rows do: 120 + 10 − 40
+    expect(textsOf(element, '.score .value')).toEqual(['90', '470']);
+    expect(textsOf(element, '.delta')).toEqual(['−60', '+70']);
 
     minus('Coins').click();
     minus('Coins').click();
     await stable();
     expect(count('Coins')).toBe('0');
     expect(textOf(element, '.last')).toBe('Last: one Coins removed');
-    expect(kinds()).toEqual(['score r1', 'score r3', 'score r2', 'score r2', 'remove r1']);
-    expect(textsOf(element, '.score .value')).toEqual(['85', '465']);
+    expect(kinds()).toEqual(['score r1', 'score r2', 'score r2', 'remove r1']);
+    expect(textsOf(element, '.score .value')).toEqual(['80', '460']);
   });
 
   it('counts what the view reports', async () => {
     await create(
       scoringView((match) => {
-        match.teams[0].rules = rules.map((r) => ruleScore(r.id, { reported: r.id === 'r2' ? 2 : 0 }));
+        match.teams[0].rules = rules.map((r) => ruleScore(r.id, { reported: r.id === 'o1' ? 0 : 2 }));
       }),
     );
     expect(count('Fell off')).toBe('2');
+    expect(count('Streak')).toBe('2');
     expect(plus('Fell off').disabled).toBe(true);
     minus('Fell off').click();
     await stable();
@@ -367,7 +375,7 @@ describe('TeamScoring', () => {
 
     // Taps which come before the screen shows the break do not count
     bed.hubs.last.push('view', { ...paused, version: 500 });
-    plus('Streak').click();
+    plus('Fell off').click();
     minus('Coins').click();
     objective('Castle').querySelector<HTMLButtonElement>('.report')!.click();
     await stable();

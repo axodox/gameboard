@@ -34,15 +34,14 @@ describe('RefereeCertify', () => {
   let i18n: I18n;
   const draftKey = `gameboard.referee.certify.${eventId}`;
 
-  const coins = rule();
-  // A streak (with a limit): the referee sees when it is earned
+  const coins = rule({ limit: 5 });
+  // A streak of coins: counted by the server, it follows the corrections of the coins
   const laps = rule({
     id: 'r6',
     name: 'Laps',
     type: 'streak',
     points: 20,
-    limit: 3,
-    streak: { action: 'Coins collected', count: 3, windowSeconds: 30 },
+    streak: { actionId: 'r1', action: 'Coins collected', count: 3, windowSeconds: 30 },
   });
   const flag = rule({ id: 'r2', name: 'Flag captured', type: 'objective', points: 50 });
   const summit = rule({
@@ -63,14 +62,15 @@ describe('RefereeCertify', () => {
 
   const orangeLines: RuleScoreView[] = [
     ruleScore('r1', { reported: 3, points: 30 }),
-    ruleScore('r6', { reported: 3, points: 60 }),
+    // The three coins make a lap; one coin less, and they make none
+    ruleScore('r6', { reported: 1, points: 20, streakCounts: [1, 0, 0, 0] }),
     ruleScore('r2', { claim: 'approved', points: 50 }),
     ruleScore('r3', { claim: 'approved', points: 50, isFirst: true, bonus: 20 }),
     ruleScore('r4', { claim: 'pending' }),
   ];
   const blueLines: RuleScoreView[] = [
     ruleScore('r1'),
-    ruleScore('r6', { reported: 1, points: 20 }),
+    ruleScore('r6', { streakCounts: [0] }),
     ruleScore('r2', { claim: 'rejected' }),
     ruleScore('r3'),
     ruleScore('r4'),
@@ -106,15 +106,20 @@ describe('RefereeCertify', () => {
       match,
       ...overrides,
     });
-  /** The same coins for both teams: a draw. */
-  const tied = (overrides: Partial<MatchView> = {}) =>
-    endedMatch(
-      [
-        rules.map((r) => ruleScore(r.id, r.id === 'r1' ? { reported: 3, points: 30 } : {})),
-        rules.map((r) => ruleScore(r.id, r.id === 'r1' ? { reported: 3, points: 30 } : {})),
-      ],
-      overrides,
+  /** The same coins for both teams (too slow for a lap): a draw. */
+  const tiedLines = () =>
+    rules.map((r) =>
+      ruleScore(
+        r.id,
+        r.id === 'r1'
+          ? { reported: 3, points: 30 }
+          : r.id === 'r6'
+            ? { streakCounts: [0, 0, 0, 0] }
+            : {},
+      ),
     );
+  const tied = (overrides: Partial<MatchView> = {}) =>
+    endedMatch([tiedLines(), tiedLines()], overrides);
 
   beforeEach(() => {
     bed = new RefereeBed();
@@ -175,12 +180,15 @@ describe('RefereeCertify', () => {
       expect(element.querySelector('[role=tab]')!.getAttribute('aria-selected')).toBe('true');
       expect(textsOf(element, '.action-name')).toEqual(['Coins collected', 'Laps']);
       expect(textsOf(element, '.action-sub')).toEqual([
-        'Reported ×3 · +10 each',
-        'Reported ×3 · +20 each · max 3 · 3 × Coins collected within 30 s',
+        'Reported ×3 · +10 each · max 5',
+        'Formed ×1 · +20 each · 3 × Coins collected within 30 s',
       ]);
-      expect(textsOf(element, '.final')).toEqual(['×3', '×3']);
-      expect(button('One more Laps').disabled).toBe(true);
+      expect(textsOf(element, '.final')).toEqual(['×3', '×1']);
       expect(button('One less Coins collected').disabled).toBe(false);
+      // The streak is not corrected itself
+      const lapsRow = element.querySelectorAll<HTMLElement>('.action')[1];
+      expect(lapsRow.querySelectorAll('button')).toHaveLength(0);
+      expect(textOf(lapsRow, '.auto-tag')).toBe('Automatic');
       expect(textsOf(element, '.objective-name')).toEqual([
         'Flag captured',
         'Summit reached',
@@ -196,9 +204,9 @@ describe('RefereeCertify', () => {
       expect(element.querySelector<HTMLElement>('.objective-status.bonus')!.style.color).toBe(
         'rgb(255, 138, 61)',
       );
-      expect(textOf(element, '.reported')).toBe('190');
-      expect(textOf(element, '.certified')).toBe('190');
-      expect(textOf(element, '.scores')).toBe('190 : 20');
+      expect(textOf(element, '.reported')).toBe('150');
+      expect(textOf(element, '.certified')).toBe('150');
+      expect(textOf(element, '.scores')).toBe('150 : 0');
       expect(textOf(element, '.result-text')).toBe('Team Orange wins');
       expect(element.querySelector('.draw-note')).toBeNull();
       expect(textOf(element, '.stopped')).toBe(
@@ -215,7 +223,7 @@ describe('RefereeCertify', () => {
       element.querySelectorAll<HTMLButtonElement>('[role=tab]')[1].click();
       await settle(fixture);
       expect(element.querySelectorAll('[role=tab]')[1].getAttribute('aria-selected')).toBe('true');
-      expect(textsOf(element, '.final')).toEqual(['×0', '×1']);
+      expect(textsOf(element, '.final')).toEqual(['×0', '×0']);
       expect(button('One less Coins collected').disabled).toBe(true);
       expect(textsOf(element, '.objective-status')).toEqual([
         'Rejected',
@@ -223,31 +231,37 @@ describe('RefereeCertify', () => {
         'Team Orange was first',
         'Not reported',
       ]);
-      expect(textOf(element, '.reported')).toBe('20');
+      expect(textOf(element, '.reported')).toBe('0');
     });
 
     it('corrects the counts, kept on the phone until certified', async () => {
       await create(ended());
       await click('One less Coins collected');
-      expect(textsOf(element, '.final')).toEqual(['×2', '×3']);
-      expect(textOf(element, '.change')).toBe('−1');
+      // The latest coin goes: the lap goes with it
+      expect(textsOf(element, '.final')).toEqual(['×2', '×0']);
+      expect(textsOf(element, '.change')).toEqual(['−1', '−1']);
       expect(element.querySelector<HTMLElement>('.action')!.style.borderColor).toBe(
         'rgb(255, 138, 61)',
       );
-      expect(textOf(element, '.certified')).toBe('180');
-      expect(textOf(element, '.scores')).toBe('180 : 20');
-      await click('One less Laps');
-      expect(textOf(element, '.certified')).toBe('160');
+      expect(textOf(element, '.certified')).toBe('120');
+      expect(textOf(element, '.scores')).toBe('120 : 0');
+      // Coins added by the referee have no time: they make no lap
       await click('One more Coins collected');
-      expect(textsOf(element, '.change')).toEqual(['−1']);
+      await click('One more Coins collected');
+      await click('One more Coins collected');
+      expect(textsOf(element, '.final')).toEqual(['×5', '×1']);
+      expect(button('One more Coins collected').disabled).toBe(true);
+      expect(textOf(element, '.certified')).toBe('170');
+      await click('One less Coins collected');
 
       // A reload keeps the corrections
       fixture.destroy();
       await create();
-      expect(textsOf(element, '.final')).toEqual(['×3', '×2']);
+      expect(textsOf(element, '.final')).toEqual(['×4', '×1']);
+      expect(textsOf(element, '.change')).toEqual(['+1']);
       expect(JSON.parse(localStorage.getItem(draftKey)!)).toEqual({
         itemId: 'i1',
-        adjustments: { [orangeId]: { r1: 0, r6: -1 } },
+        adjustments: { [orangeId]: { r1: 1 } },
       });
     });
 
@@ -257,7 +271,7 @@ describe('RefereeCertify', () => {
         JSON.stringify({ itemId: 'i0', adjustments: { [orangeId]: { r1: 5 } } }),
       );
       await create(ended());
-      expect(textsOf(element, '.final')).toEqual(['×3', '×3']);
+      expect(textsOf(element, '.final')).toEqual(['×3', '×1']);
     });
 
     it('certifies the corrections with the slide, and tries again after a failure', async () => {
@@ -265,8 +279,8 @@ describe('RefereeCertify', () => {
       await click('One less Coins collected');
       element.querySelectorAll<HTMLButtonElement>('[role=tab]')[1].click();
       await settle(fixture);
-      await click('One more Laps');
-      await click('One less Laps');
+      await click('One more Coins collected');
+      await click('One less Coins collected');
 
       await slide();
       await bed.refuse('POST', '/match/certify', 'claims.pending', fixture);
@@ -278,7 +292,7 @@ describe('RefereeCertify', () => {
       const certified = refereeView({
         phase: 'break',
         agenda: [
-          agendaMatch('i1', 1, 'done', { result: matchResult(180, 20) }),
+          agendaMatch('i1', 1, 'done', { result: matchResult(120, 0) }),
           agendaBreak('i2', 'running'),
           agendaMatch('i3', 2, 'next'),
         ],

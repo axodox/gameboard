@@ -89,7 +89,10 @@ export class RefereeCertify {
     });
   });
 
-  /** The counted rules of the selected team: the reported count, the correction and what counts. */
+  /**
+   * The counted rules of the selected team: the reported count, the correction and what counts. A streak is not
+   * corrected itself: it follows the corrections of its action (`automatic`), which the server worked out.
+   */
   protected readonly actionRows = computed(() => {
     const team = this.selected();
     const lines = this.lines(team);
@@ -98,17 +101,21 @@ export class RefereeCertify {
       .game.rules.filter((rule) => !this.isObjective(rule))
       .map((rule) => {
         const reported = lines.get(rule.id)!.reported;
-        const adjustment = changes[rule.id] ?? 0;
-        const final = reported + adjustment;
+        const final = this.finalCount(rule, lines, changes);
+        const adjustment = final - reported;
         const points = this.i18n.signed(rule.points);
+        const automatic = rule.type === 'streak';
         return {
           rule,
           final,
+          automatic,
           adjustment: adjustment ? this.i18n.signed(adjustment) : null,
           sub: withStreak(
-            rule.limit === null
-              ? this.t('certify.reportedLine', { count: reported, points })
-              : this.t('certify.reportedLineMax', { count: reported, points, limit: rule.limit }),
+            automatic
+              ? this.t('certify.streakLine', { count: reported, points })
+              : rule.limit === null
+                ? this.t('certify.reportedLine', { count: reported, points })
+                : this.t('certify.reportedLineMax', { count: reported, points, limit: rule.limit }),
             rule,
             this.i18n,
           ),
@@ -262,10 +269,24 @@ export class RefereeCertify {
     const lines = this.lines(team);
     const changes = this.adjustments()[team.id] ?? {};
     return this.match()!.game.rules.reduce((sum, rule) => {
-      const line = lines.get(rule.id)!;
-      if (this.isObjective(rule)) return sum + line.points;
-      return sum + counted(rule, line.reported + (changes[rule.id] ?? 0)) * rule.points;
+      if (this.isObjective(rule)) return sum + lines.get(rule.id)!.points;
+      return sum + counted(rule, this.finalCount(rule, lines, changes)) * rule.points;
     }, 0);
+  }
+
+  /**
+   * The count of a counted rule once certified: the team's count with the referee's correction, or for a streak the
+   * streaks left after the correction of its action (each one it takes off takes off the latest action logged).
+   */
+  private finalCount(
+    rule: RuleView,
+    lines: Map<string, RuleScoreView>,
+    changes: Readonly<Record<string, number>>,
+  ): number {
+    if (rule.type !== 'streak') return lines.get(rule.id)!.reported + (changes[rule.id] ?? 0);
+    // The correction of the action cannot take off more than the team logged: the counts go that far
+    const takenOff = Math.max(0, -(changes[rule.streak!.actionId] ?? 0));
+    return lines.get(rule.id)!.streakCounts![takenOff];
   }
 
   private lines(team: TeamView): Map<string, RuleScoreView> {

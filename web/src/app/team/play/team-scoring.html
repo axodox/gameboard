@@ -132,26 +132,33 @@
               }
             </span>
           </div>
-          <button
-            type="button"
-            class="minus"
-            [attr.aria-label]="'scoring.removeOne' | t: { rule: row.rule.name }"
-            [disabled]="locked() || row.count <= 0"
-            (click)="remove(row.rule)"
-          >
-            −
-          </button>
-          <span class="num count">{{ row.count }}</span>
-          <button
-            type="button"
-            class="plus"
-            [class.negative]="row.rule.points < 0"
-            [attr.aria-label]="'scoring.addOne' | t: { rule: row.rule.name }"
-            [disabled]="locked() || row.limitReached"
-            (click)="add(row.rule)"
-          >
-            +
-          </button>
+          @if (row.automatic) {
+            <span class="num count">{{ row.count }}</span>
+            <span class="auto-tag" [attr.title]="'rule.automaticHint' | t">{{
+              'rule.automatic' | t
+            }}</span>
+          } @else {
+            <button
+              type="button"
+              class="minus"
+              [attr.aria-label]="'scoring.removeOne' | t: { rule: row.rule.name }"
+              [disabled]="locked() || row.count <= 0"
+              (click)="remove(row.rule)"
+            >
+              −
+            </button>
+            <span class="num count">{{ row.count }}</span>
+            <button
+              type="button"
+              class="plus"
+              [class.negative]="row.rule.points < 0"
+              [attr.aria-label]="'scoring.addOne' | t: { rule: row.rule.name }"
+              [disabled]="locked() || row.limitReached"
+              (click)="add(row.rule)"
+            >
+              +
+            </button>
+          }
         </div>
       }
     </section>

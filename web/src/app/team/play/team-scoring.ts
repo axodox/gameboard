@@ -18,14 +18,16 @@ import { WhoScored } from './who-scored';
 /** Taps on the same objective closer than this (ms) are one tap. */
 export const doubleTapMs = 700;
 
-/** The rules counted with + and − (the others are objectives, reported to the referee). */
-const countedTypes = new Set(['positive', 'negative', 'streak']);
+/** The rules counted with + and − (streaks are counted from them, objectives reported to the referee). */
+const tappedTypes = new Set(['positive', 'negative']);
 
-/** An action of the scoring screen: a rule counted with + and −. */
+/** An action of the scoring screen: a rule counted with + and −, or a streak counted from one on its own. */
 interface ActionRow {
   readonly rule: RuleView;
   readonly count: number;
   readonly limitReached: boolean;
+  /** A streak: the server counts it from the log, it has no + and −. */
+  readonly automatic: boolean;
 }
 
 /** An objective of the scoring screen: reported to the referee. */
@@ -90,16 +92,17 @@ export class TeamScoring {
   );
   /** "+" opens "Who scored?" (without hot seat): the game has an action counted per member. */
   protected readonly picksWhoScored = computed(() =>
-    this.game().rules.some((rule) => rule.isPerMember && countedTypes.has(rule.type)),
+    this.game().rules.some((rule) => rule.isPerMember && tappedTypes.has(rule.type)),
   );
   protected readonly locked = computed(() => this.view().phase !== 'matchRunning');
 
   /**
    * Match and event scores, each with the difference to the other team ("±0" when equal, as a plain 0 next to the
-   * score would read as a second score). The taps the server has not shown yet count in, as on their rows.
+   * score would read as a second score). The taps the server has not shown yet count in, as on their rows (a streak
+   * they would form counts once the server shows it).
    */
   protected readonly scores = computed(() => {
-    const counted = this.game().rules.filter((rule) => countedTypes.has(rule.type));
+    const counted = this.game().rules.filter((rule) => tappedTypes.has(rule.type));
     const waiting = this.queue.points(this.match().itemId, counted);
     const match = this.mine().total + waiting;
     const event = this.team().total! + waiting;
@@ -161,11 +164,15 @@ export class TeamScoring {
   );
   protected readonly actions = computed<ActionRow[]>(() =>
     this.game()
-      .rules.filter((rule) => countedTypes.has(rule.type))
+      .rules.filter((rule) => tappedTypes.has(rule.type) || rule.type === 'streak')
       .map((rule) => {
-        const count =
-          this.lines().get(rule.id)!.reported + this.queue.delta(this.match().itemId, rule.id);
-        return { rule, count, limitReached: rule.limit !== null && count >= rule.limit };
+        const reported = this.lines().get(rule.id)!.reported;
+        if (rule.type === 'streak') {
+          return { rule, count: reported, limitReached: false, automatic: true };
+        }
+        const count = reported + this.queue.delta(this.match().itemId, rule.id);
+        const limitReached = rule.limit !== null && count >= rule.limit;
+        return { rule, count, limitReached, automatic: false };
       }),
   );
   protected readonly objectives = computed<ObjectiveRow[]>(() =>

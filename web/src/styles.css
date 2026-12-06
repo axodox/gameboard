@@ -134,6 +134,21 @@ a:hover {
   gap: 12px;
 }
 
+/* In place of the + and − of a rule the phones do not count (a streak, counted by the server): a quiet tag */
+.auto-tag {
+  flex: none;
+  min-width: 44px;
+  padding: 4px 8px;
+  border: 1px dashed var(--line);
+  border-radius: 10px;
+  color: var(--text-3);
+  font-size: 11px;
+  font-weight: 600;
+  text-align: center;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
 @keyframes spin {
   to {
     transform: rotate(360deg);

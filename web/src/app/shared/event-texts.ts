@@ -15,7 +15,10 @@ export function gameMode(
 }
 
 /** When a streak is earned: "5 × Enemies defeated within 10 s". */
-export function streakText(streak: StreakView, i18n: I18n): string {
+export function streakText(
+  streak: Pick<StreakView, 'action' | 'count' | 'windowSeconds'>,
+  i18n: I18n,
+): string {
   return i18n.t('rule.streak', {
     count: streak.count,
     action: streak.action,

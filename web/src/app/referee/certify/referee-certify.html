@@ -42,15 +42,17 @@
                 <span class="action-name">{{ row.rule.name }}</span>
                 <span class="action-sub">{{ row.sub }}</span>
               </div>
-              <button
-                type="button"
-                class="adjust"
-                [attr.aria-label]="'certify.decrease' | t: { rule: row.rule.name }"
-                [disabled]="!row.canDecrease"
-                (click)="adjust(row.rule, -1)"
-              >
-                −
-              </button>
+              @if (!row.automatic) {
+                <button
+                  type="button"
+                  class="adjust"
+                  [attr.aria-label]="'certify.decrease' | t: { rule: row.rule.name }"
+                  [disabled]="!row.canDecrease"
+                  (click)="adjust(row.rule, -1)"
+                >
+                  −
+                </button>
+              }
               <div class="count">
                 <span class="num final">×{{ row.final }}</span>
                 @if (row.adjustment) {
@@ -59,15 +61,21 @@
                   }}</span>
                 }
               </div>
-              <button
-                type="button"
-                class="adjust"
-                [attr.aria-label]="'certify.increase' | t: { rule: row.rule.name }"
-                [disabled]="!row.canIncrease"
-                (click)="adjust(row.rule, 1)"
-              >
-                +
-              </button>
+              @if (row.automatic) {
+                <span class="auto-tag" [attr.title]="'rule.automaticHint' | t">{{
+                  'rule.automatic' | t
+                }}</span>
+              } @else {
+                <button
+                  type="button"
+                  class="adjust"
+                  [attr.aria-label]="'certify.increase' | t: { rule: row.rule.name }"
+                  [disabled]="!row.canIncrease"
+                  (click)="adjust(row.rule, 1)"
+                >
+                  +
+                </button>
+              }
             </div>
           }
         </section>

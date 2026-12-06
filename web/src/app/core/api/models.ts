@@ -128,6 +128,8 @@ export interface RuleView {
 
 /** A streak: `count` × the positive action `action` within `windowSeconds`. */
 export interface StreakView {
+  /** The rule of the action, whose corrections the streak follows. */
+  actionId: string;
   action: string;
   count: number;
   windowSeconds: number;
@@ -211,6 +213,11 @@ export interface RuleScoreView {
   claimMatchSeconds: number | null;
   isFirst: boolean;
   bonus: number;
+  /**
+   * Streak rules in the referee view: the streaks the team keeps when the certification takes off the last 0, 1, 2,
+   * … entries of its action (the index is the number taken off).
+   */
+  streakCounts?: number[] | null;
 }
 
 export interface ScoreEventView {

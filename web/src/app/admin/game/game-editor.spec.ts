@@ -203,9 +203,11 @@ describe('GameEditor', () => {
       await chooseType('Streak');
       const streak = game().rules[2];
       expect(streak.streak).toEqual({ baseRuleId: 'r-coins', count: 5, windowSeconds: 10 });
-      expect(textOf(element, '.rule-editor .warning')).toContain('cannot check streaks');
+      expect(textOf(element, '.rule-editor .info')).toContain(
+        'Streaks are counted automatically from the actions the team logs',
+      );
       expect(textsOf(element, '.rule-list .rule-desc')[2]).toBe('5 × Coins within 10 s');
-      expect(textsOf(element, '.rule-list .flags')[2]).toBe('Check with game');
+      expect(textsOf(element, '.rule-list .flags')[2]).toBe('Automatic');
       const select = element.querySelector<HTMLSelectElement>('.rule-editor select')!;
       expect([...select.options].map((o) => o.textContent!.trim())).toEqual(['Coins']);
 
