@@ -4,7 +4,7 @@ import { withAlpha } from '../../core/color/color';
 import { I18n } from '../../core/i18n/i18n';
 import { NumberPipe, TranslatePipe } from '../../core/i18n/pipes';
 import { HudStage } from '../../shared/hud-stage/hud-stage';
-import { fitZoom, MemberRows } from '../member-fit';
+import { fitZoom, memberZooms, membersHeight, namedMembers } from '../member-fit';
 import { headlineSize, sides, winnerOf } from '../screen-state';
 import { ScreenMember } from '../screen-member';
 
@@ -32,16 +32,18 @@ const grey = 'var(--text-3)';
 const cardsInRow = 6;
 const compactCards = 5;
 
-/** The members of the rosters: no role tags, 1.25rem apart. */
-const roster: MemberRows = { height: 7.35, gap: 1.25 };
-
 /**
  * The heights (rem) the members of the rosters do not get: the page's padding, the header, the gaps, the roster's
- * heading and half a rem to spare; the hero before and after the reveal (with the trophy), a row of match cards.
+ * heading and half a rem to spare (`fixed`); the hero before and after the reveal (with the trophy). The short
+ * layout, for a screen too low for the rosters below the full hero (a screen zoomed in, very large teams), has
+ * smaller gaps and a smaller hero, and always the compact match cards.
  */
-const fixedHeight = 17.4;
-const heroHeight = { hidden: 18.75, revealed: 21.75 };
-const cardHeight = { normal: 11.5, compact: 8.75 };
+const heights = {
+  full: { fixed: 17.4, hidden: 18.75, revealed: 21.75 },
+  short: { fixed: 15.5, hidden: 13.6, revealed: 16.7 },
+};
+/** The height (rem) of a row of match cards, and the gap between rows. */
+const cardHeight = { normal: 11.5, compact: 9.15 };
 const cardGap = 1.25;
 /** The width (rem) the rosters do not get: the page's padding, the footer's gaps and the thanks in the middle. */
 const fixedWidth = 40;
@@ -124,24 +126,33 @@ export class Results {
     return count <= cardsInRow ? Math.max(1, count) : Math.ceil(count / 2);
   });
   /** Smaller cards for many matches, so the rosters keep their room. */
-  protected readonly compact = computed(() => this.matches().length > compactCards);
+  private readonly manyMatches = computed(() => this.matches().length > compactCards);
 
   /**
-   * The zoom of the rosters' members: as large as the height left below the hero and the match cards allows, so
-   * large teams still fit the screen (with a smaller zoom more members fit a row).
+   * The layout of the page: whether it is the short one, and the zoom of the rosters' members, as large as the height
+   * left below the hero and the match cards allows, so large teams still fit the screen (with a smaller zoom more
+   * members fit a row). The full layout is kept while the members fit it at some zoom.
    */
-  protected readonly memberZoom = computed(() => {
+  protected readonly layout = computed(() => {
     const screen = this.hud.rem();
     const count = Math.max(...this.teams().map((team) => team.members.length));
+    const width = (screen.width - fixedWidth) / 2;
     const rows = Math.ceil(this.matches().length / this.columns());
-    const card = this.compact() ? cardHeight.compact : cardHeight.normal;
-    const height =
-      screen.height -
-      fixedHeight -
-      (this.revealed() ? heroHeight.revealed : heroHeight.hidden) -
-      (rows * card + (rows - 1) * cardGap);
-    return fitZoom(roster, count, (screen.width - fixedWidth) / 2, height);
+    const room = (short: boolean) => {
+      const sizes = short ? heights.short : heights.full;
+      const card = short || this.manyMatches() ? cardHeight.compact : cardHeight.normal;
+      return (
+        screen.height -
+        sizes.fixed -
+        (this.revealed() ? sizes.revealed : sizes.hidden) -
+        (rows * card + (rows - 1) * cardGap)
+      );
+    };
+    const short = membersHeight(namedMembers, count, width, memberZooms.at(-1)!) > room(false);
+    return { short, zoom: fitZoom(namedMembers, count, width, room(short)) };
   });
+  /** The compact match cards: for many matches, and in the short layout. */
+  protected readonly compact = computed(() => this.manyMatches() || this.layout().short);
 
   protected readonly hero = computed(() => {
     const [left, right] = this.teams();

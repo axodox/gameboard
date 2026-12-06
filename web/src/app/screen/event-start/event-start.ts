@@ -3,6 +3,9 @@ import { AgendaItemView, EventView, GameView } from '../../core/api/models';
 import { I18n } from '../../core/i18n/i18n';
 import { TimeOfDayPipe, TranslatePipe } from '../../core/i18n/pipes';
 import { gameMode, itemLength } from '../../shared/event-texts';
+import { HudStage } from '../../shared/hud-stage/hud-stage';
+import { AutoScroll } from '../auto-scroll';
+import { fitZoom, namedMembers } from '../member-fit';
 import { QrCode } from '../qr-code';
 import { nextMatch } from '../screen-state';
 import { ScreenMember } from '../screen-member';
@@ -19,13 +22,27 @@ interface AgendaLine {
 }
 
 /**
+ * The height of the screen (rem) the teams do not get: the page's padding, the header without the description, the
+ * gaps around the main part, the footer, and the label above the teams.
+ */
+const fixedHeight = 19.75;
+/** The description below the event's name, with its gap (rem): one line. */
+const descriptionHeight = 2.725;
+/** The width of the screen (rem) the members do not get: the page's padding, the links, the agenda, the gaps. */
+const fixedWidth = 69;
+/** A team's card around its members (rem): the padding, the name, the gap; and the gap to the card above it. */
+const teamHeight = 8.625;
+/** The card of a free slot with the gap above it (rem). */
+const freeHeight = 9.25;
+
+/**
  * The big screen before the first match: the event's name and description, the QR codes of the team page and the
  * referee page (with the laptop's network address, so phones can open them), the teams with their members as they
  * register (a free slot waits for its team), and the agenda with its approximate times.
  */
 @Component({
   selector: 'app-event-start',
-  imports: [QrCode, ScreenMember, TranslatePipe, TimeOfDayPipe],
+  imports: [AutoScroll, QrCode, ScreenMember, TranslatePipe, TimeOfDayPipe],
   templateUrl: './event-start.html',
   styleUrl: './event-start.css',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -34,6 +51,7 @@ export class EventStart {
   readonly view = input.required<EventView>();
 
   private readonly i18n = inject(I18n);
+  private readonly hud = inject(HudStage);
   /** The address phones open the website at, null until the server said it. */
   protected readonly site = siteAddress();
 
@@ -49,12 +67,26 @@ export class EventStart {
   );
 
   /**
-   * Smaller members for large teams, so the teams still fit the screen: six members fill a row at full size, eight
-   * at 80 % (two rows up to 16), ten at 65 %.
+   * Smaller members for large teams, so the teams still fit the screen: the largest zoom at which the members of the
+   * largest team fit their share of the height left beside the codes and the agenda (on the reference screen six
+   * members fill a row at full size, eight at 80 %, two rows up to 16, ten at 65 %). Teams which do not fit even at
+   * the smallest zoom (a screen zoomed in) scroll.
    */
   protected readonly memberZoom = computed(() => {
-    const most = Math.max(...this.view().teams.map((team) => team.members.length), 0);
-    return most <= 6 ? 1 : most <= 16 ? 0.8 : 0.65;
+    const screen = this.hud.rem();
+    const teams = this.view().teams;
+    const most = Math.max(...teams.map((team) => team.members.length), 0);
+    const height =
+      screen.height -
+      fixedHeight -
+      (this.view().description ? descriptionHeight : 0) -
+      this.freeSlots().length * freeHeight;
+    return fitZoom(
+      namedMembers,
+      most,
+      screen.width - fixedWidth,
+      height / Math.max(1, teams.length) - teamHeight,
+    );
   });
 
   protected readonly agenda = computed<AgendaLine[]>(() =>

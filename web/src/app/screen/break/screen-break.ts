@@ -5,6 +5,7 @@ import { formatClock } from '../../core/i18n/format';
 import { NumberPipe, TranslatePipe } from '../../core/i18n/pipes';
 import { secondsUntil, serverClock } from '../../core/live/server-clock';
 import { itemTitle, minutes } from '../../shared/event-texts';
+import { AutoScroll } from '../auto-scroll';
 import { isObjective } from '../breakdown';
 import { matchCount, nextMatch, sides, winnerOf } from '../screen-state';
 
@@ -43,7 +44,7 @@ const dash = '—';
  */
 @Component({
   selector: 'app-screen-break',
-  imports: [TranslatePipe, NumberPipe],
+  imports: [AutoScroll, TranslatePipe, NumberPipe],
   templateUrl: './screen-break.html',
   styleUrl: './screen-break.css',
   changeDetection: ChangeDetectionStrategy.OnPush,

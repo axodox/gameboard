@@ -1,4 +1,4 @@
-<div class="page">
+<div class="page" [class.short]="layout().short">
   <header>
     <div class="title">
       <span class="label">{{ 'screen.finalOf' | t: { count: matches().length } }}</span>
@@ -94,7 +94,7 @@
             <span class="tag">&nbsp;· {{ 'screen.winnersTag' | t }}</span>
           }
         </span>
-        <div class="members" [style.zoom]="memberZoom()">
+        <div class="members" [style.zoom]="layout().zoom">
           @for (member of side.team.members; track member.id) {
             <app-screen-member
               [member]="member"

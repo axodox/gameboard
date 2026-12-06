@@ -126,6 +126,27 @@ h2.suspense {
   }
 }
 
+/* The short layout (see the layout of the members' zoom): smaller gaps, trophy, headline and totals */
+.short {
+  gap: 1.25rem;
+}
+.short .hero {
+  min-height: 0;
+}
+.short .trophy {
+  width: 3rem;
+  height: 3rem;
+}
+.short h2 {
+  zoom: 0.8;
+}
+.short h2.suspense {
+  zoom: 0.76;
+}
+.short .score {
+  font-size: 5.5rem;
+}
+
 /* Match by match */
 .matches {
   margin-bottom: auto;

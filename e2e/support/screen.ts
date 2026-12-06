@@ -1,4 +1,7 @@
-import { expect, Locator, Page } from '@playwright/test';
+import { BrowserContext, chromium, expect, Locator, Page } from '@playwright/test';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 
 /**
  * A browser whose big screens have the effects switched off (as `?effects=off` keeps it on the device), for the
@@ -45,4 +48,47 @@ export async function expectNoScrolling(page: Page, width: number, height: numbe
     height: document.documentElement.scrollHeight,
   }));
   expect(size).toEqual({ width, height });
+}
+
+/** A browser window at a page zoom: its page, and `close`, which closes the browser and removes its profile. */
+export interface ZoomedWindow {
+  readonly page: Page;
+  readonly context: BrowserContext;
+  close(): Promise<void>;
+}
+
+/**
+ * Opens Edge with a window of `width` × `height` px whose pages are zoomed to `zoom`, the way Ctrl + and − or the
+ * browser's settings zoom them: a new profile whose default zoom level is set (Chromium's level x is a zoom of
+ * 1.2^x), so the page gets the window divided by the zoom in CSS px and the zoom in its pixel ratio, while the outer
+ * size of the window stays the window's own. The effects are off, as on the screens of the other tests.
+ */
+export async function openZoomed(
+  baseURL: string,
+  width: number,
+  height: number,
+  zoom: number,
+): Promise<ZoomedWindow> {
+  const profile = mkdtempSync(join(tmpdir(), 'gameboard-zoom-'));
+  mkdirSync(join(profile, 'Default'));
+  const level = Math.log(zoom) / Math.log(1.2);
+  writeFileSync(
+    join(profile, 'Default', 'Preferences'),
+    JSON.stringify({ partition: { default_zoom_level: { x: level } } }),
+  );
+  const context = await chromium.launchPersistentContext(profile, {
+    channel: 'msedge',
+    viewport: { width, height },
+    baseURL,
+    ignoreHTTPSErrors: true,
+  });
+  await context.addInitScript(() => localStorage.setItem('gameboard.effects', 'off'));
+  return {
+    page: context.pages()[0] ?? (await context.newPage()),
+    context,
+    close: async () => {
+      await context.close();
+      rmSync(profile, { recursive: true, force: true });
+    },
+  };
 }

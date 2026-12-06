@@ -69,9 +69,12 @@ h2 {
 .scoring-label {
   margin-top: 0.5rem;
 }
+/* A game with many rules scrolls them by itself (AutoScroll moves the track) */
 .scoring {
   min-height: 0;
   overflow: hidden;
+}
+.track {
   display: flex;
   flex-direction: column;
 }
@@ -99,10 +102,12 @@ h2 {
   color: var(--text-3);
 }
 
-/* The countdown */
+/* The countdown. The column is a container: the countdown gets smaller when the column is narrow (a screen zoomed
+   in), see .big */
 .center {
   flex: 1;
   min-width: 0;
+  container-type: inline-size;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -113,7 +118,8 @@ h2 {
   font-size: 1.25rem;
 }
 .big {
-  font-size: 13.75rem;
+  /* "10:00" is about 2.4 times as wide as high */
+  font-size: min(13.75rem, 40cqi);
   font-weight: 700;
   line-height: 1;
   white-space: nowrap;
@@ -196,11 +202,10 @@ h2 {
   overflow: hidden;
   gap: 0.1875rem;
 }
+/* Many matches scroll by themselves too */
 .matches {
   min-height: 0;
   overflow: hidden;
-  display: flex;
-  flex-direction: column;
   margin-top: 0.375rem;
 }
 .match {

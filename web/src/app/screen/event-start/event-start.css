@@ -36,10 +36,12 @@ main {
   gap: 2.5rem;
 }
 
-/* The QR codes */
+/* The QR codes. The column is a size container: the team's code gets smaller when the column is short (a screen
+   zoomed in), see .team-code */
 .links {
   width: 25rem;
   flex: none;
+  container-type: size;
   display: flex;
   flex-direction: column;
   gap: 1.5rem;
@@ -54,9 +56,12 @@ main {
 .label.bright {
   color: var(--text);
 }
+/* 18.75rem, or what is left of the column beside its other parts (21.85rem: the card's padding, label, address and
+   hint, the gap, the referee's card), but at least 10rem: phones still read it from afar */
 .team-code {
-  width: 18.75rem;
-  height: 18.75rem;
+  --size: clamp(10rem, 100cqh - 21.85rem, 18.75rem);
+  width: var(--size);
+  height: var(--size);
 }
 .referee-code {
   flex: none;
@@ -109,12 +114,21 @@ main {
   color: var(--text-3);
 }
 
-/* The teams */
+/* The teams: their cards scroll by themselves when they do not fit (AutoScroll moves the track) */
 .teams {
   flex: 1;
   min-width: 0;
   min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1.5rem;
+}
+.team-list {
+  flex: 1;
+  min-height: 0;
   overflow: hidden;
+}
+.team-list > .track {
   display: flex;
   flex-direction: column;
   gap: 1.5rem;
@@ -190,9 +204,12 @@ h2 {
   font-size: 1rem;
   color: var(--text-3);
 }
+/* A long agenda scrolls by itself (AutoScroll moves the track) */
 .items {
   min-height: 0;
   overflow: hidden;
+}
+.items > .track {
   display: flex;
   flex-direction: column;
 }

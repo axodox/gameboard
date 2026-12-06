@@ -115,17 +115,36 @@ describe('EventStart', () => {
 
   it('makes the members of large teams smaller, so the teams still fit', async () => {
     const zoom = () => bed.get('.members').style.zoom;
+    bed.screen(1920, 1080);
     await bed.open(eventView({ teams: [] }));
     expect(bed.texts('.free').length).toBe(2);
 
-    await bed.push(eventView({ teams: [team({ members: members(6) })] }));
+    // Two teams on the reference screen: six members fill a row, eight at 80 %, two rows of them up to 16, ten at 65 %
+    await bed.push(eventView({ teams: [team({ members: members(6) }), blueTeam()] }));
     expect(zoom()).toBe('1');
-    await bed.push(eventView({ teams: [team({ members: members(7) })] }));
+    await bed.push(eventView({ teams: [team({ members: members(7) }), blueTeam()] }));
     expect(zoom()).toBe('0.8');
     await bed.push(eventView({ teams: [team({ members: members(16) }), blueTeam()] }));
     expect(zoom()).toBe('0.8');
     await bed.push(eventView({ teams: [team(), blueTeam({ members: members(17) })] }));
     expect(zoom()).toBe('0.65');
+
+    // A single team keeps the room of the free slot's card: two rows at full size
+    await bed.push(eventView({ teams: [team({ members: members(7) })] }));
+    expect(zoom()).toBe('1');
+    // Without a description the teams get its line too: twelve members in two rows
+    await bed.push(eventView({ description: '', teams: [team({ members: members(12) })] }));
+    expect(zoom()).toBe('1');
+  });
+
+  it('fits the teams, the codes and the agenda on a screen zoomed in', async () => {
+    // 125 % leaves 96 × 54 rem: five members still fit a row at 65 %
+    bed.screen(1920, 1080, 1.25);
+    await bed.open(eventView({ teams: [team({ members: members(5) }), blueTeam()] }));
+    expect(bed.get('.members').style.zoom).toBe('0.65');
+    // Teams which do not fit even at half size scroll
+    await bed.push(eventView({ teams: [team({ members: members(17) }), blueTeam()] }));
+    expect(bed.get('.members').style.zoom).toBe('0.5');
   });
 
   it('shows the agenda with its approximate times and the game modes', async () => {

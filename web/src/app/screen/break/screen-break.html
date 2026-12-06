@@ -21,13 +21,15 @@
         </div>
         @if (scoring().length > 0) {
           <span class="label scoring-label">{{ 'screen.scoring' | t }}</span>
-          <div class="scoring">
-            @for (line of scoring(); track line.key) {
-              <div class="rule" [class.negative]="line.negative">
-                <span class="ellipsis">{{ line.label }}</span>
-                <span class="points num">{{ line.points }}</span>
-              </div>
-            }
+          <div class="scoring" appAutoScroll>
+            <div class="track">
+              @for (line of scoring(); track line.key) {
+                <div class="rule" [class.negative]="line.negative">
+                  <span class="ellipsis">{{ line.label }}</span>
+                  <span class="points num">{{ line.points }}</span>
+                </div>
+              }
+            </div>
           </div>
         }
         @if (orderHint()) {
@@ -57,24 +59,26 @@
         <span [style.flex]="shares()[0]" [style.background]="teams()[0].color"></span>
         <span [style.flex]="shares()[1]" [style.background]="teams()[1].color"></span>
       </div>
-      <div class="matches">
-        @for (line of standings(); track line.id) {
-          <div class="match" [class.played]="line.played">
-            <span
-              class="score num"
-              [class.won]="line.winner === 0"
-              [style.color]="line.winner === 0 ? teams()[0].color : null"
-              >{{ line.scores[0] }}</span
-            >
-            <span class="match-label">{{ line.label }}</span>
-            <span
-              class="score num right"
-              [class.won]="line.winner === 1"
-              [style.color]="line.winner === 1 ? teams()[1].color : null"
-              >{{ line.scores[1] }}</span
-            >
-          </div>
-        }
+      <div class="matches" appAutoScroll>
+        <div class="track">
+          @for (line of standings(); track line.id) {
+            <div class="match" [class.played]="line.played">
+              <span
+                class="score num"
+                [class.won]="line.winner === 0"
+                [style.color]="line.winner === 0 ? teams()[0].color : null"
+                >{{ line.scores[0] }}</span
+              >
+              <span class="match-label">{{ line.label }}</span>
+              <span
+                class="score num right"
+                [class.won]="line.winner === 1"
+                [style.color]="line.winner === 1 ? teams()[1].color : null"
+                >{{ line.scores[1] }}</span
+              >
+            </div>
+          }
+        </div>
       </div>
     </section>
   </main>

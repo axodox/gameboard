@@ -36,35 +36,41 @@
 
     <section class="teams">
       <span class="label">{{ 'screen.teams' | t }}</span>
-      @for (team of view().teams; track team.id) {
-        <div class="glass team">
-          <div class="team-head">
-            <span
-              class="dot"
-              [style.background]="team.color"
-              [style.box-shadow]="'0 0 1rem ' + team.color"
-            ></span>
-            <h2 class="num ellipsis">{{ team.name }}</h2>
-            <span class="count">{{ 'screen.members' | t: { count: team.members.length } }}</span>
-          </div>
-          <div class="members" [style.zoom]="memberZoom()">
-            @for (member of team.members; track member.id) {
-              <app-screen-member
-                [member]="member"
-                [color]="team.color"
-                [heat]="0.3"
-                effect="halo"
-              />
-            }
-          </div>
+      <div class="team-list" appAutoScroll>
+        <div class="track">
+          @for (team of view().teams; track team.id) {
+            <div class="glass team">
+              <div class="team-head">
+                <span
+                  class="dot"
+                  [style.background]="team.color"
+                  [style.box-shadow]="'0 0 1rem ' + team.color"
+                ></span>
+                <h2 class="num ellipsis">{{ team.name }}</h2>
+                <span class="count">{{
+                  'screen.members' | t: { count: team.members.length }
+                }}</span>
+              </div>
+              <div class="members" [style.zoom]="memberZoom()">
+                @for (member of team.members; track member.id) {
+                  <app-screen-member
+                    [member]="member"
+                    [color]="team.color"
+                    [heat]="0.3"
+                    effect="halo"
+                  />
+                }
+              </div>
+            </div>
+          }
+          @for (slot of freeSlots(); track slot) {
+            <div class="glass team free">
+              <span class="plus">+</span>
+              <span>{{ 'screen.waitingTeam' | t }}</span>
+            </div>
+          }
         </div>
-      }
-      @for (slot of freeSlots(); track slot) {
-        <div class="glass team free">
-          <span class="plus">+</span>
-          <span>{{ 'screen.waitingTeam' | t }}</span>
-        </div>
-      }
+      </div>
     </section>
 
     <section class="glass agenda">
@@ -74,19 +80,21 @@
           <span class="span num">{{ span }}</span>
         }
       </div>
-      <div class="items">
-        @for (item of agenda(); track item.id) {
-          <div class="item" [class.break]="item.isBreak">
-            <span class="time num">{{ item.time | timeOfDay }}</span>
-            <div class="what">
-              <span class="item-title ellipsis">{{ item.title }}</span>
-              @if (item.detail) {
-                <span class="detail ellipsis">{{ item.detail }}</span>
-              }
+      <div class="items" appAutoScroll>
+        <div class="track">
+          @for (item of agenda(); track item.id) {
+            <div class="item" [class.break]="item.isBreak">
+              <span class="time num">{{ item.time | timeOfDay }}</span>
+              <div class="what">
+                <span class="item-title ellipsis">{{ item.title }}</span>
+                @if (item.detail) {
+                  <span class="detail ellipsis">{{ item.detail }}</span>
+                }
+              </div>
+              <span class="length num">{{ item.length }}</span>
             </div>
-            <span class="length num">{{ item.length }}</span>
-          </div>
-        }
+          }
+        </div>
       </div>
       <span class="note">{{ 'screen.timesNote' | t }}</span>
     </section>

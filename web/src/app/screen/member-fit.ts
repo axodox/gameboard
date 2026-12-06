@@ -12,6 +12,9 @@ export interface MemberRows {
   readonly gap: number;
 }
 
+/** Members with their names only, 1.25rem apart (the event start, the rosters of the results). */
+export const namedMembers: MemberRows = { height: 7.35, gap: 1.25 };
+
 /** How many members fit a row `width` rem wide at `zoom` (at least one). */
 export function perRow(layout: MemberRows, width: number, zoom: number): number {
   return Math.max(1, Math.floor((width / zoom + layout.gap) / (memberWidth + layout.gap)));

@@ -81,6 +81,26 @@ describe('Results', () => {
     expect(zooms()).toEqual(['1', '1']);
   });
 
+  it('makes the hero and the cards smaller when the rosters would not fit below them', async () => {
+    const short = () => bed.get('.page').classList.contains('short');
+    const compact = () => bed.get('.matches').classList.contains('compact');
+    bed.screen(1920, 1080);
+    await bed.open(results({ teams: largeTeams(), phase: 'revealed', winners: [orangeId] }));
+    expect([short(), compact()]).toEqual([false, false]);
+
+    // Zoomed in to 125 % (96 × 54 rem): not a row of members fits below the full hero and cards
+    bed.screen(1920, 1080, 1.25);
+    await bed.push(results({ phase: 'revealed', winners: [orangeId] }));
+    expect([short(), compact()]).toEqual([true, true]);
+    expect(zooms()).toEqual(['1', '1']);
+    // Large teams: three rows of seven at half size, before and after the reveal
+    await bed.push(results({ teams: largeTeams() }));
+    expect([short(), compact()]).toEqual([true, true]);
+    expect(zooms()).toEqual(['0.5', '0.5']);
+    await bed.push(results({ teams: largeTeams(), phase: 'revealed', winners: [orangeId] }));
+    expect(zooms()).toEqual(['0.5', '0.5']);
+  });
+
   it('shows every match which counts, and the abandoned ones', async () => {
     await bed.open(results());
     expect(bed.get('.matches').style.gridTemplateColumns).toBe('repeat(3, minmax(0, 22rem))');
