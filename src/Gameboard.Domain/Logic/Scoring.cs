@@ -45,9 +45,17 @@ public static class Scoring
     public static TeamMatchScore Score(this MatchItem match, Guid teamId)
     {
         var lines = new List<RuleScore>();
+        var streaks = match.Streaks(teamId);
         foreach (var rule in match.Game.ActiveRules)
         {
-            if (rule.IsClaimed)
+            if (rule.Type == RuleType.Streak)
+            {
+                // Worked out from the log: entries and corrections of the streak itself (made before streaks were
+                // counted automatically) are ignored
+                var count = streaks.Count(s => s.Rule == rule);
+                lines.Add(new RuleScore(rule, count, 0, count, count * rule.Points, null, null, false, 0));
+            }
+            else if (rule.IsClaimed)
             {
                 var claim = match.CurrentClaim(teamId, rule.Id);
                 var approved = claim?.Claim == ClaimStatus.Approved;
@@ -69,16 +77,16 @@ public static class Scoring
     }
 
     /// <summary>
-    /// Member score of the match (information only): the points of entries attributed to the member.
-    /// Only per member rules attribute entries, and objectives count once approved.
+    /// Member score of the match (information only): the points of entries attributed to the member, and the streaks
+    /// the member started. Only per member rules attribute entries, and objectives count once approved.
     /// </summary>
     public static int MemberScore(this MatchItem match, Guid teamId, Guid memberId)
     {
-        var total = 0;
+        var total = match.Streaks(teamId).Where(s => s.MemberId == memberId).Sum(s => s.Rule.Points);
         foreach (var entry in match.State.Log.Where(e => e.IsLive && e.TeamId == teamId && e.MemberId == memberId))
         {
             var rule = match.Game.Rule(entry.RuleId);
-            if (rule.IsClaimed && entry.Claim != ClaimStatus.Approved) continue;
+            if (rule.Type == RuleType.Streak || (rule.IsClaimed && entry.Claim != ClaimStatus.Approved)) continue;
             total += rule.Points;
         }
         return total;

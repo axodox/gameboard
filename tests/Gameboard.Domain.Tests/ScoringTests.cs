@@ -14,10 +14,9 @@ public sealed class ScoringTests
         var (ev, orange, _, match) = data.Started();
         ev.Add(orange, match.RuleNamed("Coins collected"), At(1), times: 18);
         ev.Add(orange, match.RuleNamed("Enemies defeated"), At(2), times: 3);
-        ev.Add(orange, match.RuleNamed("Combo streak"), At(3));
         ev.Add(orange, match.RuleNamed("Falls"), At(4), times: 6);
 
-        Assert.Equal(180 + 75 + 50 - 120, match.Score(orange.Id).Total);
+        Assert.Equal(180 + 75 - 120, match.Score(orange.Id).Total);
     }
 
     [Fact]

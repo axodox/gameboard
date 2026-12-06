@@ -391,6 +391,7 @@ public sealed class GameEvent
             {
                 var rule = match.Game.Rule(ruleId);
                 if (!rule.IsCounted) throw new DomainException("adjust.objective", "Objectives are decided by approving or rejecting them.");
+                if (rule.Type == RuleType.Streak) throw new DomainException("adjust.streak", "Streaks follow the corrections of their action.");
                 if (value == 0) continue;
                 if (match.ReportedCount(teamId, ruleId) + value < 0) throw new DomainException("adjust.negative", "A count cannot go below zero.");
                 (clean.TryGetValue(teamId, out var map) ? map : clean[teamId] = [])[ruleId] = value;
@@ -420,6 +421,7 @@ public sealed class GameEvent
         var team = Team(teamId);
         var rule = ActiveRule(match, ruleId);
         if (!rule.IsCounted) throw new DomainException("score.objective", "Objectives are reported, not counted.");
+        if (rule.Type == RuleType.Streak) throw new DomainException("score.streak", "Streaks are counted automatically.");
         if (rule.Limit is { } limit && match.ReportedCount(teamId, ruleId) >= limit)
             throw new DomainException("score.limitReached", "The limit of this rule is reached.");
 
@@ -431,13 +433,17 @@ public sealed class GameEvent
         return true;
     }
 
-    /// <summary>The minus button: removes the last instance of the rule.</summary>
+    /// <summary>
+    /// The minus button: removes the team's last live instance of the rule. It cancels the latest one, so streaks
+    /// are worked out as if it had never been there.
+    /// </summary>
     public void RemoveScore(Guid matchId, Guid teamId, Guid ruleId, DateTimeOffset now)
     {
         var match = ScoringMatch(matchId, now);
         Team(teamId);
         var rule = ActiveRule(match, ruleId);
         if (!rule.IsCounted) throw new DomainException("score.objective", "Cancel the report instead.");
+        if (rule.Type == RuleType.Streak) throw new DomainException("score.streak", "Streaks are counted automatically.");
         var last = match.Entries(teamId, ruleId).LastOrDefault() ?? throw new DomainException("score.nothingToRemove", "Nothing to remove.");
         last.RemovedAt = now;
     }
