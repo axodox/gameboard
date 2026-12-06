@@ -114,6 +114,14 @@ for (const viewport of [
       );
     });
 
+    test('quick taps never zoom the page (double tap), pinch zoom stays', async ({ page }) => {
+      // iOS zooms on a double tap unless the page only allows panning and pinching
+      const touch = await page.evaluate(() => getComputedStyle(document.documentElement).touchAction);
+      expect(touch).toBe('manipulation');
+      const viewport = page.locator('meta[name="viewport"]');
+      await expect(viewport).not.toHaveAttribute('content', /user-scalable|maximum-scale/);
+    });
+
     test('the language switches at once and is kept by this phone', async ({ page }) => {
       await expect(page.locator('html')).toHaveAttribute('lang', 'en');
       await expect(page.getByText('3,040 · 1,240 · +100 · −35 · 12:47')).toBeVisible();

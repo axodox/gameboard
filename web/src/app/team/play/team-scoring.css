@@ -259,7 +259,6 @@ svg {
 .rule button {
   flex: none;
   border-radius: 12px;
-  touch-action: manipulation;
 }
 .minus {
   width: 44px;

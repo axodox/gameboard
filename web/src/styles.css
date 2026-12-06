@@ -34,6 +34,11 @@ body {
   height: 100%;
 }
 
+/* Quick taps on buttons (scoring, steppers) never zoom the page on iOS; pinch zoom still works */
+html {
+  touch-action: manipulation;
+}
+
 body {
   margin: 0;
   background: var(--bg);
