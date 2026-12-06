@@ -49,7 +49,7 @@ public sealed class MatchFlowTests : EventTest
         Assert.Equal("Platformer race", match.Game.Name);
         Assert.Equal(6, match.Game.Rules.Count); // the switched off rule is left out
         // A streak says when it is earned, the other rules have none
-        Assert.Equal(new StreakView("Enemies defeated", 5, 10), match.Game.Rules.Single(r => r.Type == RuleType.Streak).Streak);
+        Assert.Equal(new StreakView(Rule("Enemies defeated").Id, "Enemies defeated", 5, 10), match.Game.Rules.Single(r => r.Type == RuleType.Streak).Streak);
         Assert.All(match.Game.Rules.Where(r => r.Type != RuleType.Streak), r => Assert.Null(r.Streak));
         Assert.Equal([ItemStatus.Running, ItemStatus.Next, ItemStatus.Upcoming], running.Agenda.Select(i => i.Status));
 

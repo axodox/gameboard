@@ -124,8 +124,9 @@ public sealed record RuleView(
     StreakView? Streak);
 
 /// <summary>A streak: <paramref name="Count"/> × the positive action <paramref name="Action"/> within <paramref name="WindowSeconds"/>.</summary>
+/// <param name="ActionId">The rule of the action counted, whose corrections the streak follows.</param>
 /// <param name="Action">The name of the action counted (it may be switched off meanwhile, so it is not looked up in the active rules).</param>
-public sealed record StreakView(string Action, int Count, int WindowSeconds);
+public sealed record StreakView(Guid ActionId, string Action, int Count, int WindowSeconds);
 
 /// <param name="Scores">Team → match score (an abandoned match counts for nobody, its scores are kept for history).</param>
 /// <param name="Winners">The winner, or several teams on a draw.</param>
