@@ -3,12 +3,53 @@ import { api, createEvent, Referee, TeamPhone } from '../support/server';
 
 /**
  * The visual effects of the big screen in a real browser: the renderer the browser has first and its fallbacks, the
- * quality setting, and the fire on the side of the team which scores. Edge draws WebGPU, WebGL 2 and the 2D canvas
- * headless too (WebGPU on a machine with a GPU).
+ * gradient when none works, the quality setting, and the fire on the side of the team which scores. Edge draws WebGPU,
+ * WebGL 2 and the 2D canvas headless too (WebGPU on a machine with a GPU). The other tests switch the effects off
+ * (`effectsOff`), these start without that.
  */
-test.use({ viewport: { width: 1920, height: 1080 } });
+test.use({ viewport: { width: 1920, height: 1080 }, storageState: { cookies: [], origins: [] } });
+// One at a time: a build machine without a GPU draws WebGL in software, two such pages at once would starve it
+test.describe.configure({ mode: 'default' });
 
 const effects = (page: Page) => page.locator('app-screen-effects');
+const gradient = (page: Page) => page.locator('app-ambient-gradient');
+
+/**
+ * What draws in this browser: the WebGPU adapter (null without one) and the renderer of WebGL 2 (null without it).
+ * Software renderers (SwiftShader, WARP, llvmpipe) show here, as on a build machine without a GPU.
+ */
+async function graphics(page: Page) {
+  return page.evaluate(async () => {
+    type Adapter = { info: Record<string, unknown> };
+    const gpu = (navigator as { gpu?: { requestAdapter(): Promise<Adapter | null> } }).gpu;
+    const adapter = await gpu?.requestAdapter();
+    const gl = document.createElement('canvas').getContext('webgl2');
+    const debug = gl?.getExtension('WEBGL_debug_renderer_info');
+    // The fields of the adapter's info are getters of its prototype
+    const info = (object: Record<string, unknown>) =>
+      Object.fromEntries(
+        Object.keys(Object.getPrototypeOf(object)).map((key) => [key, object[key]]),
+      );
+    return {
+      webGpu: adapter ? info(adapter.info) : null,
+      webGl2: gl ? String(gl.getParameter(debug ? debug.UNMASKED_RENDERER_WEBGL : gl.RENDERER)) : null,
+    };
+  });
+}
+
+/** Makes the browser of `page` one in which no renderer of the effects works: no WebGPU, no WebGL 2, no 2D canvas. */
+async function withoutRenderers(page: Page): Promise<void> {
+  await page.addInitScript(() => {
+    delete (Navigator.prototype as { gpu?: unknown }).gpu;
+    const real = HTMLCanvasElement.prototype.getContext;
+    HTMLCanvasElement.prototype.getContext = function (
+      this: HTMLCanvasElement,
+      ...args: Parameters<typeof real>
+    ) {
+      return this.className.startsWith('effects-') ? null : real.apply(this, args);
+    } as typeof real;
+  });
+}
 
 /** Waits until the effects say they draw live particles (the count is written every 30 frames). */
 async function expectParticles(page: Page): Promise<void> {
@@ -75,14 +116,15 @@ async function brightness(
 test('draws with WebGPU when the browser has it, else WebGL 2, behind and in front of the screen', async ({
   page,
   baseURL,
-}) => {
+}, info) => {
   const event = await createEvent(baseURL!);
   await page.goto(`/screen/${event.eventId}`);
-  const webGpu = await page.evaluate(async () => {
-    const gpu = (navigator as { gpu?: { requestAdapter(): Promise<unknown> } }).gpu;
-    return !!(await gpu?.requestAdapter());
-  });
-  await expect(effects(page)).toHaveAttribute('data-renderer', webGpu ? 'webgpu' : 'webgl2');
+  // Kept with the results (and printed), to tell what the build machine draws with
+  const drawing = await graphics(page);
+  console.log(`Graphics of the browser: ${JSON.stringify(drawing)}`);
+  await info.attach('graphics', { body: JSON.stringify(drawing, null, 2), contentType: 'application/json' });
+  await expect(effects(page)).toHaveAttribute('data-renderer', drawing.webGpu ? 'webgpu' : 'webgl2');
+  await expect(gradient(page)).toHaveCount(0);
   await expect(page.locator('canvas.effects-back')).toHaveCount(1);
   await expect(page.locator('canvas.effects-front')).toHaveCount(1);
   await expectParticles(page);
@@ -114,12 +156,75 @@ for (const renderer of ['webgl2', '2d'] as const) {
   });
 }
 
+test('without a renderer, a gradient in the teams’ colors drifts behind the screen, still with reduced motion', async ({
+  page,
+  browser,
+  baseURL,
+}) => {
+  const event = await createEvent(baseURL!);
+  const messages: string[] = [];
+  page.on('console', (message) => messages.push(message.text()));
+  await withoutRenderers(page);
+  await page.goto(`/screen/${event.eventId}`);
+  await expect(page.getByRole('heading', { name: 'Friday team building' })).toBeVisible();
+  await expect(effects(page)).toHaveAttribute('data-renderer', 'none');
+  await expect(page.locator('canvas')).toHaveCount(0);
+  expect(messages.filter((text) => text.includes('a gradient is shown instead'))).toHaveLength(1);
+  // Three glows a side, in the colors of Team Orange and Team Blue, drifting
+  const sides = gradient(page).locator('.side');
+  await expect(sides).toHaveCount(2);
+  await expect(gradient(page).locator('.glow')).toHaveCount(6);
+  expect(await sides.first().evaluate((side) => side.style.getPropertyValue('--glow'))).toContain(
+    'rgba(255, 138, 61',
+  );
+  expect(await sides.last().evaluate((side) => side.style.getPropertyValue('--glow'))).toContain(
+    'rgba(61, 165, 255',
+  );
+  const drifting = () =>
+    gradient(page)
+      .locator('.glow')
+      .evaluateAll((glows) =>
+        glows.flatMap((glow) => glow.getAnimations()).filter((a) => a.playState === 'running').length,
+      );
+  expect(await drifting()).toBe(6);
+  // Behind the content, which it lets every tap through to
+  const stage = (await gradient(page).boundingBox())!;
+  expect(stage).toEqual({ x: 0, y: 0, width: 1920, height: 1080 });
+  expect(await gradient(page).evaluate((element) => getComputedStyle(element).pointerEvents)).toBe('none');
+  const title = page.getByRole('heading', { name: 'Friday team building' });
+  const box = (await title.boundingBox())!;
+  expect(
+    await page.evaluate(
+      ({ x, y }) => document.elementFromPoint(x, y)?.closest('app-ambient-gradient') ?? null,
+      { x: box.x + box.width / 2, y: box.y + box.height / 2 },
+    ),
+  ).toBeNull();
+
+  // Still on a device which asks for reduced motion
+  const calm = await browser.newContext({
+    viewport: { width: 1920, height: 1080 },
+    reducedMotion: 'reduce',
+  });
+  const calmPage = await calm.newPage();
+  await withoutRenderers(calmPage);
+  await calmPage.goto(`/screen/${event.eventId}`);
+  await expect(gradient(calmPage).locator('.glow')).toHaveCount(6);
+  expect(
+    await gradient(calmPage)
+      .locator('.glow')
+      .evaluateAll((glows) => glows.flatMap((glow) => glow.getAnimations()).length),
+  ).toBe(0);
+  await calm.close();
+});
+
 test('keeps the quality picked with the address on the device', async ({ page, baseURL }) => {
   const event = await createEvent(baseURL!);
   await page.goto(`/screen/${event.eventId}?effects=off`);
   await expect(page.getByRole('heading', { name: 'Friday team building' })).toBeVisible();
   await expect(effects(page)).toHaveAttribute('data-renderer', 'off');
   await expect(page.locator('canvas')).toHaveCount(0);
+  // The gradient stands in for the particles
+  await expect(gradient(page).locator('.glow')).toHaveCount(6);
   await page.goto(`/screen/${event.eventId}`);
   await expect(page.getByRole('heading', { name: 'Friday team building' })).toBeVisible();
   await expect(effects(page)).toHaveAttribute('data-renderer', 'off');
@@ -181,6 +286,8 @@ for (const renderer of ['', 'webgl2'] as const) {
     });
     const plainPage = await plain.newPage();
     await plainPage.goto(`/screen/${event.eventId}?effects=off`);
+    // Nothing behind the pill either: the gradient which stands in for the effects is hidden
+    await plainPage.addStyleTag({ content: 'app-ambient-gradient { display: none; }' });
     await referee.approveAndStart(event);
     const match = (await referee.view()).match!;
     const coins = match.game.rules.find((rule) => rule.name === 'Coins')!.id;

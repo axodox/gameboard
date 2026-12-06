@@ -41,8 +41,8 @@ async function contentBoxes(page: Page, within = 'app-hud-stage') {
     [...root.querySelectorAll('*')]
       .filter(
         (element) =>
-          // The effects' canvases cover the whole stage, they are not content
-          element.tagName !== 'CANVAS' &&
+          // The effects (their canvases, or the gradient standing in for them) cover the whole stage, they are not content
+          !element.closest('app-screen-effects') &&
           (element.children.length === 0 ||
             [...element.childNodes].some(
               (node) => node.nodeType === 3 && node.textContent!.trim(),

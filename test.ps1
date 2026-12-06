@@ -1,7 +1,7 @@
 # Runs every test suite with code coverage, then prints the coverage per project and the lines
 # no test fully exercises (a line counts as covered if any test project covers it).
 # .NET results go to TestResults/<timestamp>/, the web app's coverage to web/coverage/gameboard/ (index.html),
-# the end to end report to e2e/playwright-report/.
+# the end to end report to e2e/playwright-report/ and the logs of its test servers to e2e/server-logs/.
 $ErrorActionPreference = 'Stop'
 Set-Location $PSScriptRoot
 

@@ -1,5 +1,21 @@
 import { expect, Locator, Page } from '@playwright/test';
 
+/**
+ * A browser whose big screens have the effects switched off (as `?effects=off` keeps it on the device), for the
+ * origins of the test servers: the tests start with it (`playwright.config.ts`), all but those of the effects, which
+ * check what the browser draws itself (`effects.spec.ts`). The screens then show the gradient which stands in for the
+ * particles: a build machine without a GPU draws WebGL in software, slowly enough to starve the other tests.
+ */
+export function effectsOff(...origins: string[]) {
+  return {
+    cookies: [],
+    origins: origins.map((origin) => ({
+      origin,
+      localStorage: [{ name: 'gameboard.effects', value: 'off' }],
+    })),
+  };
+}
+
 /** The big screen sizes of the event: 16:9, 21:9 and 4:3. The HUD is laid out for 1920×1080. */
 export const screenSizes = [
   { width: 1920, height: 1080, scale: 1 },

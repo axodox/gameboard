@@ -487,6 +487,7 @@ web/dist/
 web/.angular/
 e2e/test-results/
 e2e/playwright-report/
+e2e/server-logs/
 # Local data
 *.db
 *.db-shm
