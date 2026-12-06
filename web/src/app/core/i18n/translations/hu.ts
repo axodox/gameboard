@@ -5,6 +5,7 @@ export const hu: Translations = {
   'app.name': 'Gameboard',
 
   'common.cancel': 'Mégse',
+  'common.ok': 'OK',
   'common.close': 'Bezárás',
   'common.language': 'Nyelv',
   'common.loading': 'Betöltés…',
@@ -83,7 +84,7 @@ export const hu: Translations = {
   'errors.member.nameRequired': 'Minden tagnak kell egy név.',
   'errors.member.consent': 'A fotóhoz a tag hozzájárulása kell.',
   'errors.member.locked':
-    'Az első meccs elkezdődött: a nevek és a fotók már nem változhatnak, a tagokat csak kikapcsolni lehet.',
+    'Az első meccs elkezdődött: a nevek és a fotók már nem változhatnak, és tagot sem lehet eltávolítani.',
   'errors.member.orderLocked':
     'Közben elkezdődött egy meccs: a hot seat sorrend a meccs után változhat újra.',
   'errors.member.orderInvalid': 'A tagok listája közben megváltozott. Vesd el, és próbáld újra.',
@@ -220,6 +221,9 @@ export const hu: Translations = {
   'teamForm.created': 'A csapat létrejött · már az eredményjelzőn van',
   'teamForm.continue': 'Tovább a csapatvezérlőhöz',
   'teamForm.unsaved': 'Mentetlen változások',
+  'teamForm.discardSetup': 'Elveted a csapat adatait?',
+  'teamForm.discardSetupDetail': 'A telefonon megadott név, szín, PIN és a tagok törlődnek.',
+  'teamForm.slideDiscard': 'Csúsztasd az elvetéshez',
   'teamForm.discard': 'Elvetés',
   'teamForm.slideSave': 'Csúsztasd a mentéshez',
   'teamForm.saved': 'Mentve · az eredményjelző és a hot seat frissült',
@@ -265,7 +269,9 @@ export const hu: Translations = {
   'scoring.pausedText': 'A szünetben a pontozás zárolva van. A meccs ott folytatódik, ahol abbamaradt.',
   'scoring.breakQueued': 'Ennek a hot seat körnek a végén szünet kezdődik.',
   'scoring.nowPlaying': 'Most játszik',
-  'scoring.nobody': 'Senki',
+  'scoring.takeOver': 'Valaki átveszi',
+  'scoring.takeOverHint':
+    'A játékost kikapcsolták: ezt a kört valaki más fejezi be. A következő körig a játékospontok a csapathoz kerülnek.',
   'scoring.round': '{number}. kör',
   'scoring.solo': 'Játékos / kém: az egyetlen játékos a másik csapatot is figyeli.',
   'scoring.next': 'Következő:',
@@ -283,7 +289,7 @@ export const hu: Translations = {
   'scoring.objectives': 'Célok',
   'scoring.finish': '{points} · véget ér a játék',
   'scoring.firstBonus': '{points} · első csapat {bonus}',
-  'scoring.reportReached': 'Teljesítve',
+  'scoring.reportReached': 'Jelentem',
   'scoring.cancelReport': 'Jelentés visszavonása',
   'scoring.reported': 'Jelentve · a játékvezetőre vár',
   'scoring.rejected': 'A játékvezető elutasította · jelentsd újra, ha teljesült',
@@ -292,7 +298,13 @@ export const hu: Translations = {
   'scoring.last': 'Utolsó: {rule} → {who}',
   'scoring.lastRemoved': 'Utolsó: egy levonva ({rule})',
   'scoring.team': 'csapat',
-  'scoring.notCounted': 'Nem számít: {reason}',
+  'scoring.notCounted': { one: 'Nem számít: {reason}', other: '{count} bejegyzés nem számít: {reason}' },
+  'scoring.tellReferee': 'Ha valami hiányzik, szólj a játékvezetőnek.',
+  'scoring.unsent': {
+    one: '1 bejegyzést nem sikerült elküldeni erről a telefonról. Rögzítsd újra azon a telefonon, amelyik a csapatot irányítja.',
+    other:
+      '{count} bejegyzést nem sikerült elküldeni erről a telefonról. Rögzítsd újra őket azon a telefonon, amelyik a csapatot irányítja.',
+  },
   'scoring.provisional': 'A pontok ideiglenesek, amíg a játékvezető a meccs után jóvá nem hagyja őket.',
   'scoring.whoScored': 'Ki szerezte?',
   'scoring.swipe': 'Húzd oldalra a többi játékosért',
@@ -300,7 +312,7 @@ export const hu: Translations = {
 
   'waiting.referee': 'A játékvezetőre vár',
   'waiting.beforeText':
-    'A játékvezető minden csapatot ellenőriz, mielőtt a(z) {number}. meccs elkezdődik. Addig még adhatsz hozzá tagokat, kikapcsolhatsz valakit, vagy módosíthatod a hot seat sorrendet.',
+    'A játékvezető minden csapatot ellenőriz, mielőtt a(z) {number}. meccs elkezdődik. Addig még adhatsz hozzá vagy eltávolíthatsz tagokat, vagy módosíthatod a hot seat sorrendet.',
   'waiting.approved': 'A játékvezető jóváhagyta',
   'waiting.notApproved': 'Jóváhagyásra vár',
   'waiting.break': 'Szünet',
@@ -329,7 +341,10 @@ export const hu: Translations = {
   'waiting.eventFinished': 'Az esemény véget ért',
   'waiting.wins': 'A győztes: {team}',
   'waiting.weWon': 'Gratulálunk! {name} {played} meccsből {won} meccset nyert, és az eseményt is. Szép játék volt!',
-  'waiting.weLost': '{name} {played} meccsből {won} meccset nyert. Szép játék volt, köszönjük!',
+  'waiting.weLost': {
+    one: '{name} {played} meccsből {won} meccset nyert, és csak 1 ponttal maradt le a győzelemről. Szép játék volt!',
+    other: '{name} {played} meccsből {won} meccset nyert, és {margin} ponttal maradt le a győzelemről. Szép játék volt!',
+  },
   'waiting.tieWin': 'Döntetlen! Mindkét csapat nyert',
   'waiting.tieWinText': 'Mindkét csapat ugyanannyi pontot szerzett. Szép játék volt, köszönjük!',
   'waiting.upNext': 'Következik · {time}',

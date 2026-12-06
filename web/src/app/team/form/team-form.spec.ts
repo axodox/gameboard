@@ -15,6 +15,7 @@ import {
 } from '../../../testing/team';
 import { eventId, eventView, team } from '../../../testing/views';
 import { ApiError } from '../../core/api/api-error';
+import { Confirmation } from '../../shared/confirm-sheet/confirmation';
 import { TeamContext } from '../team-context';
 import { TeamDraft } from './team-draft';
 import { TeamForm } from './team-form';
@@ -126,9 +127,9 @@ describe('TeamForm', () => {
         .mockRejectedValueOnce(new ApiError(0, null))
         .mockRejectedValueOnce(new ApiError(409, { status: 409, code: 'team.nameTaken' }))
         .mockResolvedValue();
+      await bed.open(eventView());
       draft.updateCreate({ name: 'Green', color: '#36D399', pin: '123456' });
       draft.saveMember('create', member);
-      await bed.open(eventView());
       await create('create');
 
       await slide();
@@ -144,9 +145,9 @@ describe('TeamForm', () => {
     });
 
     it('cannot create a team once registration closed or the slots are taken', async () => {
+      await bed.open(eventView({ teams: [team(), blueTeam()] }));
       draft.updateCreate({ name: 'Green', color: '#FF8A3D', pin: '123456' });
       draft.saveMember('create', member);
-      await bed.open(eventView({ teams: [team(), blueTeam()] }));
       await create('create');
       expect(status()).toBe('All team slots are taken for this event.');
       await bed.push(eventView({ registrationOpen: false }), fixture);
@@ -158,17 +159,53 @@ describe('TeamForm', () => {
     });
 
     it('reorders the setup and discards it on cancel', async () => {
+      await bed.open(eventView());
       draft.saveMember('create', member);
       draft.saveMember('create', { ...member, id: 'n2', name: 'Emil' });
-      await bed.open(eventView());
       await create('create');
       element.querySelectorAll<HTMLElement>('.handle')[0].dispatchEvent(
         new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }),
       );
       expect(draft.members('create').map((m) => m.name)).toEqual(['Emil', 'Dora']);
+
+      // Cancel asks before it throws the setup away
+      const confirmation = TestBed.inject(Confirmation);
       clickButton(element, 'Cancel');
+      expect(confirmation.request()).toMatchObject({
+        title: 'Discard this team setup?',
+        detail: 'The name, color, PIN and members entered on this phone are deleted.',
+        slideLabel: 'Slide to discard',
+      });
+      confirmation.cancel();
+      await stable();
+      expect(draft.members('create').length).toBe(2);
+      expect(navigate).not.toHaveBeenCalled();
+
+      element.querySelector<HTMLButtonElement>('.back')!.click();
+      await confirmation.confirm();
+      await stable();
       expect(draft.members('create')).toEqual([]);
       expect(navigate).toHaveBeenCalledWith(['/team', eventId]);
+
+      // Nothing entered: nothing to ask
+      navigate.mockClear();
+      clickButton(element, 'Cancel');
+      expect(confirmation.request()).toBeNull();
+      expect(navigate).toHaveBeenCalledWith(['/team', eventId]);
+    });
+
+    it('forgets the setup of a created team when the phone leaves it without Continue', async () => {
+      vi.spyOn(context, 'createTeam').mockResolvedValue();
+      await bed.open(eventView());
+      draft.updateCreate({ name: 'Green', color: '#36D399', pin: '123456' });
+      draft.saveMember('create', member);
+      await create('create');
+      await slide();
+      expect(status()).toBe('Team created · it is on the scoreboard now');
+      expect(draft.hasCreate()).toBe(true);
+      // The phone's back button
+      fixture.destroy();
+      expect(draft.hasCreate()).toBe(false);
     });
   });
 

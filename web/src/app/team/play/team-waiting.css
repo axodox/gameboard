@@ -91,12 +91,17 @@ svg {
   background: rgba(54, 211, 153, 0.14);
   color: var(--green);
 }
-.row,
-.totals {
+.row {
   display: flex;
   justify-content: space-between;
   align-items: baseline;
   gap: 8px;
+}
+.totals {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+  gap: 2px 16px;
 }
 .small,
 .note {
@@ -187,7 +192,6 @@ svg {
   font-size: 20px;
 }
 .side {
-  flex: 1;
   min-width: 0;
   display: flex;
   align-items: center;
@@ -198,6 +202,13 @@ svg {
 .side.right {
   justify-content: flex-end;
   text-align: right;
+}
+.scores {
+  grid-column: 1 / -1;
+  display: flex;
+  justify-content: center;
+  align-items: baseline;
+  gap: 8px;
 }
 .total {
   font-size: 28px;

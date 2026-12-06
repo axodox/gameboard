@@ -142,28 +142,54 @@ describe('ScoreQueue', () => {
     expect(queue.commands()).toEqual([]);
   });
 
-  it('drops a refused tap and says why, until the next tap', async () => {
+  it('drops refused taps and counts them until the team saw the notice', async () => {
     command
       .mockRejectedValueOnce(new ApiError(400, { status: 400, code: 'score.limitReached' }))
+      .mockRejectedValueOnce(new ApiError(400, { status: 400, code: 'score.matchOver' }))
       .mockReturnValue(new Promise(() => undefined));
     await open();
+    expect(queue.refused()).toBeNull();
     queue.add(score);
     await settle();
     expect(queue.commands()).toEqual([]);
-    expect(queue.notice()).toBe('Not counted: the limit of this action was reached.');
+    expect(queue.refused()).toEqual({ count: 1, reason: 'the limit of this action was reached.' });
+    // A new tap does not hide it: the team may not have seen it yet
     queue.add(score);
-    expect(queue.notice()).toBeNull();
+    await settle();
+    expect(queue.refused()).toEqual({ count: 2, reason: 'the match was already over.' });
+    queue.dismiss();
+    expect(queue.refused()).toBeNull();
   });
 
-  it('forgets every tap when the session ended', async () => {
+  it('stops sending when the session ended, and keeps the taps for the popup to count', async () => {
     command.mockRejectedValue(new ApiError(401, { status: 401, code: 'session.revoked' }));
     await open();
     queue.add(score);
     queue.add(score);
     await settle();
     expect(command).toHaveBeenCalledTimes(1);
+    expect(queue.unsent()).toBe(2);
+    expect(queue.refused()).toBeNull();
+    queue.clear();
     expect(queue.commands()).toEqual([]);
     expect(localStorage.getItem(key)).toBeNull();
+  });
+
+  it('adds up the points of the waiting taps', async () => {
+    command.mockReturnValue(new Promise(() => undefined));
+    await open();
+    const rules = [
+      { id: 'r1', points: 10 },
+      { id: 'r2', points: -20 },
+    ];
+    expect(queue.points('i1', rules)).toBe(0);
+    queue.add(score);
+    queue.add(score);
+    queue.add({ kind: 'score', matchId: 'i1', ruleId: 'r2', entryId: 'e2' });
+    queue.add({ kind: 'score', matchId: 'other', ruleId: 'r1', entryId: 'e3' });
+    expect(queue.points('i1', rules)).toBe(0);
+    queue.add({ kind: 'remove', matchId: 'i1', ruleId: 'r2' });
+    expect(queue.points('i1', rules)).toBe(20);
   });
 
   it('loads the taps a reload left, without the answered ones', async () => {

@@ -129,10 +129,11 @@ describe('TeamScoring', () => {
     expect(textOf(element, '.clock-label')).toBe('Match 1 · overtime');
     expect(element.querySelector('.clock-value.last-minute')).not.toBeNull();
     expect(element.querySelectorAll('.delta.ahead, .delta.behind').length).toBe(1);
-    expect(textsOf(element, '.delta')).toEqual(['0', '+100']);
+    // An equal score reads "±0", not a second score
+    expect(textsOf(element, '.delta')).toEqual(['±0', '+100']);
   });
 
-  it('shows a solo player, nobody playing, and a round without its end', async () => {
+  it('shows a solo player, a player switched off during the round, and a round without its end', async () => {
     await create(
       scoringView((match) => {
         match.teams[0].members = [role('m1', { role: 'playerAndSpy' })];
@@ -142,9 +143,13 @@ describe('TeamScoring', () => {
     expect(textOf(element, '.seat-lines')).toBe('Player / spy: the only player also watches the other team.');
     expect(element.querySelector('.round, .bar')).toBeNull();
 
-    await bed.push(scoringView((match) => (match.teams[0].members = [])), fixture);
-    expect(textOf(element, '.who .name')).toBe('Nobody');
-    expect(element.querySelector('.seat app-avatar, .seat .hint, .seat .spy')).toBeNull();
+    // The player was switched off: nobody has the player role until the next round
+    await bed.push(scoringView((match) => (match.teams[0].members = [role('m1', { role: 'off' })])), fixture);
+    expect(textOf(element, '.who .name')).toBe('Someone takes over');
+    expect(textOf(element, '.seat .hint')).toBe(
+      'The player was switched off: someone else finishes this round. Until the next one, player points go to the team.',
+    );
+    expect(element.querySelector('.seat app-avatar, .seat .spy')).toBeNull();
     expect(textOf(element, '.seat-lines')).toBe('');
     // Player points without a player go to the team
     plus('Coins').click();
@@ -162,6 +167,26 @@ describe('TeamScoring', () => {
     expect(element.querySelector('.seat')).toBeNull();
     expect(textOf(element, '.free .label')).toBe('Free play');
     expect(textOf(element, '.free .spy')).toBe('Bence is spying on Team Blue · swap in 0:45');
+
+    // A break in the match holds the swap like the clock: the server pushes the swap back by the break
+    const paused = free('2026-12-06T17:03:45Z');
+    paused.phase = 'matchPaused';
+    paused.match!.status = 'paused';
+    paused.match!.pause = { startAt: '2026-12-06T17:00:00Z', endAt: '2026-12-06T17:03:00Z', seconds: 180 };
+    await bed.push(paused, fixture);
+    expect(textOf(element, '.free .spy')).toBe('Bence is spying on Team Blue · swap in 0:45');
+    bed.now += 60_000;
+    await new Promise((resolve) => setTimeout(resolve, tickMs + 10));
+    await stable();
+    expect(textOf(element, '.paused .big')).toBe('2:00');
+    expect(textOf(element, '.free .spy')).toBe('Bence is spying on Team Blue · swap in 0:45');
+    // A swap which is due (a late view) shows 0:00
+    bed.now += 300_000;
+    await new Promise((resolve) => setTimeout(resolve, tickMs + 10));
+    await stable();
+    expect(textOf(element, '.free .spy')).toBe('Bence is spying on Team Blue · swap in 0:00');
+    bed.now -= 360_000;
+
     await bed.push(free(null), fixture);
     expect(textOf(element, '.free .spy')).toBe('Bence is spying on Team Blue');
     await bed.push(
@@ -202,12 +227,17 @@ describe('TeamScoring', () => {
     expect(textOf(row('Fell off'), '.limit.reached')).toBe('limit reached');
     expect(plus('Fell off').disabled).toBe(true);
 
+    // The score line counts the taps the server has not shown yet, as the rows do: 120 + 10 + 5 − 40
+    expect(textsOf(element, '.score .value')).toEqual(['95', '475']);
+    expect(textsOf(element, '.delta')).toEqual(['−55', '+75']);
+
     minus('Coins').click();
     minus('Coins').click();
     await stable();
     expect(count('Coins')).toBe('0');
     expect(textOf(element, '.last')).toBe('Last: one Coins removed');
     expect(kinds()).toEqual(['score r1', 'score r3', 'score r2', 'score r2', 'remove r1']);
+    expect(textsOf(element, '.score .value')).toEqual(['85', '465']);
   });
 
   it('counts what the view reports', async () => {
@@ -331,14 +361,6 @@ describe('TeamScoring', () => {
     bed.now += 10_000;
     await bed.push(paused, fixture);
     expect(textOf(element, '.clock-value')).toBe('10:00');
-  });
-
-  it('says when a tap did not count', async () => {
-    await create(scoringView());
-    queue['lastNotice'].set('Not counted: the match was already over.');
-    await stable();
-    expect(textOf(element, '.notice')).toBe('Not counted: the match was already over.');
-    expect(element.querySelector('.last')).toBeNull();
   });
 
   it('hides empty sections', async () => {

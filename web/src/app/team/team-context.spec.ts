@@ -24,6 +24,7 @@ describe('TeamContext', () => {
     expect(context.view()).toBeNull();
     expect(context.others()).toEqual([]);
     expect(context.teamName()).toBe('');
+    expect(context.teamId()).toBeNull();
     await bed.open(eventView());
     expect(context.event()).toBe(eventId);
     expect(bed.hubs.last.joins).toEqual([['Join', eventId, 'screen']]);
@@ -39,6 +40,7 @@ describe('TeamContext', () => {
     await signingIn;
     expect(context.token()).toBe('new-token');
     expect(context.teamName()).toBe('Team Orange');
+    expect(context.teamId()).toBe(team().id);
     expect(bed.sessions.teamName(eventId)).toBe('Team Orange');
 
     await settle();
@@ -54,6 +56,8 @@ describe('TeamContext', () => {
     bed.signIn();
     await bed.open(teamEventView({ teams: [team({ name: 'Orange Crush' }), blueTeam()] }));
     expect(bed.sessions.teamName(eventId)).toBe('Orange Crush');
+    expect(bed.sessions.teamId(eventId)).toBe(team().id);
+    expect(context.teamId()).toBe(team().id);
     context.signOut();
     await settle();
     expect(context.token()).toBeNull();
@@ -80,6 +84,7 @@ describe('TeamContext', () => {
     await creating;
     expect(context.token()).toBe('create-token');
     expect(context.teamName()).toBe('Green Team');
+    expect(context.teamId()).toBe('t3');
   });
 
   it('sends team commands with the session and returns the revision', async () => {

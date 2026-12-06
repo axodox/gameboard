@@ -3,7 +3,7 @@ import { RouterLink } from '@angular/router';
 import { MemberView, RuleScoreView, RuleView } from '../../core/api/models';
 import { withAlpha } from '../../core/color/color';
 import { I18n } from '../../core/i18n/i18n';
-import { ClockPipe, NumberPipe, SignedPipe, TranslatePipe } from '../../core/i18n/pipes';
+import { ClockPipe, NumberPipe, TranslatePipe } from '../../core/i18n/pipes';
 import { newId } from '../../core/ids';
 import { secondsUntil, serverClock } from '../../core/live/server-clock';
 import { Clock } from '../../core/time/clock';
@@ -15,6 +15,9 @@ import { WhoScored } from './who-scored';
 
 /** Taps on the same objective closer than this (ms) are one tap. */
 export const doubleTapMs = 700;
+
+/** The rules counted with + and − (the others are objectives, reported to the referee). */
+const countedTypes = new Set(['positive', 'negative', 'streak']);
 
 /** An action of the scoring screen: a rule counted with + and −. */
 interface ActionRow {
@@ -45,7 +48,6 @@ interface ObjectiveRow {
     WhoScored,
     TranslatePipe,
     NumberPipe,
-    SignedPipe,
     ClockPipe,
   ],
   host: { '[style.--accent]': 'team().color', '[style.--glow]': 'glow()' },
@@ -82,10 +84,15 @@ export class TeamScoring {
   protected readonly hotSeat = computed(() => this.game().hotSeatSeconds > 0);
   protected readonly locked = computed(() => this.view().phase !== 'matchRunning');
 
-  /** Match and event scores, each with the difference to the other team. */
+  /**
+   * Match and event scores, each with the difference to the other team ("±0" when equal, as a plain 0 next to the
+   * score would read as a second score). The taps the server has not shown yet count in, as on their rows.
+   */
   protected readonly scores = computed(() => {
-    const match = this.mine().total;
-    const event = this.team().total!;
+    const counted = this.game().rules.filter((rule) => countedTypes.has(rule.type));
+    const waiting = this.queue.points(this.match().itemId, counted);
+    const match = this.mine().total + waiting;
+    const event = this.team().total! + waiting;
     return {
       match,
       event,
@@ -106,6 +113,15 @@ export class TeamScoring {
     return pause ? secondsUntil(pause.endAt, this.now()) : null;
   });
 
+  /**
+   * The match time until a moment of the match (a hot seat round's end, a spy swap): a break in the match holds it,
+   * like the match clock. The server gives the moment as a wall clock time, which a break pushes back by its length.
+   */
+  private matchSecondsUntil(at: string): number {
+    const held = Math.max(0, this.pauseLeft() ?? 0);
+    return Math.max(0, secondsUntil(at, this.now()) - held);
+  }
+
   private readonly members = computed(() => new Map(this.team().members.map((m) => [m.id, m])));
   private memberWith(test: (role: { role: string; next: string }) => boolean): MemberView | null {
     const found = this.mine().members.find(test);
@@ -120,12 +136,12 @@ export class TeamScoring {
   protected readonly round = computed(() => {
     const round = this.match().round;
     if (!round?.endsAt) return null;
-    const left = Math.max(0, secondsUntil(round.endsAt, this.now()));
+    const left = this.matchSecondsUntil(round.endsAt);
     return { number: round.number, left, progress: 1 - left / round.seconds };
   });
   protected readonly spySwapIn = computed(() => {
     const at = this.mine().spySwapAt;
-    return at ? Math.max(0, secondsUntil(at, this.now())) : null;
+    return at ? this.matchSecondsUntil(at) : null;
   });
   /** The active members, for "Who scored?". */
   protected readonly activeMembers = computed(() => this.team().members.filter((m) => m.isActive));
@@ -135,7 +151,7 @@ export class TeamScoring {
   );
   protected readonly actions = computed<ActionRow[]>(() =>
     this.game()
-      .rules.filter((rule) => rule.type === 'positive' || rule.type === 'negative' || rule.type === 'streak')
+      .rules.filter((rule) => countedTypes.has(rule.type))
       .map((rule) => {
         const count =
           this.lines().get(rule.id)!.reported + this.queue.delta(this.match().itemId, rule.id);
@@ -153,6 +169,11 @@ export class TeamScoring {
         return { rule, state, isFirst: line.isFirst };
       }),
   );
+
+  /** "+35", "−20", "±0". */
+  protected delta(value: number): string {
+    return value === 0 ? '±0' : this.i18n.signed(value);
+  }
 
   /** "+10 each", "−20 each". */
   protected points(rule: RuleView): string {

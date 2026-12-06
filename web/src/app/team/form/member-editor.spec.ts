@@ -91,8 +91,8 @@ describe('MemberEditor', () => {
   });
 
   it('takes a photo, crops it and saves it with the consent', async () => {
-    draft.updateCreate({ name: 'Green ', color: '#36D399' });
     await bed.open(eventView());
+    draft.updateCreate({ name: 'Green ', color: '#36D399' });
     await create('create', 'add');
     expect(textOf(element, '.sub')).toBe('Green');
     const camera = element.querySelectorAll<HTMLInputElement>('input[type=file]')[0];
@@ -108,7 +108,11 @@ describe('MemberEditor', () => {
     expect(element.querySelector('app-photo-crop')).toBeNull();
     await pick('camera', new File(['x'], 'me.jpg'));
     expect(element.querySelector('app-photo-crop')).not.toBeNull();
-    expect(consent().checked).toBe(true);
+    // The person in the photo agrees by ticking the box: until then the preview shows the initial
+    expect(consent().checked).toBe(false);
+    expect(element.querySelector('.cropped')).toBeNull();
+    consent().click();
+    await fixture.whenStable();
     const preview = element.querySelector<HTMLImageElement>('.cropped img')!;
     expect(preview.getAttribute('src')).toBe('blob:photo-1');
     expect(preview.style.width).toBe(`${(800 / 600) * 70}px`);
@@ -153,8 +157,8 @@ describe('MemberEditor', () => {
   });
 
   it('edits a member of the setup: keeps, removes or replaces its photo', async () => {
-    draft.saveMember('create', existing());
     await bed.open(eventView());
+    draft.saveMember('create', existing());
     await create('create', 'n1');
     expect(textOf(element, 'h1')).toBe('Edit member');
     expect(nameInput().value).toBe('Dora');
@@ -172,23 +176,22 @@ describe('MemberEditor', () => {
   });
 
   it('removes a member from the setup', async () => {
-    draft.saveMember('create', existing());
     await bed.open(eventView());
+    draft.saveMember('create', existing());
     await create('create', 'n1');
     clickButton(element, 'Remove from the team');
     expect(saved('create')).toEqual([]);
     expect(navigate).toHaveBeenCalledWith(['/team', eventId, 'new']);
   });
 
-  it('edits a saved member of the team, which stays after the first match', async () => {
+  it('edits a saved member of the team before the first match', async () => {
     bed.signIn();
     const orange = team({
       members: [{ id: 'm1', name: 'Anna', isActive: false, photo: '/photos/m1', photoConsent: true }],
     });
-    await bed.open(teamEventView({ teams: [orange, blueTeam()] }));
+    await bed.open(teamEventView({ registrationOpen: true, teams: [orange, blueTeam()] }));
     await create('edit', 'm1');
     expect(textOf(element, '.sub')).toBe('Team Orange');
-    expect(element.querySelector('.remove')).toBeNull();
     // Unchecking the consent hides the kept photo
     consent().click();
     await fixture.whenStable();
@@ -197,7 +200,7 @@ describe('MemberEditor', () => {
 
     // The view changes meanwhile: the entries stay
     await type('Anni');
-    await bed.push(teamEventView({ teams: [orange, blueTeam({ name: 'Blue Moon' })] }));
+    await bed.push(teamEventView({ registrationOpen: true, teams: [orange, blueTeam({ name: 'Blue Moon' })] }));
     expect(nameInput().value).toBe('Anni');
     clickButton(element, 'Done');
     expect(saved('edit')[0]).toEqual({

@@ -279,11 +279,16 @@ export class TeamWaiting {
       };
     }
     const winner = names.get(winners[0])!;
+    // The team which lost hears by how much it missed the title
+    const margin = winner.total! - team.total!;
     return {
       label: this.i18n.t('waiting.eventFinished'),
       title: this.i18n.t('waiting.wins', { team: winner.name }),
       result,
-      text: this.i18n.t(winner.id === team.id ? 'waiting.weWon' : 'waiting.weLost', won),
+      text:
+        winner.id === team.id
+          ? this.i18n.t('waiting.weWon', won)
+          : this.i18n.t('waiting.weLost', { ...won, count: margin, margin: this.i18n.number(margin) }),
       accent: winner.color,
     };
   }

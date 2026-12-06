@@ -46,9 +46,11 @@ test.describe('live connection of a phone', () => {
     await expect(popup).toContainText('Signed in on another phone');
     await expect(popup).toContainText('Team Orange was opened on another phone with the team PIN');
 
+    // "Sign in again" opens the PIN entry of the team
     await popup.getByRole('button', { name: 'Sign in again' }).tap();
     await expect(popup).toBeHidden();
-    await expect(page.getByRole('heading', { name: 'Which team are you?' })).toBeVisible();
+    await expect(page.getByText('Enter the team PIN')).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Team Orange' })).toBeVisible();
     expect(
       await page.evaluate(
         (key) => localStorage.getItem(key),

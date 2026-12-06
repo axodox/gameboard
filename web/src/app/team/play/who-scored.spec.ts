@@ -43,10 +43,24 @@ describe('WhoScored', () => {
     expect(picked).toEqual(['m2', null]);
   });
 
+  it('says to swipe when the members do not fit on the screen', async () => {
+    // The test page has no layout: the row's widths are set by hand
+    const widths = { scrollWidth: 300, clientWidth: 300 };
+    vi.spyOn(HTMLElement.prototype, 'scrollWidth', 'get').mockImplementation(() => widths.scrollWidth);
+    vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockImplementation(() => widths.clientWidth);
+    await create(4);
+    expect(element.querySelector('.swipe')).toBeNull();
+    // A narrower phone, e.g. turned back to portrait
+    widths.clientWidth = 280;
+    window.dispatchEvent(new Event('resize'));
+    await fixture.whenStable();
+    expect(textOf(element, '.swipe')).toBe('Swipe for more players');
+    vi.restoreAllMocks();
+  });
+
   it('cancels with the button, a tap outside or Escape', async () => {
     await create(5, -20);
     expect(element.querySelector('.rule.negative')).not.toBeNull();
-    expect(textOf(element, '.swipe')).toBe('Swipe for more players');
     clickButton(element, 'Cancel');
     element.querySelector<HTMLElement>('.backdrop')!.click();
     document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));

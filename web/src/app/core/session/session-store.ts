@@ -40,22 +40,31 @@ export class SessionStore {
    * when the phone opens the page with a session which was revoked meanwhile (and gets no view to read it from).
    */
   teamName(eventId: string): string | null {
-    return this.storage.get(nameKey(eventId));
+    return this.storage.get(teamKey(eventId, 'name'));
   }
 
-  saveTeamName(eventId: string, name: string): void {
-    this.storage.set(nameKey(eventId), name);
+  /** The id of the team signed in on this phone, as it was last seen ("Sign in again" opens its PIN entry). */
+  teamId(eventId: string): string | null {
+    return this.storage.get(teamKey(eventId, 'id'));
+  }
+
+  saveTeam(eventId: string, team: { readonly id: string; readonly name: string }): void {
+    this.storage.set(teamKey(eventId, 'id'), team.id);
+    this.storage.set(teamKey(eventId, 'name'), team.name);
   }
 
   /** Forgets the sign in (signed out, or the session ended on the server). */
   forget(role: SessionRole, eventId?: string): void {
     this.storage.remove(key(role, eventId));
-    if (role === 'team') this.storage.remove(nameKey(eventId!));
+    if (role === 'team') {
+      this.storage.remove(teamKey(eventId!, 'id'));
+      this.storage.remove(teamKey(eventId!, 'name'));
+    }
   }
 }
 
-function nameKey(eventId: string): string {
-  return `${key('team', eventId)}.name`;
+function teamKey(eventId: string, field: 'id' | 'name'): string {
+  return `${key('team', eventId)}.${field}`;
 }
 
 function key(role: SessionRole, eventId: string | undefined): string {

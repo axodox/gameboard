@@ -1,6 +1,6 @@
 import { TestBed } from '@angular/core/testing';
-import { blueTeam, matchView, role, TeamBed, teamEventView } from '../../../testing/team';
-import { team } from '../../../testing/views';
+import { blueTeam, matchView, role, settle, TeamBed, teamEventView } from '../../../testing/team';
+import { eventId, eventView, team } from '../../../testing/views';
 import { DraftMember, emptyCreateDraft, memberRequest, savedMembers, TeamDraft } from './team-draft';
 
 function member(overrides: Partial<DraftMember> = {}): DraftMember {
@@ -100,7 +100,7 @@ describe('TeamDraft', () => {
 
   it('holds the changes of the team edit, and forgets a draft which is back to the saved team', async () => {
     bed.signIn();
-    await bed.open(teamEventView());
+    await bed.open(teamEventView({ registrationOpen: true }));
     expect(draft.members('edit')).toEqual(savedMembers(team()));
     expect(draft.changes()).toEqual([]);
 
@@ -130,7 +130,7 @@ describe('TeamDraft', () => {
 
   it('notices a consent change and a name change with spaces only', async () => {
     bed.signIn();
-    await bed.open(teamEventView());
+    await bed.open(teamEventView({ registrationOpen: true }));
     draft.saveMember('edit', { ...draft.editMembers()[0], name: 'Anna ' });
     expect(draft.changes()).toEqual([]);
     draft.saveMember('edit', { ...draft.editMembers()[0], photoConsent: true });
@@ -165,5 +165,95 @@ describe('TeamDraft', () => {
     await bed.push(teamEventView({ phase: 'break', match: matchView([]) }));
     draft.toggle('m1');
     expect(draft.changes()).toEqual(['Anna switched off']);
+  });
+
+  it('keeps only what the event still allows once the first match started', async () => {
+    bed.signIn();
+    await bed.open(teamEventView({ registrationOpen: true }));
+    draft.saveMember('edit', { ...draft.editMembers()[1], name: 'Benedek', photo: 'data:x', photoChanged: true });
+    draft.removeMember('edit', 'm1');
+    draft.saveMember('edit', member());
+    draft.toggle('m2');
+    expect(draft.changes()).toEqual(['Benedek back in', 'Benedek renamed', 'photo of Benedek changed', 'Dora added', 'Anna removed']);
+
+    // The first match started before the draft was saved: names, photos and removals go back to the saved team
+    await bed.push(teamEventView());
+    expect(draft.changes()).toEqual(['Bence back in', 'Dora added']);
+    expect(draft.editMembers().map((m) => [m.name, m.isActive, m.photo])).toEqual([
+      ['Anna', true, null],
+      ['Bence', true, null],
+      ['Dora', true, null],
+    ]);
+    // A draft with nothing left that can change has no changes
+    draft.removeMember('edit', 'n1');
+    draft.toggle('m2');
+    expect(draft.changes()).toEqual([]);
+  });
+
+  describe('on the device', () => {
+    const key = `gameboard.team.draft.${eventId}`;
+    /** The drafts of the page after a reload. */
+    const reloaded = async () => {
+      const again = TestBed.runInInjectionContext(() => new TeamDraft());
+      await settle();
+      return again;
+    };
+
+    it('keeps the team setup over a reload, until it is reset', async () => {
+      await bed.open(eventView());
+      draft.updateCreate({ name: 'Green' });
+      draft.saveMember('create', member({ photo: 'data:photo', photoConsent: true, photoChanged: true }));
+      expect(localStorage.getItem(key)).not.toBeNull();
+      const again = await reloaded();
+      expect(again.create().name).toBe('Green');
+      expect(again.members('create')).toEqual([member({ photo: 'data:photo', photoConsent: true, photoChanged: true })]);
+      expect(again.hasCreate()).toBe(true);
+
+      draft.resetCreate();
+      expect(draft.hasCreate()).toBe(false);
+      expect(localStorage.getItem(key)).toBeNull();
+      expect((await reloaded()).hasCreate()).toBe(false);
+    });
+
+    it('tells whether something was entered in the team setup', async () => {
+      await bed.open(eventView());
+      expect(draft.hasCreate()).toBe(false);
+      draft.updateCreate({ color: '#36D399' });
+      expect(draft.hasCreate()).toBe(true);
+      draft.updateCreate({ color: null, pin: '1' });
+      expect(draft.hasCreate()).toBe(true);
+      draft.updateCreate({ pin: '' });
+      expect(draft.hasCreate()).toBe(false);
+      expect(localStorage.getItem(key)).toBeNull();
+    });
+
+    it('keeps the team edit over a reload, for the session it was made in', async () => {
+      // A setup left from before the phone signed in
+      localStorage.setItem(key, JSON.stringify({ create: { ...emptyCreateDraft, name: 'Green' }, edit: null }));
+      bed.signIn();
+      await bed.open(teamEventView({ registrationOpen: true }));
+      draft.saveMember('edit', member());
+      const again = await reloaded();
+      expect(again.changes()).toEqual(['Dora added']);
+      // A phone which is signed in has its team: an old setup is not one any more
+      expect(again.hasCreate()).toBe(false);
+
+      // Signed in to another team (whose session has another token): the draft is not this one's
+      bed.context.signOut();
+      const signingIn = bed.context.signIn(team(), '111111');
+      bed.http.expectOne(`/api/events/${eventId}/teams/${team().id}/sign-in`).flush({ token: 'new-token' });
+      await signingIn;
+      await bed.push(teamEventView({ registrationOpen: true }));
+      expect(draft.changes()).toEqual([]);
+      expect(draft.editMembers()).toEqual(savedMembers(team()));
+      expect((await reloaded()).changes()).toEqual([]);
+    });
+
+    it('starts without drafts when the stored ones cannot be read', async () => {
+      localStorage.setItem(key, '{broken');
+      await bed.open(eventView());
+      expect(draft.create()).toEqual(emptyCreateDraft);
+      expect(draft.changes()).toEqual([]);
+    });
   });
 });

@@ -52,11 +52,13 @@ svg {
   stroke-linecap: round;
   stroke-linejoin: round;
 }
-/* The narrowest phones keep the room for the team name: the button shows its icon only */
-@media (max-width: 379px) {
+/* Phones keep the room for the team name: the button shows its icon only, and the narrowest a smaller name */
+@media (max-width: 399px) {
   .team-word {
     display: none;
   }
+}
+@media (max-width: 379px) {
   h1 {
     font-size: 19px;
   }
@@ -318,14 +320,10 @@ svg {
   gap: 4px;
   padding: 0 4px;
 }
-.last,
-.notice {
+.last {
   font-size: 14px;
   font-weight: 600;
   color: var(--accent);
-}
-.notice {
-  color: var(--yellow);
 }
 .provisional {
   margin: 0;

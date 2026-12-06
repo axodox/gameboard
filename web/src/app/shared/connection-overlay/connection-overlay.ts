@@ -18,6 +18,7 @@ export type Audience = 'screen' | 'team' | 'referee' | 'admin';
  * - "Reconnecting…" with the attempt and the countdown, which goes away on its own once the connection is back;
  * - "Signed in on another phone" (or "Signed out" when the session ended or is not valid), with "Sign in again"
  *   (`signInAgain`);
+ *   The page can add its own lines below the text (content projection), e.g. what it could not send.
  * - "Event not found" when the event was removed, with "Try again" (the page also looks again on its own, as the
  *   organizer may restore it) and, on the big screen and the admin pages, the way back to the games and events.
  */
@@ -71,6 +72,8 @@ export type Audience = 'screen' | 'team' | 'referee' | 'admin';
             }
             <span id="live-title" class="title num">{{ ended().title | t }}</span>
             <span id="live-text" class="text">{{ ended().text | t: { team: teamName() } }}</span>
+            <!-- What else the page lost with the connection, e.g. the team phone's unsent taps -->
+            <ng-content />
             @if (ended().eventGone) {
               <button
                 type="button"

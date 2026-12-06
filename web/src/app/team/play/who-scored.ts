@@ -6,6 +6,7 @@ import {
   inject,
   input,
   output,
+  signal,
 } from '@angular/core';
 import { MemberView, RuleView } from '../../core/api/models';
 import { I18n } from '../../core/i18n/i18n';
@@ -19,7 +20,7 @@ import { Avatar } from '../../shared/avatar/avatar';
 @Component({
   selector: 'app-who-scored',
   imports: [Avatar, TranslatePipe],
-  host: { '(document:keydown.escape)': 'cancelled.emit()' },
+  host: { '(document:keydown.escape)': 'cancelled.emit()', '(window:resize)': 'measure()' },
   template: `
     <div class="backdrop" (click)="cancelled.emit()"></div>
     <section class="sheet" role="dialog" aria-modal="true" aria-labelledby="who-title">
@@ -37,7 +38,7 @@ import { Avatar } from '../../shared/avatar/avatar';
           </button>
         }
       </div>
-      @if (members().length > 4) {
+      @if (overflows()) {
         <span class="swipe">{{ 'scoring.swipe' | t }}</span>
       }
       <div class="buttons">
@@ -146,11 +147,22 @@ export class WhoScored {
   readonly cancelled = output<void>();
 
   private readonly i18n = inject(I18n);
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
+  /** The members do not all fit on the screen: "Swipe for more players". */
+  protected readonly overflows = signal(false);
 
   constructor() {
-    const host = inject<ElementRef<HTMLElement>>(ElementRef);
-    // The sheet takes the focus, so a screen reader and the keyboard start in it
-    afterNextRender(() => host.nativeElement.querySelector<HTMLElement>('.sheet button')!.focus());
+    afterNextRender(() => {
+      // The sheet takes the focus, so a screen reader and the keyboard start in it
+      this.host.querySelector<HTMLElement>('.sheet button')!.focus();
+      this.measure();
+    });
+  }
+
+  /** Whether the row of members is wider than the screen (it depends on the phone and the names). */
+  protected measure(): void {
+    const row = this.host.querySelector<HTMLElement>('.members')!;
+    this.overflows.set(row.scrollWidth > row.clientWidth);
   }
 
   protected points(): string {

@@ -89,11 +89,14 @@
   @if (standing(); as standing) {
     <section class="card standing">
       <span class="label">{{ standing.label }}</span>
+      <!-- The names above the scores: full team names do not fit next to them on a phone -->
       <div class="totals">
         <span class="side"><span class="small-dot" [style.background]="team().color"></span>{{ team().name }}</span>
-        <span class="num total">{{ standing.ours }}</span>
-        <span class="num total">{{ standing.theirs }}</span>
         <span class="side right">{{ rival()!.name }}<span class="small-dot" [style.background]="rival()!.color"></span></span>
+        <span class="scores">
+          <span class="num total">{{ standing.ours }}</span>
+          <span class="num total">{{ standing.theirs }}</span>
+        </span>
       </div>
       @for (match of played(); track match.id) {
         <div class="played">

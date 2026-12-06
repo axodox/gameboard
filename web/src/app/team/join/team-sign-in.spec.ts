@@ -5,6 +5,7 @@ import { deferred } from '../../../testing/fake-hub';
 import { clickButton, settle, TeamBed, textOf } from '../../../testing/team';
 import { eventId, eventView, team } from '../../../testing/views';
 import { ApiError } from '../../core/api/api-error';
+import { tickMs } from '../../core/live/server-clock';
 import { TeamContext } from '../team-context';
 import { TeamSignIn } from './team-sign-in';
 
@@ -113,6 +114,39 @@ describe('TeamSignIn', () => {
     expect(signIn).toHaveBeenCalledTimes(2);
     expect(message()).toContain('No connection');
     expect(dots()).toBe(6);
+  });
+
+  it('counts down a lockout after too many wrong PINs, with the keypad waiting', async () => {
+    const signIn = vi
+      .spyOn(context, 'signIn')
+      .mockRejectedValueOnce(new ApiError(429, { status: 429, code: 'pin.locked', retryAfterSeconds: 34 }));
+    await bed.open(eventView());
+    await create();
+    await enter('123456');
+    submit().click();
+    await stable();
+    expect(message()).toBe('Too many attempts · try again in 0:34');
+    expect(element.querySelector('.message.error')).not.toBeNull();
+    expect(dots()).toBe(0);
+    // Digits do not hide the lockout, and nothing is sent until it is over
+    await enter('123456');
+    expect(dots()).toBe(0);
+    expect(submit().disabled).toBe(true);
+
+    const tick = async (ms: number) => {
+      bed.now += ms;
+      await new Promise((resolve) => setTimeout(resolve, tickMs + 10));
+      await stable();
+    };
+    await tick(15_000);
+    expect(message()).toBe('Too many attempts · try again in 0:19');
+    await tick(19_000);
+    expect(message()).toBe('');
+    expect(element.querySelector('.message.error')).toBeNull();
+    await enter('123456');
+    expect(dots()).toBe(6);
+    expect(submit().disabled).toBe(false);
+    expect(signIn).toHaveBeenCalledTimes(1);
   });
 
   it('sets a new PIN after a reset, entered twice', async () => {

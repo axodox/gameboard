@@ -75,6 +75,11 @@ export class TeamContext {
     this.signIns();
     return this.team()?.name ?? this.sessions.teamName(this.eventId()) ?? '';
   });
+  /** The id of the team signed in on this phone, as `teamName`; null when the phone never saw it. */
+  readonly teamId = computed(() => {
+    this.signIns();
+    return this.team()?.id ?? this.sessions.teamId(this.eventId());
+  });
 
   constructor() {
     effect(() => {
@@ -82,8 +87,8 @@ export class TeamContext {
       if (event) untracked(() => this.live.start(event, token ? 'team' : 'screen', token));
     });
     effect(() => {
-      const name = this.team()?.name;
-      if (name) this.sessions.saveTeamName(this.eventId(), name);
+      const team = this.team();
+      if (team) this.sessions.saveTeam(this.eventId(), team);
     });
     effect(() => {
       const version = this.view()?.version;
@@ -102,7 +107,7 @@ export class TeamContext {
       pin,
       deviceId: this.sessions.deviceId(),
     });
-    this.signedIn(token, team.name);
+    this.signedIn(token, team);
   }
 
   /** Sets the new PIN of a team whose PIN the organizer reset, which signs the phone in. */
@@ -111,17 +116,17 @@ export class TeamContext {
       pin,
       deviceId: this.sessions.deviceId(),
     });
-    this.signedIn(token, team.name);
+    this.signedIn(token, team);
   }
 
   /** Creates the team, which signs the phone in to it. `requestId` makes sending it again harmless. */
   async createTeam(request: CreateTeamRequest, requestId: string): Promise<void> {
-    const { token } = await this.api.post<CreateTeamResponse>(
+    const { teamId, token } = await this.api.post<CreateTeamResponse>(
       this.url('/teams'),
       { ...request, deviceId: this.sessions.deviceId() },
       { requestId },
     );
-    this.signedIn(token, request.name.trim());
+    this.signedIn(token, { id: teamId, name: request.name.trim() });
   }
 
   /** Forgets the session (it ended, or "Sign in again"): the phone shows the team list again. */
@@ -175,9 +180,9 @@ export class TeamContext {
     due.forEach((waiter) => waiter.resolve());
   }
 
-  private signedIn(token: string, teamName: string): void {
+  private signedIn(token: string, team: { readonly id: string; readonly name: string }): void {
     this.sessions.save('team', this.eventId(), token);
-    this.sessions.saveTeamName(this.eventId(), teamName);
+    this.sessions.saveTeam(this.eventId(), team);
     this.signIns.update((n) => n + 1);
   }
 

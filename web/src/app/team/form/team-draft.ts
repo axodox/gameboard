@@ -1,6 +1,7 @@
-import { computed, inject, Injectable, signal } from '@angular/core';
+import { computed, effect, inject, Injectable, signal, untracked } from '@angular/core';
 import { MemberView, TeamView } from '../../core/api/models';
 import { I18n } from '../../core/i18n/i18n';
+import { DeviceStorage } from '../../core/storage/device-storage';
 import { MemberRequest, TeamContext } from '../team-context';
 
 /** The team setup ("Create your team") or the team edit screen ("Your team", from the "Team" button). */
@@ -29,6 +30,21 @@ export interface CreateDraft {
 }
 
 export const emptyCreateDraft: CreateDraft = { name: '', color: null, pin: '', members: [] };
+
+/**
+ * The changed member list of the team, made with the session `token` (one of another team's session is not used; the
+ * same phone signing in to the same team again gets the same token, so "Sign in again" discards the draft).
+ */
+interface EditDraft {
+  readonly token: string | null;
+  readonly members: readonly DraftMember[];
+}
+
+/** The drafts as the device keeps them (`gameboard.team.draft.{event}`). */
+interface StoredDrafts {
+  readonly create: CreateDraft;
+  readonly edit: EditDraft | null;
+}
 
 /** The members of the team as saved (the base of the edit draft). */
 export function savedMembers(team: TeamView): DraftMember[] {
@@ -66,29 +82,54 @@ function sameMember(a: DraftMember, b: DraftMember): boolean {
 }
 
 /**
- * The drafts of the team screens, kept while the phone goes between the team form and the member editor (provided
- * by `TeamPage`). The setup draft is the new team; the edit draft holds the changed member list of the team until it
- * is saved or discarded (null while nothing changed: then the screen shows the team as saved, also when the view
- * changes meanwhile).
+ * The drafts of the team screens (provided by `TeamPage`). The setup draft is the new team; the edit draft holds the
+ * changed member list of the team until it is saved or discarded (null while nothing changed: then the screen shows
+ * the team as saved, also when the view changes meanwhile).
+ *
+ * The device keeps them per event, photos included, so a reload (mobile browsers often reload the tab after the
+ * camera app took a photo), the back button or a closed tab lose nothing. The edit draft belongs to the session it
+ * was made in: "Sign in again" discards it (another phone may have changed the team meanwhile), and a draft of
+ * another session (another team) is not used.
+ * Once the first match started, its names, photos and removed members go back to the saved team (they cannot change
+ * any more), and the rest of it (new members, switches, order) can still be saved.
  */
 @Injectable()
 export class TeamDraft {
   private readonly context = inject(TeamContext);
   private readonly i18n = inject(I18n);
+  private readonly storage = inject(DeviceStorage);
 
   private readonly createDraft = signal<CreateDraft>(emptyCreateDraft);
-  private readonly editDraft = signal<readonly DraftMember[] | null>(null);
+  private readonly editDraft = signal<EditDraft | null>(null);
 
   readonly create = this.createDraft.asReadonly();
+  /** Something was entered in the team setup. */
+  readonly hasCreate = computed(() => {
+    const draft = this.createDraft();
+    return draft.name !== '' || draft.color !== null || draft.pin !== '' || draft.members.length > 0;
+  });
   /** The saved members of the phone's team. */
   readonly saved = computed(() => {
     const team = this.context.team();
     return team ? savedMembers(team) : [];
   });
+  /** The edit draft of this session, as far as the event still allows it; null without one. */
+  private readonly current = computed(() => {
+    const draft = this.editDraft();
+    if (!draft || draft.token !== this.context.token()) return null;
+    return this.context.view()?.registrationOpen ? draft.members : this.allowed(draft.members);
+  });
   /** The members on the edit screen: the draft, or the team as saved. */
-  readonly editMembers = computed(() => this.editDraft() ?? this.saved());
+  readonly editMembers = computed(() => this.current() ?? this.saved());
   /** The changes of the edit draft, described for "Unsaved changes" (empty while there are none). */
-  readonly changes = computed(() => (this.editDraft() ? this.describe() : []));
+  readonly changes = computed(() => (this.current() ? this.describe() : []));
+
+  constructor() {
+    effect(() => {
+      const event = this.context.event();
+      untracked(() => this.load(event));
+    });
+  }
 
   /** The members of the form. */
   members(mode: FormMode): readonly DraftMember[] {
@@ -98,6 +139,7 @@ export class TeamDraft {
   /** Changes the team setup fields. */
   updateCreate(change: Partial<Omit<CreateDraft, 'members'>>): void {
     this.createDraft.update((draft) => ({ ...draft, ...change }));
+    this.save();
   }
 
   /** Puts a new member at the end, or replaces the member with its id. */
@@ -137,23 +179,63 @@ export class TeamDraft {
   /** Discards the edit draft. */
   discard(): void {
     this.editDraft.set(null);
+    this.save();
   }
 
   /** Starts a new team setup (after the team was created, or cancelled). */
   resetCreate(): void {
     this.createDraft.set(emptyCreateDraft);
+    this.save();
   }
 
   private setMembers(mode: FormMode, members: readonly DraftMember[]): void {
     if (mode === 'create') {
       this.createDraft.update((draft) => ({ ...draft, members }));
-      return;
+    } else {
+      // A draft which is back to the saved team has no changes
+      const saved = this.saved();
+      const same =
+        members.length === saved.length && members.every((m, i) => sameMember(m, saved[i]) && m.id === saved[i].id);
+      this.editDraft.set(same ? null : { token: this.context.token(), members });
     }
-    // A draft which is back to the saved team has no changes
+    this.save();
+  }
+
+  /**
+   * The draft without what cannot change once the first match started: the saved members keep their saved name and
+   * photo (their switch is the draft's), and the ones the draft removed come back at their saved place.
+   */
+  private allowed(draft: readonly DraftMember[]): DraftMember[] {
     const saved = this.saved();
-    const same =
-      members.length === saved.length && members.every((m, i) => sameMember(m, saved[i]) && m.id === saved[i].id);
-    this.editDraft.set(same ? null : members);
+    const savedById = new Map(saved.map((m) => [m.id, m]));
+    const members = draft.map((m) => {
+      const before = savedById.get(m.id);
+      return before ? { ...before, isActive: m.isActive } : m;
+    });
+    const ids = new Set(draft.map((m) => m.id));
+    saved.forEach((member, index) => {
+      if (!ids.has(member.id)) members.splice(index, 0, member);
+    });
+    return members;
+  }
+
+  private load(event: string): void {
+    let stored: StoredDrafts | null = null;
+    try {
+      stored = JSON.parse(this.storage.get(storageKey(event)) ?? 'null') as StoredDrafts | null;
+    } catch {
+      // Not readable (an older version wrote it): no drafts
+    }
+    // A phone which is signed in created its team (and was reloaded before it left the setup) or uses another one
+    this.createDraft.set((!this.context.token() && stored?.create) || emptyCreateDraft);
+    this.editDraft.set(stored?.edit ?? null);
+  }
+
+  private save(): void {
+    const key = storageKey(this.context.event());
+    const drafts: StoredDrafts = { create: this.createDraft(), edit: this.editDraft() };
+    if (!this.hasCreate() && !drafts.edit) this.storage.remove(key);
+    else this.storage.set(key, JSON.stringify(drafts));
   }
 
   private describe(): string[] {
@@ -205,4 +287,8 @@ export class TeamDraft {
     if (order.join() !== savedOrder.join()) lines.push(this.i18n.t('teamForm.change.order'));
     return lines;
   }
+}
+
+function storageKey(event: string): string {
+  return `gameboard.team.draft.${event}`;
 }

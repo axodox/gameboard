@@ -12,6 +12,7 @@ export const en = {
   'app.name': 'Gameboard',
 
   'common.cancel': 'Cancel',
+  'common.ok': 'OK',
   'common.close': 'Close',
   'common.language': 'Language',
   'common.loading': 'Loading…',
@@ -87,7 +88,7 @@ export const en = {
   'errors.member.nameRequired': 'Every member needs a name.',
   'errors.member.consent': 'A photo needs the member’s consent.',
   'errors.member.locked':
-    'The first match has started: names and photos are locked, and members can only be switched off.',
+    'The first match has started: names and photos are locked, and members can no longer be removed.',
   'errors.member.orderLocked':
     'A match started meanwhile: the hot seat order can change again after the match.',
   'errors.member.orderInvalid': 'The member list changed meanwhile. Discard and try again.',
@@ -224,6 +225,9 @@ export const en = {
   'teamForm.continue': 'Continue to the team controller',
   'teamForm.unsaved': 'Unsaved changes',
   'teamForm.discard': 'Discard',
+  'teamForm.discardSetup': 'Discard this team setup?',
+  'teamForm.discardSetupDetail': 'The name, color, PIN and members entered on this phone are deleted.',
+  'teamForm.slideDiscard': 'Slide to discard',
   'teamForm.slideSave': 'Slide to save changes',
   'teamForm.saved': 'Saved · the scoreboard and hot seat are updated',
   'teamForm.done': 'Done',
@@ -268,7 +272,9 @@ export const en = {
   'scoring.pausedText': 'Scoring is locked during the break. The match continues where it stopped.',
   'scoring.breakQueued': 'A break starts at the end of this hot seat round.',
   'scoring.nowPlaying': 'Now playing',
-  'scoring.nobody': 'Nobody',
+  'scoring.takeOver': 'Someone takes over',
+  'scoring.takeOverHint':
+    'The player was switched off: someone else finishes this round. Until the next one, player points go to the team.',
   'scoring.round': 'Round {number}',
   'scoring.solo': 'Player / spy: the only player also watches the other team.',
   'scoring.next': 'Next:',
@@ -295,7 +301,12 @@ export const en = {
   'scoring.last': 'Last: {rule} → {who}',
   'scoring.lastRemoved': 'Last: one {rule} removed',
   'scoring.team': 'team',
-  'scoring.notCounted': 'Not counted: {reason}',
+  'scoring.notCounted': { one: 'Not counted: {reason}', other: '{count} entries not counted: {reason}' },
+  'scoring.tellReferee': 'If something is missing, tell the referee.',
+  'scoring.unsent': {
+    one: '1 entry was not sent from this phone. Enter it again on the phone that controls the team.',
+    other: '{count} entries were not sent from this phone. Enter them again on the phone that controls the team.',
+  },
   'scoring.provisional': 'Scores are provisional until the referee certifies them after the match.',
   'scoring.whoScored': 'Who scored?',
   'scoring.swipe': 'Swipe for more players',
@@ -303,7 +314,7 @@ export const en = {
 
   'waiting.referee': 'Waiting for the referee',
   'waiting.beforeText':
-    'The referee checks every team before Match {number} starts. Until then you can still add members, switch someone off, or change the hot seat order.',
+    'The referee checks every team before Match {number} starts. Until then you can still add or remove members, or change the hot seat order.',
   'waiting.approved': 'Approved by the referee',
   'waiting.notApproved': 'Waiting for approval',
   'waiting.break': 'Break',
@@ -332,7 +343,10 @@ export const en = {
   'waiting.eventFinished': 'Event finished',
   'waiting.wins': '{team} wins the event',
   'waiting.weWon': 'Congratulations! {name} won {won} of the {played} matches, and the event. Great game!',
-  'waiting.weLost': '{name} won {won} of the {played} matches. Great game, thanks for playing!',
+  'waiting.weLost': {
+    one: '{name} won {won} of the {played} matches, and missed the title by only 1 point. Great game!',
+    other: '{name} won {won} of the {played} matches, and missed the title by {margin} points. Great game!',
+  },
   'waiting.tieWin': 'It’s a tie! Both teams win',
   'waiting.tieWinText': 'Both teams finished with the same total. Great game, thanks for playing!',
   'waiting.upNext': 'Up next · {time}',

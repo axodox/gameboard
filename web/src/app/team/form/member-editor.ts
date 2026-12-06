@@ -154,9 +154,8 @@ export class MemberEditor {
     this.photoError.set(false);
     try {
       const picked = await loadPhoto(file);
+      // The consent stays as it was: the person in the photo ticks it themselves (the preview follows it)
       this.setPhoto({ kind: 'picked', picked, crop: centered });
-      // Picking a photo is agreeing to show it
-      this.consent.set(true);
     } catch {
       this.photoError.set(true);
     }

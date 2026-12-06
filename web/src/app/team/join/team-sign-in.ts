@@ -11,8 +11,10 @@ import {
 import { Router } from '@angular/router';
 import { ApiError } from '../../core/api/api-error';
 import { TeamView } from '../../core/api/models';
+import { formatClock } from '../../core/i18n/format';
 import { I18n } from '../../core/i18n/i18n';
 import { TranslatePipe } from '../../core/i18n/pipes';
+import { serverClock } from '../../core/live/server-clock';
 import { PhoneLayout } from '../../shared/phone-layout/phone-layout';
 import { PinDots, PinKeypad, pinMinLength } from '../../shared/pin-keypad/pin-keypad';
 import { TeamContext } from '../team-context';
@@ -46,7 +48,7 @@ import { TeamContext } from '../team-context';
         <section class="entry">
           <span class="prompt">{{ prompt() | t }}</span>
           <app-pin-dots [length]="pin().length" [error]="!!error()" />
-          <span class="message" [class.error]="!!error()" [class.ok]="done()" role="status">{{
+          <span class="message" [class.error]="!!error() || locked()" [class.ok]="done()" role="status">{{
             message()
           }}</span>
         </section>
@@ -72,7 +74,7 @@ import { TeamContext } from '../team-context';
             <app-pin-keypad
               [pin]="pin()"
               (pinChange)="type($event)"
-              [disabled]="busy()"
+              [disabled]="busy() || locked()"
               (submitted)="submit()"
             />
             <button
@@ -196,12 +198,21 @@ export class TeamSignIn {
   protected readonly context = inject(TeamContext);
   private readonly i18n = inject(I18n);
   private readonly router = inject(Router);
+  private readonly now = serverClock();
 
   protected readonly pin = signal('');
   /** Setting a PIN: the first entry, while it is entered again. */
   private readonly first = signal<string | null>(null);
   protected readonly error = signal<string | null>(null);
   protected readonly busy = signal(false);
+  /** Too many wrong PINs: when the server takes the next one (ms, server clock). */
+  private readonly lockedUntil = signal<number | null>(null);
+  /** The seconds of the lockout left, counting down; null when the PIN can be entered. */
+  private readonly lockLeft = computed(() => {
+    const left = Math.ceil(((this.lockedUntil() ?? 0) - this.now()) / 1000);
+    return left > 0 ? left : null;
+  });
+  protected readonly locked = computed(() => this.lockLeft() !== null);
   /** Signed in: the team as it was picked (the phone follows the team's view from now on). */
   private readonly signedIn = signal<TeamView | null>(null);
   protected readonly done = computed(() => this.signedIn() !== null);
@@ -212,7 +223,9 @@ export class TeamSignIn {
   protected readonly shown = computed(() => this.signedIn() ?? this.picked());
   /** The organizer reset the PIN: the phone sets a new one. */
   protected readonly setting = computed(() => !this.shown()?.isPinSet);
-  protected readonly canSubmit = computed(() => !this.busy() && this.pin().length >= pinMinLength);
+  protected readonly canSubmit = computed(
+    () => !this.busy() && !this.locked() && this.pin().length >= pinMinLength,
+  );
 
   protected readonly prompt = computed(() => {
     if (!this.setting()) return 'signIn.enterPin';
@@ -224,6 +237,8 @@ export class TeamSignIn {
   });
   protected readonly message = computed(() => {
     if (this.done()) return this.i18n.t(this.setting() ? 'signIn.pinSet' : 'signIn.signedIn');
+    const lockLeft = this.lockLeft();
+    if (lockLeft !== null) return this.i18n.t('errors.pin.locked', { time: formatClock(lockLeft) });
     if (this.error()) return this.error();
     return this.setting()
       ? this.i18n.t('signIn.step', { step: this.first() === null ? 1 : 2 })
@@ -267,8 +282,10 @@ export class TeamSignIn {
       this.signedIn.set(team);
     } catch (error) {
       const message = this.i18n.error(error);
-      // Without a connection the entry stays, to try again; a refused PIN is entered again
+      // Without a connection the entry stays, to try again; a refused PIN is entered again, after a lockout once
+      // it is over (the keypad waits, counting down)
       if (error instanceof ApiError && error.isOffline) this.error.set(message);
+      else if (error instanceof ApiError && error.code === 'pin.locked') this.lockOut(error);
       else this.startOver(message);
     } finally {
       this.busy.set(false);
@@ -279,9 +296,15 @@ export class TeamSignIn {
     void this.router.navigate(['/team', this.context.event()]);
   }
 
-  private startOver(message: string): void {
+  private startOver(message: string | null): void {
     this.first.set(null);
     this.pin.set('');
     this.error.set(message);
+  }
+
+  private lockOut(error: ApiError): void {
+    // The server always says how long the lockout lasts
+    this.lockedUntil.set(this.now() + error.problem!.retryAfterSeconds! * 1000);
+    this.startOver(null);
   }
 }

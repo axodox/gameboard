@@ -250,9 +250,15 @@ describe('TeamWaiting', () => {
     expect(hero('.title')).toBe('Team Blue wins the event');
     expect(hero('.result')).toBe('3,040 : 3,140');
     expect(element.querySelector<HTMLElement>('.hero .result')!.style.color).toBe('rgb(61, 165, 255)');
-    expect(hero('.text')).toBe('Team Orange won 1 of the 2 matches. Great game, thanks for playing!');
+    expect(hero('.text')).toBe('Team Orange won 1 of the 2 matches, and missed the title by 100 points. Great game!');
     expect(textOf(element, '.standing .label')).toBe('Final score');
     expect(textOf(element, '.standing .note')).toBe('Matches won: Team Orange 1, Team Blue 1.');
+    const close = [orange({ total: 3040, matchesWon: 1 }), blueTeam({ total: 3041, matchesWon: 1 })];
+    await show(teamEventView({ phase: 'revealed', winners: [blueId], agenda, teams: close }));
+    expect(hero('.text')).toBe('Team Orange won 1 of the 2 matches, and missed the title by only 1 point. Great game!');
+    const far = [orange({ total: 3040, matchesWon: 1 }), blueTeam({ total: 5140, matchesWon: 1 })];
+    await show(teamEventView({ phase: 'revealed', winners: [blueId], agenda, teams: far }));
+    expect(hero('.text')).toContain('missed the title by 2,100 points');
 
     await show(teamEventView({ phase: 'revealed', winners: [orangeId], agenda, teams }));
     expect(hero('.title')).toBe('Team Orange wins the event');

@@ -2,6 +2,7 @@ import {
   ChangeDetectionStrategy,
   Component,
   computed,
+  DestroyRef,
   effect,
   inject,
   input,
@@ -15,6 +16,7 @@ import { sameColor, teamColors, withAlpha } from '../../core/color/color';
 import { I18n } from '../../core/i18n/i18n';
 import { TranslatePipe } from '../../core/i18n/pipes';
 import { TranslationKey } from '../../core/i18n/translations/en';
+import { Confirmation } from '../../shared/confirm-sheet/confirmation';
 import { PhoneLayout } from '../../shared/phone-layout/phone-layout';
 import { pinMaxLength, pinMinLength } from '../../shared/pin-keypad/pin-keypad';
 import { SlideToConfirm } from '../../shared/slide-to-confirm/slide-to-confirm';
@@ -50,6 +52,7 @@ export class TeamForm {
   protected readonly draft = inject(TeamDraft);
   private readonly i18n = inject(I18n);
   private readonly router = inject(Router);
+  private readonly confirmation = inject(Confirmation);
 
   protected readonly busy = signal(false);
   protected readonly error = signal<string | null>(null);
@@ -160,6 +163,10 @@ export class TeamForm {
     effect(() => {
       if (this.dirty()) untracked(() => this.saved.set(false));
     });
+    // The setup of a created team is done, also when the phone leaves without "Continue" (the back button)
+    inject(DestroyRef).onDestroy(() => {
+      if (this.created()) this.draft.resetCreate();
+    });
   }
 
   protected setName(event: Event): void {
@@ -221,10 +228,25 @@ export class TeamForm {
     });
   }
 
-  /** Back to the controller; leaving the team setup discards it. */
-  protected home(): void {
+  /**
+   * Back to the controller. Cancelling the team setup discards it, after asking when something was entered; the edit
+   * draft stays (the phone keeps it until it is saved or discarded).
+   */
+  protected async home(): Promise<void> {
+    if (this.creating() && !this.created() && this.draft.hasCreate() && !(await this.confirmDiscard())) return;
     if (this.creating()) this.draft.resetCreate();
     void this.router.navigate(['/team', this.context.event()]);
+  }
+
+  /** "Discard this team setup?": resolves true once the slide confirmed it. */
+  private confirmDiscard(): Promise<boolean> {
+    return this.confirmation.open({
+      title: this.i18n.t('teamForm.discardSetup'),
+      detail: this.i18n.t('teamForm.discardSetupDetail'),
+      slideLabel: this.i18n.t('teamForm.slideDiscard'),
+      color: 'var(--red)',
+      action: () => Promise.resolve(),
+    });
   }
 
   private async run(slider: SlideToConfirm, action: () => Promise<void>): Promise<void> {

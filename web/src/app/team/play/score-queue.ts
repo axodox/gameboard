@@ -36,12 +36,19 @@ export interface ScoreCommand {
 /** What the commands waiting in the queue make of an objective's report: reported, or the report cancelled. */
 export type ClaimOverride = 'reported' | 'cancelled' | null;
 
+/** The taps the server refused since the team last saw the notice, and why it refused the last one. */
+export interface Refused {
+  readonly count: number;
+  readonly reason: string;
+}
+
 /**
  * The taps of the team's scoring screen, sent one after the other in the order they were made. The screen shows
  * them at once (counted in until the view has them); a tap which cannot be sent stays on the phone (local
  * storage, so a reload keeps it) and is sent again when the connection is back, with the same request id, so it
  * counts once. A tap the server refuses (the match is over, the limit was reached meanwhile) is dropped, and
- * `notice` says it did not count.
+ * `refused` counts it until the team saw the notice. Once the session ended (another phone took the team), nothing
+ * is sent any more: `unsent` says how many taps are lost with it.
  */
 @Injectable()
 export class ScoreQueue {
@@ -50,14 +57,14 @@ export class ScoreQueue {
   private readonly i18n = inject(I18n);
 
   private readonly list = signal<readonly ScoreCommand[]>([]);
-  private readonly lastNotice = signal<string | null>(null);
+  private readonly refusals = signal<Refused | null>(null);
   private sending = false;
   private retryTimer?: ReturnType<typeof setTimeout>;
 
   /** The taps the view does not show yet, oldest first. */
   readonly commands = this.list.asReadonly();
-  /** Why the last refused tap did not count, null after the next tap. */
-  readonly notice = this.lastNotice.asReadonly();
+  /** The taps the server refused, null once the team dismissed the notice. */
+  readonly refused = this.refusals.asReadonly();
   /** Taps the server has not answered yet. */
   readonly unsent = computed(() => this.list().filter((c) => c.shownIn === undefined).length);
 
@@ -82,7 +89,6 @@ export class ScoreQueue {
 
   /** Queues a tap and sends it as soon as the ones before it are sent. */
   add(command: Omit<ScoreCommand, 'id' | 'shownIn'>): void {
-    this.lastNotice.set(null);
     this.save([...this.list(), { ...command, id: newId() }]);
     void this.pump();
   }
@@ -91,6 +97,16 @@ export class ScoreQueue {
   clear(): void {
     clearTimeout(this.retryTimer);
     this.save([]);
+  }
+
+  /** The team saw the notice of the refused taps. */
+  dismiss(): void {
+    this.refusals.set(null);
+  }
+
+  /** How the waiting taps change the points of the team in a match (the counted rules: + and −). */
+  points(matchId: string, rules: readonly { readonly id: string; readonly points: number }[]): number {
+    return rules.reduce((sum, rule) => sum + this.delta(matchId, rule.id) * rule.points, 0);
   }
 
   /** How the waiting taps change the count of a counted rule in a match. */
@@ -146,12 +162,11 @@ export class ScoreQueue {
         this.retryTimer = setTimeout(() => void this.pump(), queueRetryMs);
         return false;
       }
-      if (error instanceof ApiError && error.isSessionEnded) {
-        this.clear();
-        return false;
-      }
+      // The popup of the ended session says how many taps were not sent; "Sign in again" forgets them
+      if (error instanceof ApiError && error.isSessionEnded) return false;
       this.save(this.list().filter((c) => c !== command));
-      this.lastNotice.set(this.i18n.t('scoring.notCounted', { reason: this.i18n.error(error) }));
+      const count = (this.refusals()?.count ?? 0) + 1;
+      this.refusals.set({ count, reason: this.i18n.error(error) });
       return true;
     }
   }
