@@ -13,6 +13,9 @@
   </header>
 
   @if (view()) {
+    @if (lapsed()) {
+      <p class="lapsed" role="status">{{ 'agendaEdit.lapsed' | t }}</p>
+    }
     <div class="list">
       @for (row of fixedRows(); track row.entry.id) {
         <div class="row fixed" [class.past]="row.past" [class.now]="row.now">

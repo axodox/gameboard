@@ -61,7 +61,7 @@ export function ruleScore(ruleId: string, overrides: Partial<RuleScoreView> = {}
     counted: 0,
     points: 0,
     claim: null,
-    claimTime: null,
+    claimMatchSeconds: null,
     isFirst: false,
     bonus: 0,
     ...overrides,

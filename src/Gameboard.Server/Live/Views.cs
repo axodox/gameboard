@@ -181,6 +181,7 @@ public sealed record MemberMatchView(Guid MemberId, int Score, CurrentRole Role,
 /// <param name="Adjustment">The referee's correction at certification.</param>
 /// <param name="Counted">What counts: reported + adjustment, within the limit.</param>
 /// <param name="Claim">Objectives: the state of the team's report, null without one.</param>
+/// <param name="ClaimMatchSeconds">Objectives: when the team reported it, in match time.</param>
 public sealed record RuleScoreView(
     Guid RuleId,
     int Reported,
@@ -188,7 +189,7 @@ public sealed record RuleScoreView(
     int Counted,
     int Points,
     ClaimStatus? Claim,
-    DateTimeOffset? ClaimTime,
+    double? ClaimMatchSeconds,
     bool IsFirst,
     int Bonus);
 

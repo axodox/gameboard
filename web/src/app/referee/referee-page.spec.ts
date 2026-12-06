@@ -99,4 +99,16 @@ describe('RefereePage', () => {
     expect(url()).toBe(`/referee/${eventId}/sign-in`);
     expect(textOf(element(), 'h1')).toBe('Referee sign in');
   });
+
+  it('returns to the certification after signing in again there', async () => {
+    bed.signIn();
+    bed.hubs.autoJoin = [refereeView()];
+    await go('/certify');
+    bed.hubs.last.push('ended', 'session.revoked');
+    await settle(harness.fixture);
+    bed.hubs.autoJoin = [eventView({ isRefereePinSet: true })];
+    clickButton(element(), 'Sign in again');
+    await settle(harness.fixture);
+    expect(url()).toBe(`/referee/${eventId}/sign-in?then=certify`);
+  });
 });

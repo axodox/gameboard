@@ -83,8 +83,8 @@ describe('Claims', () => {
       ]),
     );
     expect(element.querySelectorAll('.claim').length).toBe(1);
-    expect(textOf(element, '.claim .label')).toBe('3 claims');
-    expect(textOf(element, '.at')).toBe('at 5:00');
+    expect(textOf(element, '.claim .label')).toBe('Needs your decision · 1 of 3');
+    expect(textOf(element, '.at')).toBe('at 5:00 match time');
     expect(textOf(element, '.title')).toBe('Team Orange reports: Flag captured');
     expect(textOf(element, '.detail')).toBe('+50 · Objective · once per match.');
     expect(textsOf(element, '.waiting-title')).toEqual([
@@ -94,10 +94,10 @@ describe('Claims', () => {
     expect(textsOf(element, '.waiting-at')).toEqual(['7:00', '5:00']);
 
     await bed.push(live([claim('e2', blueId, 'r3'), claim('e3', orangeId, 'r4')]), fixture);
-    expect(textOf(element, '.claim .label')).toBe('2 claims');
+    expect(textOf(element, '.claim .label')).toBe('Needs your decision · 1 of 2');
     expect(textOf(element, '.detail')).toBe('+30 · The first team to reach it gets +20.');
     await bed.push(live([claim('e2', blueId, 'r3')], null, bonusTaken), fixture);
-    expect(textOf(element, '.claim .label')).toBe('Objective claimed');
+    expect(textOf(element, '.claim .label')).toBe('Needs your decision');
     expect(textOf(element, '.detail')).toBe('+30 · Team Orange already got the first team bonus.');
     expect(element.querySelector('.waiting')).toBeNull();
     await bed.push(live([claim('e3', orangeId, 'r4')]), fixture);
@@ -114,6 +114,7 @@ describe('Claims', () => {
     });
     const request = await bed.run('PUT', '/claims/e1', live([], approved), fixture);
     expect(request.request.body).toEqual({ approve: true });
+    const firstId = request.request.headers.get('X-Request-Id');
     expect(element.querySelector('.claim')).toBeNull();
     expect(element.querySelector('.last.approved')).not.toBeNull();
     expect(textOf(element, '.last-text')).toBe('Approved · Team Orange · Flag captured');
@@ -123,6 +124,12 @@ describe('Claims', () => {
     expect(element.querySelector<HTMLButtonElement>('.last button')!.disabled).toBe(true);
     await bed.run('DELETE', '/claims/e1', live([claim('e1', orangeId, 'r2')]), fixture);
     expect(element.querySelector('.last')).toBeNull();
+
+    // Approved again: a new command (the server would answer the same id with the first approval, and do nothing)
+    await slide('approve');
+    const again = await bed.run('PUT', '/claims/e1', live([], approved), fixture);
+    expect(again.request.headers.get('X-Request-Id')).not.toBe(firstId);
+    expect(element.querySelector('.last.approved')).not.toBeNull();
   });
 
   it('says why a decision failed and brings the slider back', async () => {

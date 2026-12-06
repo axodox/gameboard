@@ -126,4 +126,21 @@ describe('RefereeContext', () => {
     retry.flush(null, { status: 204, statusText: 'No Content' });
     await again;
   });
+
+  it('sends the same command of a slider again with a new id once it ran (approve, undo, approve)', async () => {
+    bed.signIn();
+    await bed.open(refereeView());
+    const id = new CommandId();
+    const first = context.send(id, 'PUT', '/claims/e1', { approve: true });
+    const ran = bed.expect('PUT', '/claims/e1');
+    const firstId = ran.request.headers.get('X-Request-Id');
+    ran.flush(null, { status: 204, statusText: 'No Content' });
+    await first;
+
+    const second = context.send(id, 'PUT', '/claims/e1', { approve: true });
+    const again = bed.expect('PUT', '/claims/e1');
+    expect(again.request.headers.get('X-Request-Id')).not.toBe(firstId);
+    again.flush(null, { status: 204, statusText: 'No Content' });
+    await second;
+  });
 });

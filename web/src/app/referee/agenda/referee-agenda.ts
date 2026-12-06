@@ -12,6 +12,7 @@ import {
   effect,
   inject,
   signal,
+  untracked,
 } from '@angular/core';
 import { NgTemplateOutlet } from '@angular/common';
 import { Router } from '@angular/router';
@@ -23,12 +24,17 @@ import { NumberPipe, TranslatePipe } from '../../core/i18n/pipes';
 import { TranslationKey } from '../../core/i18n/translations/en';
 import { newId } from '../../core/ids';
 import { serverClock } from '../../core/live/server-clock';
-import { StoredValue } from '../../core/storage/stored-value';
 import { BottomSheet } from '../../shared/bottom-sheet/bottom-sheet';
 import { gameMode, minutes } from '../../shared/event-texts';
 import { PhoneLayout } from '../../shared/phone-layout/phone-layout';
 import { SlideToConfirm } from '../../shared/slide-to-confirm/slide-to-confirm';
-import { AgendaDraft, DraftItem, editAgenda, emptyAgendaDraft } from './agenda-draft';
+import {
+  AgendaDraft,
+  DraftItem,
+  editAgenda,
+  emptyAgendaDraft,
+  storedAgendaDraft,
+} from './agenda-draft';
 import { RefereeContext } from '../referee-context';
 
 /** The length of a break added with "+ Add break", in seconds. */
@@ -88,10 +94,7 @@ export class RefereeAgenda {
   private readonly commandId = new CommandId();
 
   protected readonly view = this.context.referee;
-  private readonly draft = new StoredValue<AgendaDraft>(
-    () => `gameboard.referee.agenda.${this.context.event()}`,
-    emptyAgendaDraft,
-  );
+  private readonly draft = storedAgendaDraft(this.context.event);
   private readonly edited = computed(() => editAgenda(this.view()!.agenda, this.draft.value()));
   protected readonly dirty = computed(() => this.edited().changes.length > 0);
 
@@ -105,6 +108,8 @@ export class RefereeAgenda {
   protected readonly error = signal<string | null>(null);
   /** "Agenda saved": until the next change. */
   protected readonly saved = signal(false);
+  /** A break of the draft started, so its new length was dropped: until the next change. */
+  protected readonly lapsed = signal(false);
 
   /** The rows, timed from the start of the first upcoming item (the end of what runs now). */
   private readonly timed = computed(() => {
@@ -156,6 +161,18 @@ export class RefereeAgenda {
     effect(() => {
       const view = this.view();
       if (view && (view.finishedAt || view.archivedAt)) this.home();
+    });
+    // A new length of a break which started meanwhile no longer applies: it leaves the draft, and the screen says so
+    effect(() => {
+      const lapsed = this.view() ? this.edited().lapsed : [];
+      if (!lapsed.length) return;
+      untracked(() => {
+        const draft = this.draft.value();
+        const durations = { ...draft.durations };
+        for (const id of lapsed) delete durations[id];
+        this.draft.set({ ...draft, durations });
+        this.lapsed.set(true);
+      });
     });
   }
 
@@ -235,6 +252,7 @@ export class RefereeAgenda {
   protected discard(): void {
     this.draft.set(emptyAgendaDraft);
     this.error.set(null);
+    this.lapsed.set(false);
   }
 
   // ----- Sheets -----
@@ -270,21 +288,28 @@ export class RefereeAgenda {
 
   // ----- Saving -----
 
-  /** The save slide completed. */
+  /**
+   * The save slide completed. The draft stays editable while it is sent: changes made meanwhile are kept (the saved
+   * ones drop out of the draft against the new agenda) and saved with the next slide.
+   */
   protected async save(slider: SlideToConfirm): Promise<void> {
+    const sent = this.draft.value();
     this.busy.set(true);
     this.error.set(null);
     try {
       await this.context.send(this.commandId, 'POST', '/agenda', {
         changes: this.edited().changes,
       });
-      this.draft.set(emptyAgendaDraft);
-      this.saved.set(true);
+      if (this.draft.value() === sent) {
+        this.draft.set(emptyAgendaDraft);
+        this.saved.set(true);
+      }
     } catch (error) {
       this.error.set(this.i18n.error(error));
     } finally {
       this.busy.set(false);
-      slider.reset();
+      // Without changes left the slider is gone (the pushed view already showed the saved agenda)
+      if (this.dirty()) slider.reset();
     }
   }
 
@@ -295,6 +320,7 @@ export class RefereeAgenda {
   private change(draft: AgendaDraft): void {
     this.draft.set(draft);
     this.saved.set(false);
+    this.lapsed.set(false);
   }
 
   private move(from: number, to: number): void {

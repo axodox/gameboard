@@ -157,6 +157,22 @@ public sealed class ScoringTests
     }
 
     [Fact]
+    public void A_cancelled_report_after_a_rejected_one_leaves_no_claim()
+    {
+        // It used to show the earlier rejection, as if the referee had rejected the cancelled report
+        var (ev, orange, _, match) = data.Started();
+        var summit = match.RuleNamed("Reach the summit");
+        ev.DecideClaim(ev.Report(orange, summit, At(10)), approve: false, At(11));
+        ev.Report(orange, summit, At(12));
+        ev.CancelReport(orange.Id, summit.Id, At(13));
+
+        Assert.Null(match.CurrentClaim(orange.Id, summit.Id));
+        Assert.Null(match.Score(orange.Id).Rules.Single(l => l.Rule.Id == summit.Id).Claim);
+        ev.Report(orange, summit, At(14));
+        Assert.Equal(ClaimStatus.Pending, match.CurrentClaim(orange.Id, summit.Id)!.Claim);
+    }
+
+    [Fact]
     public void First_team_bonus_goes_to_the_earliest_approved_claim_and_moves_after_a_rejection()
     {
         var (ev, orange, blue, match) = data.Started();
@@ -331,6 +347,6 @@ public sealed class ScoringTests
         var coinLine = lines.Single(l => l.Rule.Id == coins.Id);
         Assert.Equal((19, 3, 20, 200), (coinLine.Reported, coinLine.Adjustment, coinLine.Counted, coinLine.Points));
         var summitLine = lines.Single(l => l.Rule.Id == summit.Id);
-        Assert.Equal((ClaimStatus.Approved, At(2), 1, 100), (summitLine.Claim, summitLine.ClaimTime, summitLine.Counted, summitLine.Bonus));
+        Assert.Equal((ClaimStatus.Approved, TimeSpan.FromMinutes(2), 1, 100), (summitLine.Claim, summitLine.ClaimMatchTime, summitLine.Counted, summitLine.Bonus));
     }
 }

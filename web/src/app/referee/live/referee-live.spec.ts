@@ -123,7 +123,7 @@ describe('RefereeLive', () => {
     expect(textOf(element, '.break-note')).toBe(
       'A break pauses the match time and locks team scoring.',
     );
-    clickButton(element, 'Start a break');
+    clickButton(element, 'Start break');
     expect(bed.sheet).toMatchObject({ title: 'Start a break?', color: 'var(--yellow)' });
     expect(bed.sheet.detail).toBe(
       'The match time pauses for 5 min and team scoring is locked. You can change its length.',
@@ -137,7 +137,7 @@ describe('RefereeLive', () => {
     expect(textOf(element, '.break-note')).toBe(
       'Hot seat game: a break starts when the current round ends (0:40).',
     );
-    clickButton(element, 'Start a break');
+    clickButton(element, 'Start break');
     expect(bed.sheet.detail).toContain('the 5 min break starts when the current round ends (0:40)');
     void bed.confirmation.confirm();
     const queuedPause = {
@@ -262,10 +262,10 @@ describe('RefereeLive', () => {
             rules: [
               ruleScore('r1', { reported: 3, points: 30 }),
               ruleScore('r5', { reported: 2, points: -10 }),
-              ruleScore('r2', { claim: 'approved', claimTime: '2026-12-06T16:55:00Z', points: 50 }),
+              ruleScore('r2', { claim: 'approved', claimMatchSeconds: 300, points: 50 }),
               ruleScore('r3', {
                 claim: 'approved',
-                claimTime: '2026-12-06T16:56:00Z',
+                claimMatchSeconds: 1033,
                 isFirst: true,
                 bonus: 20,
               }),
@@ -312,8 +312,9 @@ describe('RefereeLive', () => {
     expect(cells).toEqual([
       ['cell|+30 ×3', 'cell|0 ×0'],
       ['cell negative|−10 ×2', 'cell|0 ×0'],
-      [`cell|+50 Done · ${time('2026-12-06T16:55:00Z')}`, 'cell negative|0 Rejected'],
-      [`cell|+30 Done · ${time('2026-12-06T16:56:00Z')}`, 'cell none|—'],
+      // In match time, like the claim cards
+      ['cell|+50 Done · 5:00', 'cell negative|0 Rejected'],
+      ['cell|+30 Done · 17:13', 'cell none|—'],
       ['cell|+20 Bonus', 'cell none|—'],
       ['cell claimed|+100 Claimed', 'cell none|—'],
     ]);

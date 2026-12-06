@@ -134,10 +134,12 @@
         </span>
         <span class="result-text" [style.color]="outcome.color">{{ outcome.text }}</span>
       </div>
+      <!-- One note at a time: the footer leaves room for the corrections on small phones -->
       @if (outcome.draw) {
         <span class="draw-note">{{ 'certify.drawNote' | t }}</span>
+      } @else {
+        <span class="stopped">{{ note() }}</span>
       }
-      <span class="stopped">{{ note() }}</span>
       @if (choosingTime()) {
         <div class="times">
           @for (minutes of timeOptions(); track minutes) {
@@ -158,7 +160,7 @@
           [disabled]="context.isBusy('resume')"
           (click)="resume()"
         >
-          {{ (outcome.draw && timedOut() ? 'certify.resumeOvertime' : 'control.resume') | t }}
+          {{ (match()!.isTiePending ? 'certify.resumeOvertime' : 'control.resume') | t }}
         </button>
       </div>
       @if (error(); as error) {

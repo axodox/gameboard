@@ -262,7 +262,8 @@ export class RefereeLive {
       case 'approved':
         return {
           points: this.i18n.signed(rule.points),
-          sub: this.t('match.done', { time: this.i18n.timeOfDay(line.claimTime!) }),
+          // In match time, like the claim card
+          sub: this.t('match.done', { time: formatClock(line.claimMatchSeconds!) }),
           kind: '',
         };
       case 'pending':

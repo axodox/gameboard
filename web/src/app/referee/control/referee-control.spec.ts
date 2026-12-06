@@ -215,6 +215,29 @@ describe('RefereeControl', () => {
       expect(bed.sessions.token('referee', eventId)).toBeNull();
       expect(navigate).toHaveBeenCalledWith(['/referee', eventId, 'sign-in']);
     });
+
+    it('says when the agenda editor has unsaved changes on this phone', async () => {
+      const view = refereeView();
+      const draft = (removed: string[]) =>
+        localStorage.setItem(
+          `gameboard.referee.agenda.${eventId}`,
+          JSON.stringify({ order: null, removed, durations: {}, added: [], included: {} }),
+        );
+      // A draft with nothing left to save (another phone saved it meanwhile)
+      draft(['gone']);
+      await create(view);
+      expect(element.querySelector('.unsaved')).toBeNull();
+      fixture.destroy();
+
+      draft([view.agenda[1].id]);
+      await create(view);
+      expect(textOf(element, 'a.unsaved')).toBe(
+        'Unsaved agenda changes · open to save or discard them',
+      );
+      expect(element.querySelector('a.unsaved')!.getAttribute('href')).toBe('/agenda');
+      await show(refereeView({ phase: 'finished', finishedAt: '2026-12-06T18:00:00Z' }));
+      expect(element.querySelector('.unsaved')).toBeNull();
+    });
   });
 
   // ----- The ended match -----
@@ -250,13 +273,14 @@ describe('RefereeControl', () => {
       expect(element.querySelector('.pill.yellow')).not.toBeNull();
       expect(textOf(element, '.card .label')).toBe('Match 1 · reported score');
       expect(textsOf(element, 'app-score-line .score')).toEqual(['485', '300']);
+      expect(element.querySelector('app-score-line.long')).toBeNull();
       expect(element.querySelector('a.certify')!.getAttribute('href')).toBe('/certify');
       expect(textOf(element, '.card .note')).toBe(
         `Match time stopped at ${time('2026-12-06T16:58:00Z')} and team scoring is locked. The next break starts automatically once you certify.`,
       );
       expect(textOf(element, '.next-title')).toBe('Break');
       expect(textOf(element, '.next-sub')).toBe(
-        `Starts when you certify · ends at ${time(agenda[1].start)}`,
+        `Starts when you certify · ends at ${time(agenda[1].end)}`,
       );
       expect(textOf(element, '.up-next .small')).toBe('10 min');
       expect(textOf(element, '.after')).toBe(
@@ -447,6 +471,10 @@ describe('RefereeControl', () => {
         result: matchResult(0, 0, { isAbandoned: true, winners: [] }),
       }),
       agendaMatch('i4', 3, 'excluded', { result: matchResult(10, 20) }),
+      // An abandoned match which was replayed
+      agendaMatch('i5', 4, 'excluded', {
+        result: matchResult(0, 0, { isAbandoned: true, winners: [] }),
+      }),
     ];
     const atEnd = (
       phase: EventView['phase'],
@@ -467,14 +495,17 @@ describe('RefereeControl', () => {
       expect(textOf(element, 'h1')).toBe('All matches played');
       expect(element.querySelector('.pill.green')).not.toBeNull();
       expect(textsOf(element, 'app-score-line .score')).toEqual(['1,485', '1,300']);
+      // Four digits: the names wrap between their words rather than end with "…"
+      expect(element.querySelector('app-score-line.long')).not.toBeNull();
       expect(textOf(element, '.card .status')).toBe('Team Orange wins the event by 185');
       expect(textsOf(element, '.item-status')).toEqual([
         '485 : 300',
         'Done',
         'Abandoned',
         'Excluded',
+        'Abandoned',
       ]);
-      expect(element.querySelectorAll('.item.past').length).toBe(4);
+      expect(element.querySelectorAll('.item.past').length).toBe(5);
       expect(element.querySelector('.up-next')).toBeNull();
       clickButton(element, 'Finish event');
       expect(bed.sheet.title).toBe('Finish the event?');

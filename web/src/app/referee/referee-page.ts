@@ -5,6 +5,7 @@ import { LiveConnection } from '../core/live/live-connection';
 import { ConnectionOverlay } from '../shared/connection-overlay/connection-overlay';
 import { MatchActions } from './match-actions';
 import { RefereeContext } from './referee-context';
+import { returnScreens } from './sign-in/referee-sign-in';
 
 /**
  * The referee controller (`/referee/:event`): the shell of its screens (sign in, event control, live match,
@@ -84,9 +85,15 @@ export class RefereePage {
     effect(() => this.context.open(this.event()));
   }
 
-  /** "Sign in again": the ended session is forgotten and the phone shows the PIN entry. */
+  /**
+   * "Sign in again": the ended session is forgotten and the phone shows the PIN entry, which returns to the
+   * certification or the agenda editor if the phone was there (their drafts are kept on the phone).
+   */
   protected signInAgain(): void {
     this.context.signOut();
-    void this.router.navigate(['/referee', this.event(), 'sign-in']);
+    const screen = this.router.url.split(/[?#]/)[0].split('/').pop()!;
+    void this.router.navigate(['/referee', this.event(), 'sign-in'], {
+      queryParams: { then: returnScreens.includes(screen) ? screen : undefined },
+    });
   }
 }

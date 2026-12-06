@@ -87,4 +87,20 @@ describe('RefereeSignIn', () => {
     expect(signIn).toHaveBeenCalledWith('999999');
     expect(textOf(element, '.message')).toBe('Signed in');
   });
+
+  it('returns to the screen the phone was signed out on ("Sign in again" there)', async () => {
+    vi.spyOn(context, 'signIn').mockResolvedValue();
+    await bed.open(eventView({ isRefereePinSet: true }));
+    await create();
+    fixture.componentRef.setInput('then', 'certify');
+    await enter('999999');
+    await submit();
+    clickButton(element, 'Continue to referee controls');
+    expect(navigate).toHaveBeenCalledWith(['/referee', eventId, 'certify']);
+
+    // Only to the screens of the referee
+    fixture.componentRef.setInput('then', 'elsewhere');
+    clickButton(element, 'Continue to referee controls');
+    expect(navigate).toHaveBeenLastCalledWith(['/referee', eventId]);
+  });
 });

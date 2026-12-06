@@ -1,5 +1,6 @@
 import { AgendaItemView, AgendaKind } from '../../core/api/models';
 import { GameSummary } from '../../core/api/library';
+import { StoredValue } from '../../core/storage/stored-value';
 
 /** An item the agenda editor adds: a match of a library game, a break, or a replay of a played match. */
 export type AddedItem =
@@ -33,6 +34,17 @@ export const emptyAgendaDraft: AgendaDraft = {
   added: [],
   included: {},
 };
+
+/**
+ * The agenda draft of the event `event` kept on the phone (the editor changes it, the event control says when there
+ * is one). Created in an injection context.
+ */
+export function storedAgendaDraft(event: () => string): StoredValue<AgendaDraft> {
+  return new StoredValue<AgendaDraft>(
+    () => `gameboard.referee.agenda.${event()}`,
+    emptyAgendaDraft,
+  );
+}
 
 /** A step of `POST …/referee/agenda` (`AgendaChange` on the server). */
 export type AgendaChange =
@@ -71,6 +83,8 @@ export interface EditedAgenda {
   readonly items: readonly DraftItem[];
   /** The steps which make the agenda look like this; none when nothing would change. */
   readonly changes: readonly AgendaChange[];
+  /** Breaks of the draft's new lengths which started meanwhile: their length changes on the event control now. */
+  readonly lapsed: readonly string[];
 }
 
 const started: readonly string[] = ['done', 'abandoned', 'excluded', 'running', 'ended'];
@@ -132,7 +146,8 @@ export function editAgenda(agenda: readonly AgendaItemView[], draft: AgendaDraft
       item,
       fixed: isFixed,
       game,
-      seconds: game ? game.matchSeconds : breakSeconds(id, seconds),
+      // A break which started keeps its length here (a new one in the draft no longer applies)
+      seconds: game ? game.matchSeconds : isFixed ? seconds : breakSeconds(id, seconds),
       number: game ? number : 0,
       included: !!item && isPlayed(item) && isIncluded(item),
       replayOf,
@@ -177,5 +192,7 @@ export function editAgenda(agenda: readonly AgendaItemView[], draft: AgendaDraft
     list.splice(list.indexOf(id), 1);
     list.splice(index, 0, id);
   }
-  return { items, changes };
+  const fixedIds = new Set(fixed.map((item) => item.id));
+  const lapsed = Object.keys(draft.durations).filter((id) => fixedIds.has(id));
+  return { items, changes, lapsed };
 }

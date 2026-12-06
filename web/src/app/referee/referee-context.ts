@@ -98,7 +98,8 @@ export class RefereeContext extends PhoneContext {
 
   /**
    * Sends a command confirmed by a slider of the screen (not the sheet), with the request id of `id`, and resolves
-   * once the view shows it. A refused command gets a new id the next time.
+   * once the view shows it. Only a command whose answer was lost is sent again with the same id: one which ran or
+   * was refused gets a new id the next time, even with the same body (approve, undo, approve again).
    */
   async send(
     id: CommandId,
@@ -106,12 +107,15 @@ export class RefereeContext extends PhoneContext {
     path: string,
     body: unknown = {},
   ): Promise<void> {
+    let version: number | null;
     try {
-      await this.shown(await this.command(method, path, body, id.for({ method, path, body })));
+      version = await this.command(method, path, body, id.for({ method, path, body }));
     } catch (error) {
       if (!(error instanceof ApiError && error.isOffline)) id.reset();
       throw error;
     }
+    id.reset();
+    await this.shown(version);
   }
 
   /** Hides the notice of a failed quick action. */

@@ -271,6 +271,16 @@
   font-size: 14px;
   font-weight: 600;
 }
+.unsaved {
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: rgba(255, 210, 122, 0.12);
+  color: var(--yellow);
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.4;
+  text-decoration: none;
+}
 .item {
   display: flex;
   align-items: center;
@@ -321,6 +331,13 @@
 }
 .item-status.now {
   color: var(--text);
+}
+/* "Next" and "Not certified" (the shared color classes lose against .item-status) */
+.item-status.green {
+  color: var(--green);
+}
+.item-status.yellow {
+  color: var(--yellow);
 }
 .small-dot {
   width: 8px;

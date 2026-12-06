@@ -225,6 +225,8 @@ public sealed class GameEvent
         var match = NextMatch ?? throw new DomainException("match.noneToStart", "No match left to start.");
         if (on) EnsureCanStart();
         match.StartAtSchedule = on;
+        // A time which has passed starts the match now: started at that time, the teams would have lost playing time
+        if (on && ScheduledStart(match) is { } due && due <= now) StartAt(match, now);
         Advance(now);
     }
 

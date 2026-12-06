@@ -60,6 +60,26 @@ public sealed class AgendaTests
     }
 
     [Fact]
+    public void A_scheduled_start_which_has_passed_starts_the_match_now()
+    {
+        // The break after Match 1 ended at 35: the referee sets Match 2 to start at schedule at 41
+        var (ev, _, _, _) = data.Started();
+        ev.EndMatch(EndReason.Referee, At(25));
+        ev.Certify(At(25));
+        ev.Advance(At(40));
+        ev.SetStartAtSchedule(true, At(41));
+        Assert.Equal(At(41), SecondMatch(ev).State.StartedAt);
+        Assert.Equal(SecondMatch(ev).Game.MatchLength, SecondMatch(ev).TimeLeft(At(41)));
+
+        // The first match, after its planned start
+        var (late, orange, blue) = data.Event();
+        late.ApproveTeam(orange.Id, true);
+        late.ApproveTeam(blue.Id, true);
+        late.SetStartAtSchedule(true, At(5));
+        Assert.Equal(At(5), late.CurrentMatch!.State.StartedAt);
+    }
+
+    [Fact]
     public void Extending_the_break_moves_the_scheduled_start()
     {
         var (ev, _, _, _) = data.Started();

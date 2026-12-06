@@ -164,6 +164,7 @@ public sealed class ScoringTests : EventTest
         await Referee.PutAsJsonAsync($"{RefereeUrl}/claims/{second}", new { approve = true }).OkAsync();
         var approved = await referee.WaitForAsync(v => v.Referee!.LastDecision?.EntryId == second);
         Assert.Equal((ClaimStatus.Approved, 300, true, 100), (Line(approved, OrangeId, summit).Claim, Line(approved, OrangeId, summit).Points, Line(approved, OrangeId, summit).IsFirst, Line(approved, OrangeId, summit).Bonus));
+        Assert.Equal(5, Line(approved, OrangeId, summit).ClaimMatchSeconds); // the team reported it 5 s into the match
         Assert.Equal(Sample.T0.AddSeconds(10), approved.Match!.Log!.Single().Time); // at the decision
         await Referee.PutAsJsonAsync($"{RefereeUrl}/claims/{second}", new { approve = false }).ProblemAsync(HttpStatusCode.BadRequest, "claim.decided");
         await Orange.DeleteAsync($"{MatchUrl}/claims/{summit}").ProblemAsync(HttpStatusCode.BadRequest, "claim.notPending");
@@ -176,6 +177,13 @@ public sealed class ScoringTests : EventTest
         var rejected = await Screen.WaitForAsync(v => Line(v, OrangeId, summit).Claim == ClaimStatus.Rejected);
         Assert.Empty(rejected.Match!.Log!);
         await Referee.PutAsJsonAsync($"{RefereeUrl}/claims/{Guid.NewGuid()}", new { approve = true }).ProblemAsync(HttpStatusCode.NotFound, "claim.notFound");
+
+        // Reported again and cancelled: no claim (not the earlier rejection)
+        await Orange.PostAsJsonAsync($"{MatchUrl}/claims", new { entryId = Guid.NewGuid(), ruleId = summit }).OkAsync();
+        await Screen.WaitForAsync(v => Line(v, OrangeId, summit).Claim == ClaimStatus.Pending);
+        await Orange.DeleteAsync($"{MatchUrl}/claims/{summit}").OkAsync();
+        var cancelled = await Screen.WaitForAsync(v => Line(v, OrangeId, summit).Claim is null);
+        Assert.Null(Line(cancelled, OrangeId, summit).ClaimMatchSeconds);
     }
 
     [Fact]

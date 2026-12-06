@@ -202,7 +202,7 @@ describe('RefereeCertify', () => {
         'Decide the reported objectives above before certifying.',
       );
       expect(slider().getAttribute('aria-disabled')).toBe('true');
-      expect(slider().getAttribute('aria-label')).toBe('Slide to certify the teams');
+      expect(slider().getAttribute('aria-label')).toBe('Slide to certify both teams');
 
       element.querySelectorAll<HTMLButtonElement>('[role=tab]')[1].click();
       await settle(fixture);
@@ -297,7 +297,8 @@ describe('RefereeCertify', () => {
       expect(element.querySelector('.result.draw')).not.toBeNull();
       expect(textOf(element, '.result-text')).toBe('Draw');
       expect(element.querySelector('.draw-note')).not.toBeNull();
-      expect(textOf(element, '.stopped')).toBe('Match time is stopped and team scoring is locked.');
+      // One note at a time in the footer
+      expect(element.querySelector('.stopped')).toBeNull();
       expect(slider().getAttribute('aria-label')).toBe('Slide to certify as a draw');
       expect(element.querySelector('.list .label + .objectives')).not.toBeNull();
 
@@ -322,6 +323,29 @@ describe('RefereeCertify', () => {
         fixture,
       );
       expect(navigate).toHaveBeenCalledWith(['/referee', eventId]);
+    });
+
+    it('names the resume by what the server does, not by the corrected scores', async () => {
+      // A tie at time up corrected to a win still resumes with overtime
+      await create(
+        ended(tied({ endReason: 'timeUp', timeLeftSeconds: 0, isTiePending: true }), {
+          agenda: [agendaMatch('i1', 1, 'ended'), agendaMatch('i3', 2, 'next')],
+        }),
+      );
+      await click('One more Coins collected');
+      expect(element.querySelector('.result.draw')).toBeNull();
+      expect(textOf(element, '.resume')).toBe('Resume for overtime');
+      // No break follows
+      expect(textOf(element, '.stopped')).toBe('Match time is stopped and team scoring is locked.');
+
+      // A win at time up corrected to a draw resumes with plain time
+      await bed.push(
+        ended(tied({ endReason: 'timeUp', timeLeftSeconds: 0, isTiePending: false })),
+        fixture,
+      );
+      await click('One less Coins collected');
+      expect(element.querySelector('.result.draw')).not.toBeNull();
+      expect(textOf(element, '.resume')).toBe('Resume match');
     });
 
     it('adds time to resume a match whose time ran out', async () => {

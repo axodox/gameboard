@@ -4,7 +4,8 @@ import { ChangeDetectionStrategy, Component } from '@angular/core';
  * The page of the team and referee phones: the content scrolls, and the submit-like controls (keypad, sliders,
  * the referee's match actions) given with the `footer` attribute stay fixed at the bottom of the screen, one
  * below the other.
- * On tablets and desktops the page is a centered phone wide column.
+ * On tablets and desktops the page is a centered phone wide column. On short screens (a phone held sideways) the
+ * whole page scrolls with the footer at its end, as a fixed footer would cover most of the content.
  *
  * ```html
  * <app-phone-layout>
@@ -52,6 +53,17 @@ import { ChangeDetectionStrategy, Component } from '@angular/core';
     }
     .footer:empty {
       display: none;
+    }
+    @media (max-height: 520px) {
+      :host {
+        height: auto;
+        min-height: 100vh;
+        min-height: 100dvh;
+      }
+      .content {
+        flex: none;
+        overflow-y: visible;
+      }
     }
   `,
   changeDetection: ChangeDetectionStrategy.OnPush,

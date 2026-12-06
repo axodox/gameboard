@@ -11,7 +11,7 @@ public sealed record RuleScore(
     int Counted,
     int Points,
     ClaimStatus? Claim,
-    DateTimeOffset? ClaimTime,
+    TimeSpan? ClaimMatchTime,
     bool IsFirst,
     int Bonus);
 
@@ -27,9 +27,14 @@ public static class Scoring
     public static int ReportedCount(this MatchItem match, Guid teamId, Guid ruleId) =>
         match.Entries(teamId, ruleId).Count();
 
-    /// <summary>The team's current claim of an objective (pending or approved; a rejected one is replaced by a new report).</summary>
+    /// <summary>
+    /// The team's current claim of an objective: its latest report (a rejected one is replaced by a new report), none
+    /// when the team cancelled it.
+    /// </summary>
     public static ScoreEntry? CurrentClaim(this MatchItem match, Guid teamId, Guid ruleId) =>
-        match.Entries(teamId, ruleId).LastOrDefault();
+        match.State.Log.Where(e => e.TeamId == teamId && e.RuleId == ruleId).OrderBy(e => e.Time).LastOrDefault() is { IsLive: true } claim
+            ? claim
+            : null;
 
     /// <summary>The earliest approved claim of the rule, which earns the first team bonus.</summary>
     public static ScoreEntry? FirstClaim(this MatchItem match, Guid ruleId) =>
@@ -49,7 +54,7 @@ public static class Scoring
                 var isFirst = approved && rule.FirstTeamBonus is not null && match.FirstClaim(rule.Id) == claim;
                 var bonus = isFirst ? rule.FirstTeamBonus!.Value : 0;
                 lines.Add(new RuleScore(rule, approved ? 1 : 0, 0, approved ? 1 : 0, (approved ? rule.Points : 0) + bonus,
-                    claim?.Claim, claim?.Time, isFirst, bonus));
+                    claim?.Claim, claim?.MatchTime, isFirst, bonus));
             }
             else
             {

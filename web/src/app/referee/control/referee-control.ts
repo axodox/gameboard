@@ -8,6 +8,7 @@ import { TranslationKey } from '../../core/i18n/translations/en';
 import { secondsUntil, serverClock } from '../../core/live/server-clock';
 import { gameMode, itemTitle, minutes } from '../../shared/event-texts';
 import { PhoneLayout } from '../../shared/phone-layout/phone-layout';
+import { editAgenda, storedAgendaDraft } from '../agenda/agenda-draft';
 import { MatchActions, overtimeMinutes, resumeMinutes } from '../match-actions';
 import { RefereeContext } from '../referee-context';
 import { ScoreLine } from '../score-line';
@@ -207,7 +208,7 @@ export class RefereeControl {
       title: itemTitle(item, this.i18n),
       sub: item.game
         ? gameMode(item.game, this.i18n)
-        : this.t('control.nextBreak', { time: this.i18n.timeOfDay(item.start) }),
+        : this.t('control.nextBreak', { time: this.i18n.timeOfDay(item.end) }),
       length: minutes(item.game?.matchSeconds ?? item.breakSeconds!, this.i18n),
       time: this.startTime(item),
       startable: false,
@@ -231,6 +232,13 @@ export class RefereeControl {
   );
   protected readonly canEditAgenda = computed(
     () => this.phase() !== 'finished' && this.phase() !== 'revealed' && !this.view().archivedAt,
+  );
+  private readonly agendaDraft = storedAgendaDraft(this.context.event);
+  /** The agenda editor's draft on this phone has changes to save (so they are not taken for saved ones). */
+  protected readonly unsavedAgenda = computed(
+    () =>
+      this.canEditAgenda() &&
+      editAgenda(this.view().agenda, this.agendaDraft.value()).changes.length > 0,
   );
 
   // ----- Commands -----
@@ -376,8 +384,13 @@ export class RefereeControl {
         }
         break;
       case 'abandoned':
+        status = this.t('control.status.abandoned');
+        break;
       case 'excluded':
-        status = this.t(`control.status.${item.status}`);
+        // Only played matches are excluded (they have a result); a replayed abandoned one stays "Abandoned"
+        status = this.t(
+          item.result!.isAbandoned ? 'control.status.abandoned' : 'control.status.excluded',
+        );
         break;
       case 'ended':
         status = this.t('control.status.notCertified');

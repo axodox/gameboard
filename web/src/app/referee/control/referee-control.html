@@ -234,6 +234,9 @@
         <a class="edit" routerLink="agenda">{{ 'control.editAgenda' | t }}</a>
       }
     </div>
+    @if (unsavedAgenda()) {
+      <a class="unsaved" routerLink="agenda" role="status">{{ 'control.unsavedAgenda' | t }}</a>
+    }
     @for (row of agendaRows(); track row.id) {
       <div class="item" [class.past]="row.past" [class.current]="row.current">
         <span class="num time" [class.match]="row.isMatch">{{ row.time }}</span>

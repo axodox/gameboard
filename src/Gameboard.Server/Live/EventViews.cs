@@ -156,7 +156,7 @@ public static class EventViews
             .Select(m => new MemberMatchView(m.MemberId, match.MemberScore(team.Id, m.MemberId), m.Current, m.Next))
             .ToList();
         var rules = detailed
-            ? score.Rules.Select(r => new RuleScoreView(r.Rule.Id, r.Reported, r.Adjustment, r.Counted, r.Points, r.Claim, r.ClaimTime, r.IsFirst, r.Bonus)).ToList()
+            ? score.Rules.Select(r => new RuleScoreView(r.Rule.Id, r.Reported, r.Adjustment, r.Counted, r.Points, r.Claim, r.ClaimMatchTime?.TotalSeconds, r.IsFirst, r.Bonus)).ToList()
             : null;
         return new TeamMatchView(team.Id, score.Total, before, rules, members, stopped ? null : SpySwap(match, team, roles));
     }

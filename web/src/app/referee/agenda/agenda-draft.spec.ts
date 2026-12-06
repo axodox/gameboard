@@ -27,13 +27,28 @@ describe('editAgenda', () => {
     ...overrides,
   });
 
+  it('drops the new length of a break which started, and says so', () => {
+    const started = agenda.map((item) =>
+      item.id === 'b1' ? { ...item, status: 'running' as const } : item,
+    );
+    const { items, changes, lapsed } = editAgenda(
+      started,
+      draft({ durations: { b1: 900, b2: 600 }, removed: ['b1'] }),
+    );
+    expect(items.find((i) => i.id === 'b1')).toMatchObject({ fixed: true, seconds: 600 });
+    expect(items.find((i) => i.id === 'b2')!.seconds).toBe(600);
+    expect(changes).toEqual([{ op: 'breakDuration', itemId: 'b2', seconds: 600 }]);
+    expect(lapsed).toEqual(['b1']);
+  });
+
   it('knows the played matches', () => {
     expect(agenda.map(isPlayed)).toEqual([true, false, true, true, false, false, false]);
   });
 
   it('keeps the agenda as it is without changes', () => {
-    const { items, changes } = editAgenda(agenda, emptyAgendaDraft);
+    const { items, changes, lapsed } = editAgenda(agenda, emptyAgendaDraft);
     expect(changes).toEqual([]);
+    expect(lapsed).toEqual([]);
     expect(items.map((i) => [i.id, i.kind, i.fixed, i.number, i.seconds, i.included])).toEqual([
       ['a1', 'match', true, 1, 1200, true],
       ['a2', 'break', true, 0, 600, false],

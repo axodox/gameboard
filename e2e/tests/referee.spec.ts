@@ -115,7 +115,10 @@ test.describe("referee", () => {
     await blue.claim(matchId, summit);
     for (let i = 0; i < 3; i++) await orange.score(matchId, coins);
 
-    await expect(page.getByText("2 claims")).toBeVisible();
+    await expect(page.getByText("Needs your decision · 1 of 2")).toBeVisible();
+    await page.getByRole("button", { name: "Show team reports" }).tap();
+    await expect(page.locator(".reports")).toContainText("Coins");
+    await expect(page.locator(".reports")).toContainText("×3");
     await expect(
       page.getByText("Team Orange reports: Reach the summit"),
     ).toBeVisible();
@@ -126,9 +129,21 @@ test.describe("referee", () => {
     await expect(page.locator(".last")).toContainText(
       "Approved · Team Orange · Reach the summit",
     );
-    await page.getByRole("button", { name: "Show team reports" }).tap();
-    await expect(page.locator(".reports")).toContainText("Coins");
-    await expect(page.locator(".reports")).toContainText("×3");
+    // Undone and approved again: the second approval runs too (it is a new request)
+    await tapUntil(
+      page.getByRole("button", { name: "Undo" }),
+      page.getByText("Team Orange reports: Reach the summit"),
+    );
+    await expect(page.locator(".last")).toHaveCount(0);
+    await slide(page, "Slide to approve");
+    await expect(page.locator(".last")).toContainText(
+      "Approved · Team Orange · Reach the summit",
+    );
+    await expect(
+      page.getByText("Team Blue reports: Reach the summit"),
+    ).toBeVisible();
+    // The team reports show the approval in match time, like the claim card
+    await expect(page.locator(".reports")).toContainText(/Done · 0:\d\d/);
 
     // Time and a break (queued: a hot seat game waits for the end of the round)
     await openSheet(page, "+5 min");
@@ -137,14 +152,14 @@ test.describe("referee", () => {
     await expect(
       page.getByText("20:00 planned · extended +5:00"),
     ).toBeVisible();
-    await openSheet(page, "Start a break");
+    await openSheet(page, "Start break");
     await slide(page, "Slide to start the break");
     await expect(
       page.getByText(/The break starts when the current hot seat round ends/),
     ).toBeVisible();
     await tapUntil(
       page.getByRole("button", { name: "Cancel break" }),
-      page.getByRole("button", { name: "Start a break" }),
+      page.getByRole("button", { name: "Start break" }),
     );
 
     // End the match: certification opens, where the second claim is rejected and a count corrected
@@ -160,13 +175,17 @@ test.describe("referee", () => {
     await expect(page.locator(".last")).toContainText(
       "Rejected · Team Blue · Reach the summit",
     );
-    await page.getByRole("button", { name: "One less Coins" }).tap();
-    await expect(page.locator(".change")).toHaveText("−1");
+    // The first tap after the slide may end its gesture: tapped again until it counts (once)
+    await expect(async () => {
+      if (!(await page.locator(".change").isVisible()))
+        await page.getByRole("button", { name: "One less Coins" }).tap({ timeout: 1000 });
+      await expect(page.locator(".change")).toHaveText("−1", { timeout: 1000 });
+    }).toPass();
     // A reload keeps the correction
     await page.reload();
     await expect(page.locator(".change")).toHaveText("−1");
     await expect(page.locator(".result-text")).toHaveText("Team Orange wins");
-    await slide(page, "Slide to certify the teams");
+    await slide(page, "Slide to certify both teams");
     await expect(page.getByText("Certified · Team Orange wins")).toBeVisible();
     await tapUntil(
       page.getByRole("button", { name: "Back to event control" }),
@@ -352,6 +371,25 @@ test.describe("referee", () => {
     await page.getByRole("button", { name: "Done" }).tap();
     await openSheet(page, "End match");
     await slide(page, "Slide to end the match");
+
+    // Signed out on the certification: signing in again returns there
+    await expect(
+      page.getByRole("heading", { name: "Certify results" }),
+    ).toBeVisible();
+    await signInRefereeElsewhere(baseURL!, event.eventId);
+    // The first tap after the slide may end its gesture
+    await tapUntil(
+      popup.getByRole("button", { name: "Sign in again" }),
+      page.getByRole("heading", { name: "Referee sign in" }),
+    );
+    await enterPin(page);
+    await page.getByRole("button", { name: "Sign in" }).tap();
+    await page
+      .getByRole("button", { name: "Continue to referee controls" })
+      .tap();
+    await expect(
+      page.getByRole("heading", { name: "Certify results" }),
+    ).toBeVisible();
     await tapUntil(
       page.getByRole("button", { name: "Back to referee controls" }),
       page.getByRole("button", { name: "Sign out" }),

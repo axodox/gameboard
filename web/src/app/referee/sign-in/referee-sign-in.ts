@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, input, signal } from '@angular/core';
 import { Router } from '@angular/router';
 import { TranslatePipe } from '../../core/i18n/pipes';
 import { LanguageToggle } from '../../shared/language-toggle/language-toggle';
@@ -6,6 +6,9 @@ import { PhoneLayout } from '../../shared/phone-layout/phone-layout';
 import { PinEntry } from '../../shared/pin-keypad/pin-entry';
 import { PinDots, PinKeypad } from '../../shared/pin-keypad/pin-keypad';
 import { RefereeContext } from '../referee-context';
+
+/** The screens "Sign in again" returns to after the sign in (`?then=`); any other goes to the event control. */
+export const returnScreens: readonly string[] = ['certify', 'agenda'];
 
 /**
  * The referee link opened on a phone without a referee session: setting the referee PIN (entered twice) while none is
@@ -149,6 +152,9 @@ import { RefereeContext } from '../referee-context';
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class RefereeSignIn {
+  /** The screen to return to after signing in (`?then=certify` after "Sign in again" there). */
+  readonly then = input<string>();
+
   protected readonly context = inject(RefereeContext);
   private readonly router = inject(Router);
 
@@ -167,8 +173,9 @@ export class RefereeSignIn {
     },
   );
 
-  /** "Continue to referee controls". */
+  /** "Continue to referee controls": the event control, or the screen the phone was signed out on. */
   protected home(): void {
-    void this.router.navigate(['/referee', this.context.event()]);
+    const screen = returnScreens.find((name) => name === this.then());
+    void this.router.navigate(['/referee', this.context.event(), ...(screen ? [screen] : [])]);
   }
 }

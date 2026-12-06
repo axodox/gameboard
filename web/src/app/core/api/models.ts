@@ -196,7 +196,8 @@ export interface RuleScoreView {
   counted: number;
   points: number;
   claim: ClaimStatus | null;
-  claimTime: string | null;
+  /** Objectives: when the team reported it, in match time. */
+  claimMatchSeconds: number | null;
   isFirst: boolean;
   bonus: number;
 }

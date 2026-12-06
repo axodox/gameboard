@@ -163,6 +163,7 @@ describe('RefereeAgenda', () => {
     });
 
     it('edits the upcoming items, kept on the phone, and saves them with the slide', async () => {
+      const warn = vi.spyOn(console, 'warn');
       await create(view());
       await press('Longer break');
       expect(upcoming()[0]).toBe('Break · 15 min');
@@ -228,8 +229,52 @@ describe('RefereeAgenda', () => {
       });
       expect(localStorage.getItem(draftKey)).toBeNull();
       expect(textOf(element, '.saved')).toBe('Agenda saved · the big screen is updated');
+      // The slider was gone with the changes: it is not reset after it was destroyed (NG0953)
+      expect(warn).not.toHaveBeenCalled();
       await tap('+ Add break');
       expect(element.querySelector('.saved')).toBeNull();
+    });
+
+    it('keeps the changes made while the draft is being saved', async () => {
+      await create(view());
+      await press('Remove Match 6 · Quick race');
+      await slide();
+      await tap('+ Add break');
+      const saved = view({ agenda: [...agenda.slice(0, 7), agenda[8]] });
+      const request = await bed.run('POST', '/agenda', saved, fixture);
+      expect(request.request.body).toEqual({ changes: [{ op: 'remove', itemId: 'm7' }] });
+      expect(upcoming()).toEqual(['Break · 10 min', 'Break · 5 min', 'Break · 10 min']);
+      expect(element.querySelector('.saved')).toBeNull();
+      expect(element.querySelector('.unsaved')).not.toBeNull();
+      expect(
+        element.querySelector('app-slide-to-confirm [role=slider]')!.getAttribute('aria-valuenow'),
+      ).toBe('0');
+      expect(draft().added.length).toBe(1);
+    });
+
+    it('drops the new length of a break which started meanwhile, and says so', async () => {
+      await create(view());
+      await press('Longer break');
+      await tap('+ Add break');
+      expect(element.querySelector('.lapsed')).toBeNull();
+      const running = agenda.map((item) =>
+        item.id === 'b1' ? { ...item, status: 'running' as const } : item,
+      );
+      await bed.push(view({ phase: 'break', agenda: running }), fixture);
+      expect(textsOf(element, '.fixed .title').at(-1)).toBe('Break · 10 min');
+      expect(textOf(element, '.lapsed')).toContain('its new length was dropped');
+      expect(draft().durations).toEqual({});
+      expect(draft().added.length).toBe(1);
+      await tap('+ Add break');
+      expect(element.querySelector('.lapsed')).toBeNull();
+
+      // Or until the draft is discarded
+      localStorage.setItem(draftKey, JSON.stringify({ ...draft(), durations: { b1: 900 } }));
+      fixture.destroy();
+      await create();
+      expect(element.querySelector('.lapsed')).not.toBeNull();
+      await tap('Discard');
+      expect(element.querySelector('.lapsed')).toBeNull();
     });
 
     it('says why saving failed, and discards the draft', async () => {
