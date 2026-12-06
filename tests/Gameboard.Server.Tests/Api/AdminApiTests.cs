@@ -116,6 +116,78 @@ public sealed class AdminApiTests : IAsyncLifetime
         Assert.True(server.Store.Templates.Find(other.Id)!.IsActive);
     }
 
+    /// <summary>A save made on version <paramref name="basedOn"/> (<c>If-Match</c>), none to save over any version.</summary>
+    private Task<HttpResponseMessage> SaveAsync<T>(string url, T body, string? basedOn)
+    {
+        var request = new HttpRequestMessage(HttpMethod.Put, url) { Content = JsonContent.Create(body, options: DomainJson.Options) };
+        if (basedOn is not null) request.Headers.TryAddWithoutValidation("If-Match", basedOn);
+        return admin.SendAsync(request);
+    }
+
+    private static string Tag(HttpResponseMessage response) => response.Headers.ETag!.ToString();
+
+    [Fact]
+    public async Task A_game_saved_over_a_version_another_window_saved_is_refused()
+    {
+        var game = Sample.Game();
+        var url = $"/api/admin/games/{game.Id}";
+        var created = Tag(await SaveAsync(url, game, null).OkAsync());
+        var read = await server.Client().GetAsync(url).OkAsync();
+        Assert.Equal(created, Tag(read));
+
+        // Window A renames it; window B, which read the same version, saves its description over it
+        var renamed = game.Clone();
+        renamed.Name = "Platformer race (A)";
+        var afterA = Tag(await SaveAsync(url, renamed, created).OkAsync());
+        Assert.NotEqual(created, afterA);
+        var described = game.Clone();
+        described.Description = "Edited in B";
+        await SaveAsync(url, described, created).ProblemAsync(HttpStatusCode.Conflict, "game.changed");
+        Assert.Equal("Platformer race (A)", server.Store.Games.Find(game.Id)!.Name);
+
+        // A's save sent again (its answer was lost) finds its own version; B saving over it on purpose sends no tag
+        Assert.Equal(afterA, Tag(await SaveAsync(url, renamed, created).OkAsync()));
+        var overwritten = Tag(await SaveAsync(url, described, null).OkAsync());
+        Assert.Equal("Edited in B", server.Store.Games.Find(game.Id)!.Description);
+
+        // Removing and restoring it in the list is no edit: the editor's version still counts
+        await admin.DeleteAsync(url).OkAsync();
+        Assert.Equal(overwritten, Tag(await server.Client().GetAsync(url).OkAsync()));
+        described.Name = "Platformer";
+        await SaveAsync(url, described, overwritten).OkAsync();
+    }
+
+    [Fact]
+    public async Task A_template_saved_over_a_version_another_window_saved_is_refused()
+    {
+        var template = Sample.Template(Sample.Game());
+        var url = $"/api/admin/templates/{template.Id}";
+        var created = Tag(await SaveAsync(url, template, null).OkAsync());
+        Assert.Equal(created, Tag(await server.Client().GetAsync(url).OkAsync()));
+        template.Name = "Friday team building (A)";
+        var afterA = Tag(await SaveAsync(url, template, created).OkAsync());
+        template.Name = "Friday team building";
+        template.Description = "Edited in B";
+        await SaveAsync(url, template, created).ProblemAsync(HttpStatusCode.Conflict, "template.changed");
+        await SaveAsync(url, template, afterA).OkAsync();
+        Assert.Equal(("Friday team building", "Edited in B"), (server.Store.Templates.Find(template.Id)!.Name, server.Store.Templates.Find(template.Id)!.Description));
+    }
+
+    [Fact]
+    public async Task Event_details_change_only_what_is_sent()
+    {
+        var ev = await server.AddEventAsync();
+        var url = $"/api/admin/events/{ev.Id}/details";
+        await admin.PutAsJsonAsync(url, new { name = "Winter games" }).OkAsync();
+        await admin.PutAsJsonAsync(url, new { description = " Snacks at six " }).OkAsync();
+        var stored = server.Store.Events.Find(ev.Id)!;
+        Assert.Equal(("Winter games", "Snacks at six", ev.PlannedStart), (stored.Name, stored.Description, stored.PlannedStart));
+        await admin.PutAsJsonAsync(url, new { plannedStart = Sample.T0.AddHours(2) }).OkAsync();
+        stored = server.Store.Events.Find(ev.Id)!;
+        Assert.Equal(("Winter games", "Snacks at six", Sample.T0.AddHours(2)), (stored.Name, stored.Description, stored.PlannedStart));
+        await admin.PutAsJsonAsync(url, new { name = " " }).ProblemAsync(HttpStatusCode.BadRequest, "event.nameRequired");
+    }
+
     [Fact]
     public async Task Events_are_listed_managed_removed_restored_and_archived()
     {

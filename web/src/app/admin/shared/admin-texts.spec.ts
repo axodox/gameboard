@@ -1,7 +1,13 @@
 import { TestBed } from '@angular/core/testing';
 import { I18n } from '../../core/i18n/i18n';
 import { gameDocument, templateDocument } from '../../../testing/admin';
-import { duration, gameTags, templateItemSeconds, templateSummary } from './admin-texts';
+import {
+  adminGameMode,
+  duration,
+  gameTags,
+  templateItemSeconds,
+  templateSummary,
+} from './admin-texts';
 
 describe('admin texts', () => {
   let i18n: I18n;
@@ -28,6 +34,15 @@ describe('admin texts', () => {
       rules: [gameDocument().rules[0], { ...gameDocument().rules[1], isActive: false }],
     });
     expect(gameTags(together, i18n)).toEqual(['Teams play together', '25 min', '1 rule']);
+  });
+
+  it('says how a game is played in the words of its card', () => {
+    const mode = (hotSeatSeconds: number, spySwapSeconds: number) =>
+      adminGameMode({ hotSeatSeconds, spySwapSeconds }, i18n);
+    expect(mode(60, 180)).toBe('Hot seat · 60 s · spies');
+    expect(mode(60, 0)).toBe('Hot seat · 60 s');
+    expect(mode(0, 180)).toBe('Free play · spies every 3 min');
+    expect(mode(0, 0)).toBe('Teams play together');
   });
 
   it('writes lengths in minutes and hours', () => {

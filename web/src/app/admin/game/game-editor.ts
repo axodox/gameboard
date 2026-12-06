@@ -119,6 +119,14 @@ export class GameEditor {
         rule.id !== this.selectedId(),
     ),
   );
+  /**
+   * The action the selected streak counts is one of the choices. If not (none yet, or it is no positive action any
+   * more), the list shows "Pick an action": otherwise it would seem to show its first choice, which picking would not
+   * change.
+   */
+  protected readonly streakBaseOffered = computed(() =>
+    this.streakBases().some((rule) => rule.id === this.selected()!.streak!.baseRuleId),
+  );
 
   // ----- General -----
 

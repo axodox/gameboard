@@ -1,6 +1,7 @@
 import { Location } from '@angular/common';
 import { TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
+import { RouterTestingHarness } from '@angular/router/testing';
 import { MockInstance } from 'vitest';
 import { GameDocument, TemplateDocument } from '../../core/api/library';
 import {
@@ -12,6 +13,7 @@ import {
   templateDocument,
 } from '../../../testing/admin';
 import { clickButton, settle, textOf, textsOf } from '../../../testing/team';
+import { adminRoutes } from '../admin.routes';
 import { AgendaList } from '../agenda/agenda-list';
 import { EventDetails } from '../agenda/event-details';
 import { RulesOverlay } from '../agenda/rules-overlay';
@@ -344,6 +346,44 @@ describe('TemplatePage', () => {
       expect(textOf(element, '.banner.success span')).toContain('Friday cup');
     });
 
+    it('saves on the version it read, and offers to load or overwrite one another window saved', async () => {
+      bed.api.tag(`GET ${templateUrl}`, '"v1"');
+      await loadSample();
+      details().descriptionChange.emit('Edited in B');
+      await changed();
+      bed.api.on(`PUT ${templateUrl}`, refusal('template.changed', 409));
+      await tap('Save');
+      expect(puts()[0].options).toMatchObject({ ifMatch: '"v1"' });
+      expect(textOf(element, '.banner.error span')).toBe(
+        'This event template was saved in another window meanwhile. Load the saved version (your changes here are lost), or save yours over it.',
+      );
+
+      // Also when "Start event" saves first: the dialog says why, and the page offers the ways on
+      bed.api.on('POST /api/admin/templates/t-friday/start', undefined);
+      await tap('Start event');
+      clickButton(element.querySelector('[role=dialog]')!, 'Start event');
+      await settle(fixture);
+      expect(textOf(element, '[role=dialog] .dialog-error')).toContain('another window');
+      clickButton(element.querySelector('[role=dialog]')!, 'Cancel');
+      await settle(fixture);
+      expect(textOf(element, '.banner.error span')).toContain('another window');
+
+      bed.api.on(`PUT ${templateUrl}`, undefined).tag(`PUT ${templateUrl}`, '"v3"');
+      await tap('Save mine over it');
+      expect(puts()[2].options).toMatchObject({ ifMatch: null });
+      expect(textOf(element, '.saved')).toBe('Saved');
+      details().nameChange.emit('Friday 3');
+      await changed();
+      bed.api.on(`PUT ${templateUrl}`, refusal('template.changed', 409));
+      await tap('Save');
+      expect(puts()[3].options).toMatchObject({ ifMatch: '"v3"' });
+      bed.api.on(`GET ${templateUrl}`, templateDocument({ name: 'Friday (A)' }));
+      await tap('Load the saved version');
+      expect(element.querySelector('.banner')).toBeNull();
+      expect(details().name()).toBe('Friday (A)');
+      expect(element.querySelector('.dirty')).toBeNull();
+    });
+
     it('says when the template is gone', async () => {
       bed.api.on(`GET ${templateUrl}`, refusal('template.notFound', 404));
       await create('t-friday');
@@ -392,5 +432,37 @@ describe('TemplatePage', () => {
     expect(textOf(element, '.locked h2')).toBe('Editing is locked');
     expect(element.querySelector('.editor, app-rules-overlay')).toBeNull();
     expect(button('Start event')).toBeUndefined();
+  });
+});
+
+describe('TemplatePage with the router', () => {
+  it('moves a new template to its own address once saved, without asking about changes made meanwhile', async () => {
+    const bed = new AdminBed([{ path: 'admin', children: adminRoutes }]);
+    bed.unlock();
+    bed.api.on('GET /api/admin/games', [gameDocument()]);
+    const harness = await RouterTestingHarness.create();
+    const page = await harness.navigateByUrl('/admin/templates/new', TemplatePage);
+    const element = harness.routeNativeElement!;
+    const details = () =>
+      harness.routeDebugElement!.query(By.directive(EventDetails))
+        .componentInstance as EventDetails;
+    details().nameChange.emit('Kart night');
+    element.querySelector<HTMLElement>('[aria-label="Add Platformer race"]')!.click();
+    await settle(harness.fixture);
+    const id = (page as unknown as { draft: () => TemplateDocument }).draft().id;
+    const answer = later<unknown>();
+    bed.api.on(`PUT /api/admin/templates/${id}`, () => answer.promise);
+    clickButton(element, 'Save');
+    await settle(harness.fixture);
+    details().descriptionChange.emit('Typed while saving');
+    await settle(harness.fixture);
+    answer.resolve(undefined);
+    await settle(harness.fixture);
+
+    expect(bed.router.url).toBe(`/admin/templates/${id}`);
+    expect(element.querySelector('[role=dialog]')).toBeNull();
+    expect(harness.routeDebugElement!.componentInstance).toBe(page);
+    expect(textOf(element, '.dirty')).toBe('Unsaved changes');
+    expect(details().description()).toBe('Typed while saving');
   });
 });

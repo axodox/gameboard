@@ -111,7 +111,9 @@
             }
           </article>
         } @empty {
-          <p class="note">{{ 'admin.noGames' | t }}</p>
+          <p class="note">
+            {{ (session.unlocked() ? 'admin.noGamesUnlocked' : 'admin.noGames') | t }}
+          </p>
         }
         @if (gameColumn().removed > 0) {
           <button type="button" class="link" (click)="toggleRemoved('games')">
@@ -324,8 +326,14 @@
     [busy]="!!busy()"
     (closed)="closeDialog()"
   >
-    <p class="dialog-text">{{ 'admin.archiveText' | t: { photos: photos(archive.event) } }}</p>
-    <p class="dialog-box danger">{{ 'admin.archiveWarning' | t }}</p>
+    @if (archive.event.photoCount > 0) {
+      <p class="dialog-text">
+        {{ 'admin.archiveText' | t: { photos: photos(archive.event) } }}
+      </p>
+      <p class="dialog-box danger">{{ 'admin.archiveWarning' | t }}</p>
+    } @else {
+      <p class="dialog-text">{{ 'admin.archiveTextNoPhotos' | t }}</p>
+    }
     @if (notice(); as message) {
       <p class="dialog-error" role="alert">{{ message }}</p>
     }
@@ -339,7 +347,7 @@
       [disabled]="!!busy()"
       (click)="archiveEvent(archive.event)"
     >
-      {{ 'admin.archiveConfirm' | t }}
+      {{ (archive.event.photoCount > 0 ? 'admin.archiveConfirm' : 'admin.archive') | t }}
     </button>
   </app-admin-dialog>
 }

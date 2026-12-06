@@ -24,14 +24,15 @@ import { I18n } from '../../core/i18n/i18n';
 import { TranslatePipe } from '../../core/i18n/pipes';
 import { TranslationKey } from '../../core/i18n/translations/en';
 import { newId } from '../../core/ids';
-import { gameMode } from '../../shared/event-texts';
 import { AdminSession } from '../admin-session';
+import { adminGameMode } from '../shared/admin-texts';
 import { AddPanel } from '../agenda/add-panel';
 import { AgendaList, AgendaRow } from '../agenda/agenda-list';
 import { EventDetails } from '../agenda/event-details';
 import { agendaSummary, RulesQuery } from '../agenda/agenda-texts';
 import { RulesOverlay } from '../agenda/rules-overlay';
 import { gameProblem, trimGame } from '../game/game-rules';
+import { ConflictBanner } from '../shared/conflict-banner';
 import { EditorHeader } from '../shared/editor-header';
 import { EditorLock } from '../shared/editor-lock';
 import { StartDialog, StartedBanner, StartedEvent } from '../shared/start-dialog';
@@ -89,6 +90,7 @@ export function templateProblem(
     StartDialog,
     StartedBanner,
     LeaveDialog,
+    ConflictBanner,
   ],
   templateUrl: './template-page.html',
   styleUrls: ['../shared/admin-page.css', '../shared/admin.css', '../agenda/event-editor.css'],
@@ -100,6 +102,8 @@ export class TemplatePage implements LeavesSafely {
   private readonly router = inject(Router);
   private readonly commandId = new CommandId();
   private readonly rulesQuery = new RulesQuery();
+  /** The tag of the saved version the draft was made on (null for a new template), which saving sends. */
+  private etag: string | null = null;
 
   /** The id of the template (route parameter), `new` for a new one. */
   readonly template = input.required<string>();
@@ -115,6 +119,8 @@ export class TemplatePage implements LeavesSafely {
   protected readonly gamesError = signal<string | null>(null);
   protected readonly missing = signal(false);
   protected readonly error = signal<string | null>(null);
+  /** Another window saved the template meanwhile: load its version, or save over it. */
+  protected readonly conflict = signal(false);
   protected readonly busy = signal(false);
   protected readonly justSaved = signal(false);
   protected readonly starting = signal(false);
@@ -151,7 +157,7 @@ export class TemplatePage implements LeavesSafely {
         ...base,
         kind: 'match',
         title: this.i18n.t('agenda.match', { number, game: item.game.name }),
-        sub: gameMode(gameSummary(item.game), this.i18n),
+        sub: adminGameMode(gameSummary(item.game), this.i18n),
       };
     });
   });
@@ -265,14 +271,15 @@ export class TemplatePage implements LeavesSafely {
 
   protected discard(): void {
     this.draft.set(this.saved() ?? this.base());
-    this.error.set(null);
+    this.clearError();
   }
 
-  protected async save(): Promise<void> {
+  /** Saves the draft; `overwrite` saves it over a version another window saved meanwhile. */
+  protected async save(overwrite = false): Promise<void> {
     if (!this.check()) return;
     this.busy.set(true);
     try {
-      await this.persist();
+      await this.persist(overwrite);
     } catch (error) {
       this.error.set(this.i18n.error(error));
     } finally {
@@ -301,6 +308,7 @@ export class TemplatePage implements LeavesSafely {
     this.started.set(null);
   }
 
+  /** "Try again" after a failed load, and "Load the saved version" after a conflict (the draft is dropped). */
   protected retry(): void {
     void this.load(this.template());
   }
@@ -316,39 +324,51 @@ export class TemplatePage implements LeavesSafely {
   /** Whether the template can be saved; if not, the page says why (and opens the rules of the match concerned). */
   private check(): boolean {
     const problem = templateProblem(this.trimmed(this.draft()!));
+    this.conflict.set(false);
     this.error.set(problem && this.i18n.t(problem.key));
     if (problem?.itemId) this.openRules(problem.itemId);
     return !problem;
   }
 
-  /** Saves the draft: changes made while it is sent stay unsaved. */
-  private async persist(): Promise<void> {
+  /**
+   * Saves the draft (`overwrite`: over a version another window saved meanwhile): changes made while it is sent stay
+   * unsaved. A conflict (also when "Start event" saves first) leaves the page offering to load or overwrite.
+   */
+  private async persist(overwrite = false): Promise<void> {
     const sent = this.draft()!;
     const template = this.trimmed(sent);
-    this.error.set(null);
+    this.clearError();
     try {
-      await this.session.run(
-        'PUT',
+      this.etag = await this.session.saveDocument(
         `/api/admin/templates/${template.id}`,
         template,
         this.commandId.for(template),
+        overwrite ? null : this.etag,
       );
     } catch (error) {
       if (error instanceof ApiError && !error.isOffline) this.commandId.reset();
+      this.conflict.set(error instanceof ApiError && error.code === 'template.changed');
       throw error;
     }
     this.saved.set(template);
     if (this.draft() === sent) this.draft.set(template);
     this.justSaved.set(true);
     if (this.template() === newTemplateId)
-      void this.router.navigate(['/admin/templates', template.id], {
-        replaceUrl: true,
-        queryParamsHandling: 'preserve',
-      });
+      void this.unsaved.move(() =>
+        this.router.navigate(['/admin/templates', template.id], {
+          replaceUrl: true,
+          queryParamsHandling: 'preserve',
+        }),
+      );
+  }
+
+  private clearError(): void {
+    this.error.set(null);
+    this.conflict.set(false);
   }
 
   private async load(id: string): Promise<void> {
-    this.error.set(null);
+    this.clearError();
     this.missing.set(false);
     if (id === newTemplateId) {
       const template = newTemplate();
@@ -357,7 +377,10 @@ export class TemplatePage implements LeavesSafely {
       return;
     }
     try {
-      const template = await this.session.read<TemplateDocument>(`/api/admin/templates/${id}`);
+      const { body: template, etag } = await this.session.readDocument<TemplateDocument>(
+        `/api/admin/templates/${id}`,
+      );
+      this.etag = etag;
       this.saved.set(template);
       this.base.set(template);
       this.draft.set(template);
@@ -370,7 +393,7 @@ export class TemplatePage implements LeavesSafely {
   private update(change: (template: TemplateDocument) => TemplateDocument): void {
     this.draft.update((template) => change(template!));
     this.justSaved.set(false);
-    this.error.set(null);
+    this.clearError();
   }
 
   private updateItem(

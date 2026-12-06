@@ -2,7 +2,8 @@ import { ChangeDetectionStrategy, Component, computed, inject, input, output } f
 import { GameDocument, gameSummary } from '../../core/api/library';
 import { I18n } from '../../core/i18n/i18n';
 import { TranslatePipe } from '../../core/i18n/pipes';
-import { gameMode, minutes } from '../../shared/event-texts';
+import { minutes } from '../../shared/event-texts';
+import { adminGameMode } from '../shared/admin-texts';
 import { GameIcon } from '../shared/icons';
 
 /** The lengths of the "Add a break" buttons, in minutes. */
@@ -145,7 +146,7 @@ export class AddPanel {
         const summary = gameSummary(document);
         return {
           document,
-          sub: `${gameMode(summary, this.i18n)} · ${minutes(summary.matchSeconds, this.i18n)}`,
+          sub: `${adminGameMode(summary, this.i18n)} · ${minutes(summary.matchSeconds, this.i18n)}`,
         };
       }),
   );

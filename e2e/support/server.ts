@@ -19,6 +19,9 @@ export interface TeamSession {
 export interface TestEvent {
   eventId: string;
   adminToken: string;
+  /** The template it was started from, and the game of its first match. */
+  templateId: string;
+  gameId: string;
   orange: TeamSession;
   blue: TeamSession;
 }
@@ -146,6 +149,8 @@ export async function createEvent(
   const event: TestEvent = {
     eventId,
     adminToken: token,
+    templateId,
+    gameId: freePlayFirst ? freePlay.id : game.id,
     orange: null!,
     blue: null!,
   };

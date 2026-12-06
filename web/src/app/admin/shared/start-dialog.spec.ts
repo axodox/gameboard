@@ -73,7 +73,13 @@ describe('StartDialog', () => {
     bed.api.on(startUrl, () => answer.promise);
     await create();
     expect(textOf(element, '.dialog-box.warning')).toContain('Monday games');
+    // A double click: the second one comes before the button is disabled, and is ignored
+    const start = [...element.querySelectorAll<HTMLButtonElement>('button')].find(
+      (b) => b.textContent!.trim() === 'Start event',
+    )!;
+    start.click();
     await click('Start event');
+    expect(bed.api.sent(startUrl).length).toBe(1);
     expect(
       [...element.querySelectorAll<HTMLButtonElement>('[actions]')].every((b) => b.disabled),
     ).toBe(true);

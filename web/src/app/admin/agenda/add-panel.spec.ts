@@ -35,8 +35,8 @@ describe('AddPanel', () => {
     ]);
     expect(textsOf(element, '.name')).toEqual(['Platformer race', 'Quiz']);
     expect(textsOf(element, '.game .sub')).toEqual([
-      'Hot seat · spies · 60 s rounds · 25 min',
-      'Free play · 25 min',
+      'Hot seat · 60 s · spies · 25 min',
+      'Teams play together · 25 min',
     ]);
     expect(element.querySelector('.loading, .note, .banner')).toBeNull();
     element.querySelector<HTMLButtonElement>('[aria-label="Add Quiz"]')!.click();

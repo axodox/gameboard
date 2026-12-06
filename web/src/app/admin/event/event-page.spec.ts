@@ -203,7 +203,7 @@ describe('EventPage', () => {
       expect(textsOf(element, 'app-agenda-list .sub')).toEqual([
         'Team Orange won · 120 : 80',
         'Running',
-        'Hot seat · spies · 60 s rounds · 20 min',
+        'Hot seat · 60 s · spies · 20 min',
       ]);
       expect(textsOf(element, '.chip.now')).toEqual(['Now']);
       expect(textsOf(element, 'app-agenda-list .time')).toEqual([
@@ -306,15 +306,95 @@ describe('EventPage', () => {
       await changed();
       bed.api.on(`PUT ${url}/details`, 3).on(`POST ${url}/agenda`, 4);
       await tap('Save');
-      // The started event's planned start is sent as it is
-      expect(commands(`PUT ${url}/details`)[0].body).toMatchObject({
-        name: 'Friday cup',
-        plannedStart: new Date(runningView().plannedStart).toISOString(),
-      });
+      // Only the changed details are sent
+      expect(commands(`PUT ${url}/details`)[0].body).toEqual({ name: 'Friday cup' });
       expect(commands(`POST ${url}/agenda`).length).toBe(1);
       await bed.push(runningView({ version: 4, name: 'Friday cup' }), fixture);
       expect(element.querySelector('.dirty')).toBeNull();
       expect(titles().length).toBe(4);
+    });
+
+    it('keeps the details another window saves meanwhile, and sends only its own', async () => {
+      await create(plannedView());
+      details().descriptionChange.emit('Edited in this window.');
+      await changed();
+      // Another window renames the event: the untouched name follows it
+      await bed.push(plannedView({ name: 'Friday team building (A)' }), fixture);
+      expect(details().name()).toBe('Friday team building (A)');
+      expect(details().description()).toBe('Edited in this window.');
+      bed.api.on(`PUT ${url}/details`, 200);
+      await tap('Save');
+      expect(commands(`PUT ${url}/details`)[0].body).toEqual({
+        description: 'Edited in this window.',
+      });
+      await bed.push(
+        plannedView({
+          version: 200,
+          name: 'Friday team building (A)',
+          description: 'Edited in this window.',
+        }),
+        fixture,
+      );
+      expect(element.querySelector('.dirty')).toBeNull();
+      // A change back to the live value is no change
+      details().nameChange.emit('Friday team buildin');
+      details().nameChange.emit('Friday team building (A)');
+      await changed();
+      expect(element.querySelector('.dirty')).toBeNull();
+    });
+
+    it('drops a new start time once the first match started', async () => {
+      await create(plannedView());
+      details().timeChange.emit('18:15');
+      await changed();
+      expect(details().time()).toBe('18:15');
+      await bed.push(runningView(), fixture);
+      expect(details().time()).toBe(hhmm('2026-12-06T16:30:00Z'));
+      expect(element.querySelector('.dirty')).toBeNull();
+    });
+
+    it('sends the same change again as a new command once the first one ran', async () => {
+      await create(plannedView());
+      details().nameChange.emit('Friday cup');
+      await changed();
+      bed.api.on(`PUT ${url}/details`, 200);
+      await tap('Save');
+      await bed.push(plannedView({ version: 200, name: 'Friday cup' }), fixture);
+      // Another window renames it back; this one saves its name again
+      await bed.push(plannedView({ name: 'Friday team building' }), fixture);
+      details().nameChange.emit('Friday cup');
+      await changed();
+      await tap('Save');
+      const [first, second] = commands(`PUT ${url}/details`);
+      expect(second.body).toEqual(first.body);
+      expect(second.options!.requestId).not.toBe(first.options!.requestId);
+    });
+
+    it('spans the agenda as the big screen does', async () => {
+      // A planned start which passed: the first match starts now
+      await create(
+        plannedView({
+          plannedStart: '2026-12-06T16:30:00Z',
+          agenda: plannedView().agenda.map((item, index) => ({
+            ...item,
+            start: index ? '2026-12-06T16:50:00Z' : '2026-12-06T16:30:00Z',
+          })),
+        }),
+      );
+      const time = (at: string) => i18n.timeOfDay(at);
+      expect(textOf(element, '.agenda-summary')).toBe(
+        `1 match · 1 break · ${time('2026-12-06T17:00:00Z')} – ${time('2026-12-06T17:30:00Z')} approx.`,
+      );
+      // A finished event ends when it finished, whatever the clock says
+      await bed.push(runningView({ finishedAt: '2026-12-06T17:20:00Z' }), fixture);
+      expect(textOf(element, '.agenda-summary')).toBe(
+        `2 matches · 2 breaks · ${time('2026-12-06T16:30:00Z')} – ${time('2026-12-06T17:20:00Z')} approx.`,
+      );
+      // Nothing left on the agenda: it starts and ends now
+      await bed.push(plannedView({ agenda: [], estimatedEnd: '2026-12-06T16:30:00Z' }), fixture);
+      expect(textOf(element, '.agenda-summary')).toBe(
+        `0 matches · 0 breaks · ${time('2026-12-06T17:00:00Z')} – ${time('2026-12-06T17:00:00Z')} approx.`,
+      );
     });
 
     it('forgets the saved draft at once when the answer has no revision', async () => {
@@ -499,6 +579,8 @@ describe('EventPage', () => {
       bed.api.on(`DELETE ${url}/teams/${blueTeam().id}/pin`, undefined);
       await press('Reset the PIN of Team Blue');
       expect(textOf(dialog(), 'h2')).toBe('Reset the PIN of Team Blue?');
+      // A double click: the second click comes before the button is disabled, and is ignored
+      clickButton(dialog(), 'Reset PIN');
       await tap('Reset PIN', dialog());
       expect(element.querySelector('[role=dialog]')).toBeNull();
       expect(commands(`DELETE ${url}/teams/${blueTeam().id}/pin`).length).toBe(1);

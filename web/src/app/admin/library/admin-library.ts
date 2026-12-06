@@ -71,6 +71,9 @@ export class AdminLibrary {
 
   /** What the page shows, once read. */
   private readonly library = signal<Library | null>(null);
+  /** The number of the last read started, and of the one the page shows. */
+  private reads = 0;
+  private shownRead = 0;
   protected readonly loaded = computed(() => this.library() !== null);
   /** Why the page could not be loaded (the first time; later refreshes keep what it shows). */
   protected readonly loadError = signal<string | null>(null);
@@ -213,10 +216,9 @@ export class AdminLibrary {
     this.started.set(null);
   }
 
+  /** "7 photos" of an event which has photos. */
   protected photos(event: EventSummary): string {
-    return event.photoCount > 0
-      ? this.i18n.t('admin.photos', { count: event.photoCount })
-      : this.i18n.t('admin.noPhotos');
+    return this.i18n.t('admin.photos', { count: event.photoCount });
   }
 
   /** Runs the action of an item once at a time, then reads the page again; a failure is shown above the columns. */
@@ -234,14 +236,21 @@ export class AdminLibrary {
     }
   }
 
+  /**
+   * Reads the columns. Reads may overlap (the timer, the focus, an action): an answer older than the one shown is
+   * dropped, so a slow read started before a removal cannot bring the removed card back.
+   */
   private async read(): Promise<void> {
     const token = this.session.token();
+    const number = ++this.reads;
     const [games, templates, events] = await Promise.all([
       this.api.get<GameDocument[]>('/api/admin/games'),
       this.api.get<TemplateDocument[]>('/api/admin/templates'),
       // The admin session also sees the totals between the finish and the reveal
       this.api.get<EventSummary[]>('/api/admin/events', { token }),
     ]);
+    if (number < this.shownRead) return;
+    this.shownRead = number;
     this.library.set({ games, templates, events });
   }
 

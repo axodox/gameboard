@@ -184,6 +184,17 @@ describe('AdminSession', () => {
       expect(bed.api.calls[0].options).toEqual({ token: 'admin-token', requestId: 'r2' });
     });
 
+    it('reads and saves documents with the tags of their versions', async () => {
+      bed.api.on('GET /g', { id: 'g' }).on('PUT /g', { id: 'g' });
+      bed.api.tag('GET /g', '"v1"').tag('PUT /g', '"v2"');
+      expect(await session.readDocument('/g')).toEqual({ body: { id: 'g' }, etag: '"v1"' });
+      expect(await session.saveDocument('/g', { id: 'g' }, 'r3', '"v1"')).toBe('"v2"');
+      expect(bed.api.calls.map((call) => [call.method, call.options])).toEqual([
+        ['GET', { token: 'admin-token' }],
+        ['PUT', { token: 'admin-token', requestId: 'r3', ifMatch: '"v1"' }],
+      ]);
+    });
+
     it('locks the page when a request finds the session ended', async () => {
       const ended = refusal('session.ended', 401);
       bed.api.on('GET /r', ended).on('POST /c', ended).on('PUT /w', ended);

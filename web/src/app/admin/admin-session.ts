@@ -1,6 +1,6 @@
 import { DOCUMENT } from '@angular/common';
 import { computed, DestroyRef, inject, Injectable, signal } from '@angular/core';
-import { ApiClient, CommandMethod } from '../core/api/api-client';
+import { ApiClient, CommandMethod, Tagged } from '../core/api/api-client';
 import { ApiError } from '../core/api/api-error';
 import { TokenResponse } from '../core/api/models';
 import { SessionStore } from '../core/session/session-store';
@@ -107,48 +107,68 @@ export class AdminSession {
   }
 
   /** A read which needs the admin session (the admin view of an event). */
-  async read<T>(url: string): Promise<T> {
-    try {
-      return await this.api.get<T>(url, { token: this.token() });
-    } catch (error) {
-      throw this.check(error);
-    }
+  read<T>(url: string): Promise<T> {
+    return this.guard(() => this.api.get<T>(url, { token: this.token() }));
   }
 
   /** A change with the admin session: `requestId` keeps a retried change from running twice. */
-  async run<T = void>(
+  run<T = void>(
     method: CommandMethod,
     url: string,
     body?: unknown,
     requestId?: string,
   ): Promise<T> {
     const options = { token: this.token(), requestId };
-    try {
+    return this.guard(() => {
       switch (method) {
         case 'POST':
-          return await this.api.post<T>(url, body, options);
+          return this.api.post<T>(url, body, options);
         case 'PUT':
-          return await this.api.put<T>(url, body, options);
+          return this.api.put<T>(url, body, options);
         default:
-          return await this.api.delete<T>(url, options);
+          return this.api.delete<T>(url, options);
       }
-    } catch (error) {
-      throw this.check(error);
-    }
+    });
   }
 
   /**
    * A command of an event with the admin session: resolves with the revision of the event whose live view shows it
    * (null when the answer does not say).
    */
-  async command(
+  command(
     method: CommandMethod,
     url: string,
     body: unknown,
     requestId: string,
   ): Promise<number | null> {
+    return this.guard(() =>
+      this.api.command(method, url, body, { token: this.token(), requestId }),
+    );
+  }
+
+  /** Reads a game or template of the library with the tag of its version, which saving it sends back. */
+  readDocument<T>(url: string): Promise<Tagged<T>> {
+    return this.guard(() => this.api.tagged<T>('GET', url, undefined, { token: this.token() }));
+  }
+
+  /**
+   * Saves a game or template made on the version `basedOn` (its tag, null to save over any version): refused with
+   * `*.changed` when another window saved a different version meanwhile. Resolves with the tag of the saved version.
+   */
+  async saveDocument(
+    url: string,
+    body: unknown,
+    requestId: string,
+    basedOn: string | null,
+  ): Promise<string | null> {
+    const options = { token: this.token(), requestId, ifMatch: basedOn };
+    return (await this.guard(() => this.api.tagged('PUT', url, body, options))).etag;
+  }
+
+  /** Runs a request with the admin session: a refusal because the session ended locks the page. */
+  private async guard<T>(request: () => Promise<T>): Promise<T> {
     try {
-      return await this.api.command(method, url, body, { token: this.token(), requestId });
+      return await request();
     } catch (error) {
       throw this.check(error);
     }

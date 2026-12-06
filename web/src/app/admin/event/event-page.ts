@@ -23,6 +23,7 @@ import { AgendaDraft, DraftItem, editAgenda, emptyAgendaDraft } from '../../shar
 import { ConnectionOverlay } from '../../shared/connection-overlay/connection-overlay';
 import { draftItemSub, draftItemTitle } from '../../shared/event-texts';
 import { AdminSession } from '../admin-session';
+import { adminGameMode } from '../shared/admin-texts';
 import { AddPanel } from '../agenda/add-panel';
 import { AgendaList, AgendaRow } from '../agenda/agenda-list';
 import { agendaSummary, RulesQuery } from '../agenda/agenda-texts';
@@ -52,8 +53,11 @@ type PinReset = { readonly kind: 'team'; readonly team: TeamView } | { readonly 
 interface Pending {
   readonly version: number;
   readonly draft: AgendaDraft;
-  readonly details: Details | null;
+  readonly details: Partial<Details>;
 }
+
+/** The details the user changed, none while unchanged. */
+const unchanged: Partial<Details> = {};
 
 /** `HH:MM` of a time, in the local time of this computer (the server plans with its own, the same one). */
 function localTime(time: string): string {
@@ -111,8 +115,11 @@ export class EventPage implements LeavesSafely {
 
   protected readonly view = this.live.view;
   private readonly draft = signal<AgendaDraft>(emptyAgendaDraft);
-  /** The changed details, null while unchanged. */
-  private readonly details = signal<Details | null>(null);
+  /**
+   * The details the user changed, over the live ones: a field left alone follows what another window saves, and
+   * only the changed ones are sent.
+   */
+  private readonly details = signal<Partial<Details>>(unchanged);
   private readonly pending = signal<Pending | null>(null);
   protected readonly games = signal<readonly GameDocument[] | null>(null);
   protected readonly gamesError = signal<string | null>(null);
@@ -144,10 +151,21 @@ export class EventPage implements LeavesSafely {
       time: localTime(this.started() ? view.agenda[0].start : view.plannedStart),
     };
   });
-  protected readonly shownDetails = computed(() => this.details() ?? this.savedDetails());
-  private readonly detailsChanged = computed(
-    () => JSON.stringify(this.shownDetails()) !== JSON.stringify(this.savedDetails()),
-  );
+  /** The changed details which differ from the live ones (the start time only before the first match): what Save sends. */
+  private readonly changedDetails = computed<Partial<Details>>(() => {
+    const saved = this.savedDetails();
+    const started = this.started();
+    return Object.fromEntries(
+      Object.entries(this.details()).filter(
+        ([key, value]) => value !== saved[key as keyof Details] && !(key === 'time' && started),
+      ),
+    );
+  });
+  protected readonly shownDetails = computed(() => ({
+    ...this.savedDetails(),
+    ...this.changedDetails(),
+  }));
+  private readonly detailsChanged = computed(() => Object.keys(this.changedDetails()).length > 0);
   protected readonly dirty = computed(
     () => !!this.view() && (this.detailsChanged() || this.edited().changes.length > 0),
   );
@@ -167,26 +185,30 @@ export class EventPage implements LeavesSafely {
 
   /** The minute of the server's clock: the estimated times of the upcoming items move with it. */
   private readonly minute = computed(() => Math.floor(this.now() / 60_000));
+  /**
+   * The rows with their times, and the span of the agenda as the big screen has it: from the first item's (actual
+   * or estimated) start to the estimated end, or to the finish of a finished event.
+   */
   private readonly timed = computed(() => {
     const view = this.view()!;
     const next = view.agenda.find((item) => item.status === 'next');
     let cursor = Math.max(Date.parse(next?.start ?? view.estimatedEnd), this.minute() * 60_000);
-    const rows = this.edited().items.map((entry) => {
-      if (entry.fixed) return this.row(entry, entry.item!.start);
-      const start = cursor;
-      cursor += entry.seconds * 1000;
-      return this.row(entry, new Date(start));
+    let start = cursor;
+    const rows = this.edited().items.map((entry, index) => {
+      const at = entry.fixed ? Date.parse(entry.item!.start) : cursor;
+      if (!entry.fixed) cursor += entry.seconds * 1000;
+      if (index === 0) start = at;
+      return this.row(entry, new Date(at));
     });
-    return { rows, end: cursor };
+    return { rows, start, end: view.finishedAt ? Date.parse(view.finishedAt) : cursor };
   });
   protected readonly rows = computed(() => this.timed().rows);
   protected readonly summary = computed(() => {
-    const view = this.view()!;
-    const start = this.started() ? view.agenda[0].start : view.plannedStart;
+    const { rows, start, end } = this.timed();
     return agendaSummary(
-      this.rows(),
-      this.i18n.timeOfDay(start),
-      this.i18n.timeOfDay(new Date(this.timed().end)),
+      rows,
+      this.i18n.timeOfDay(new Date(start)),
+      this.i18n.timeOfDay(new Date(end)),
       this.i18n,
     );
   });
@@ -360,7 +382,7 @@ export class EventPage implements LeavesSafely {
 
   protected discard(): void {
     this.draft.set(emptyAgendaDraft);
-    this.details.set(null);
+    this.details.set(unchanged);
     this.error.set(null);
     this.lapsed.set(false);
   }
@@ -404,11 +426,10 @@ export class EventPage implements LeavesSafely {
       this.justSaved.set(true);
       // An answer without the revision: the view the page has shows it as far as it can tell
       this.wait({ version: version ?? 0, draft: sentDraft, details: sentDetails });
+      this.newCommands();
     } catch (error) {
-      if (error instanceof ApiError && !error.isOffline) {
-        this.detailsCommand.reset();
-        this.agendaCommand.reset();
-      }
+      // Only a save which got no answer is sent again as the same command (it may have run)
+      if (error instanceof ApiError && !error.isOffline) this.newCommands();
       this.error.set(this.i18n.error(error));
     } finally {
       this.busy.set(false);
@@ -428,6 +449,8 @@ export class EventPage implements LeavesSafely {
 
   /** Resets a PIN: the phone is signed out, and the next phone which opens the link sets a new one. */
   protected async confirmReset(): Promise<void> {
+    // The second click of a double click comes before the button is disabled
+    if (this.resetBusy()) return;
     const reset = this.reset()!;
     const path = reset.kind === 'team' ? `teams/${reset.team.id}/pin` : 'referee/pin';
     this.resetBusy.set(true);
@@ -478,8 +501,17 @@ export class EventPage implements LeavesSafely {
   }
 
   private changeDetails(change: Partial<Details>): void {
-    this.details.set({ ...this.shownDetails(), ...change });
+    this.details.set({ ...this.details(), ...change });
     this.touched();
+  }
+
+  /**
+   * The next save is a new command, even with the same body: the server answers a request id it knows with its first
+   * answer without running it again (the same change saved again after another window undid it must run).
+   */
+  private newCommands(): void {
+    this.detailsCommand.reset();
+    this.agendaCommand.reset();
   }
 
   private touched(): void {
@@ -502,18 +534,20 @@ export class EventPage implements LeavesSafely {
     return null;
   }
 
-  private detailsBody(): { name: string; description: string; plannedStart: string } {
-    const view = this.view()!;
-    const details = this.shownDetails();
-    // The planned day stays; only the time of day changes (refused once a match started, so it is sent unchanged)
-    const planned = new Date(view.plannedStart);
-    const [hours, minutes] = details.time.split(':').map(Number);
-    if (!this.started()) planned.setHours(hours, minutes, 0, 0);
-    return {
-      name: details.name.trim(),
-      description: details.description.trim(),
-      plannedStart: planned.toISOString(),
-    };
+  /** The changed details only: the others stay as they are on the server (another window may have changed them). */
+  private detailsBody(): { name?: string; description?: string; plannedStart?: string } {
+    const { name, description, time } = this.changedDetails();
+    const body: { name?: string; description?: string; plannedStart?: string } = {};
+    if (name !== undefined) body.name = name.trim();
+    if (description !== undefined) body.description = description.trim();
+    if (time !== undefined) {
+      // The planned day stays; only the time of day changes
+      const planned = new Date(this.view()!.plannedStart);
+      const [hours, minutes] = time.split(':').map(Number);
+      planned.setHours(hours, minutes, 0, 0);
+      body.plannedStart = planned.toISOString();
+    }
+    return body;
   }
 
   /** Forgets the saved draft once the live view shows it, or after `shownTimeoutMs` if the view is late. */
@@ -527,7 +561,7 @@ export class EventPage implements LeavesSafely {
   private settle(pending: Pending): void {
     this.pending.set(null);
     if (this.draft() === pending.draft) this.draft.set(emptyAgendaDraft);
-    if (this.details() === pending.details) this.details.set(null);
+    if (this.details() === pending.details) this.details.set(unchanged);
   }
 
   private row(entry: DraftItem, start: string | Date): AgendaRow {
@@ -538,7 +572,7 @@ export class EventPage implements LeavesSafely {
       kind: entry.kind,
       time: this.i18n.timeOfDay(start),
       title: draftItemTitle(entry, this.i18n),
-      sub: draftItemSub(entry, view.teams, this.i18n),
+      sub: draftItemSub(entry, view.teams, this.i18n, adminGameMode),
       seconds: entry.seconds,
       fixed: entry.fixed,
       now: status === 'running' || status === 'ended',

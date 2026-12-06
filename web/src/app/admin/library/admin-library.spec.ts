@@ -231,6 +231,32 @@ describe('AdminLibrary', () => {
       expect(textOf(column(2), '.hint')).toBe('Finish it before removing');
     });
 
+    it('asks for the games of the event in an empty column', async () => {
+      games = [];
+      await create();
+      expect(textOf(column(0), '.list > .note')).toBe('No games yet. Add the games of the event.');
+    });
+
+    it('drops the answer of a read which an action overtook', async () => {
+      await create();
+      // A refresh (the focus) is slow; meanwhile the event is removed and read again
+      const slow = later<unknown>();
+      bed.api.on('GET /api/admin/events', () => slow.promise);
+      window.dispatchEvent(new Event('focus'));
+      await settle(fixture);
+      const before = [...events];
+      events = events.map((event) =>
+        event.id === 'e-done' ? { ...event, isActive: false } : event,
+      );
+      bed.api.on('GET /api/admin/events', () => events);
+      bed.api.on('DELETE /api/admin/events/e-done', undefined);
+      await press('Remove Last week');
+      expect(titles(2)).toEqual(['Friday team building', 'Archived one']);
+      slow.resolve(before);
+      await settle(fixture);
+      expect(titles(2)).toEqual(['Friday team building', 'Archived one']);
+    });
+
     it('locks editing', async () => {
       await create();
       await tap('Lock');
@@ -337,7 +363,14 @@ describe('AdminLibrary', () => {
       events = [eventSummary({ id: 'e-x', name: 'Quiet', finishedAt: finished, photoCount: 0 })];
       await create();
       await press('Archive Quiet');
-      expect(textOf(element, '.dialog-text')).toContain('(no photos)');
+      expect(textOf(element, '.dialog-text')).toBe(
+        'This event has no member photos to delete. Scores, results and member names are kept, and the event can still be opened.',
+      );
+      expect(element.querySelector('.dialog-box')).toBeNull();
+      bed.api.on('POST /api/admin/events/e-x/archive', undefined);
+      clickButton(element.querySelector<HTMLElement>('[role=dialog]')!, 'Archive');
+      await settle(fixture);
+      expect(bed.api.sent('POST /api/admin/events/e-x/archive').length).toBe(1);
     });
   });
 });

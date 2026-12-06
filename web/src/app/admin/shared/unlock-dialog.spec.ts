@@ -84,7 +84,10 @@ describe('UnlockDialog', () => {
     const answer = later<unknown>();
     bed.api.on('POST /api/admin/sign-in', () => answer.promise);
     await type(0, '246810');
+    // A double click: the second submit comes before the button is disabled, and is ignored
+    element.querySelector('form')!.dispatchEvent(new Event('submit', { cancelable: true }));
     await submit();
+    expect(bed.api.sent('POST /api/admin/sign-in').length).toBe(1);
     expect(buttons().every((b) => b.disabled)).toBe(true);
     answer.resolve({ token: 't' });
     await settle(fixture);

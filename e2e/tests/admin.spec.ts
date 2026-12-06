@@ -188,3 +188,179 @@ test('a started event: its details, its agenda and the PINs', async ({ page, bas
   await expect(page.getByText('PIN reset · waiting for a phone to set a new one')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Reset the PIN of Team Blue' })).toBeDisabled();
 });
+
+test('a new game edited while its first save is sent gets its address without asking', async ({
+  page,
+  baseURL,
+}) => {
+  await storeAdminSession(page, await sessionToken(baseURL!));
+  await page.goto('/admin/games/new');
+  await page.locator('.general').getByLabel('Name').fill(unique('Slow save'));
+  // The answer takes a while; the description is typed meanwhile
+  await page.route('**/api/admin/games/*', async (route) => {
+    await new Promise((resolve) => setTimeout(resolve, 1500));
+    await route.continue();
+  });
+  await page.getByRole('button', { name: 'Save game' }).click();
+  await expect(page.getByText('Saving…')).toBeVisible();
+  await page.locator('.general').getByLabel('Description').fill('Typed while saving');
+  await expect(page).toHaveURL(/\/admin\/games\/[0-9a-f-]{36}$/);
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(page.getByText('Unsaved changes')).toBeVisible();
+  await page.unroute('**/api/admin/games/*');
+  await page.getByRole('button', { name: 'Save game' }).click();
+  await expect(page.getByText('Saved', { exact: true })).toBeVisible();
+  await page.reload();
+  await expect(page.locator('.general').getByLabel('Description')).toHaveValue('Typed while saving');
+});
+
+test('a game saved in another window meanwhile is not overwritten without asking', async ({
+  page,
+  baseURL,
+}) => {
+  const event = await createEvent(baseURL!, { teams: false });
+  await storeAdminSession(page, event.adminToken);
+  const other = await page.context().newPage();
+  const url = `/admin/games/${event.gameId}`;
+  await page.goto(url);
+  await other.goto(url);
+  await expect(other.locator('.general').getByLabel('Name')).toHaveValue('Quick race');
+
+  // Window A renames it; window B, opened before, saves its description
+  await page.locator('.general').getByLabel('Name').fill('Quick race (A)');
+  await page.getByRole('button', { name: 'Save game' }).click();
+  await expect(page.getByText('Saved', { exact: true })).toBeVisible();
+  await other.locator('.general').getByLabel('Description').fill('Edited in B');
+  await other.getByRole('button', { name: 'Save game' }).click();
+  await expect(other.getByText('This game was saved in another window meanwhile.')).toBeVisible();
+
+  // B loads A's version: A's rename stays
+  await other.getByRole('button', { name: 'Load the saved version' }).click();
+  await expect(other.locator('.general').getByLabel('Name')).toHaveValue('Quick race (A)');
+  await expect(other.locator('.general').getByLabel('Description')).toHaveValue('A short race');
+
+  // Or B saves over it on purpose
+  await page.locator('.general').getByLabel('Name').fill('Quick race (A2)');
+  await page.getByRole('button', { name: 'Save game' }).click();
+  await expect(page.getByText('Saved', { exact: true })).toBeVisible();
+  await other.locator('.general').getByLabel('Description').fill('Edited in B');
+  await other.getByRole('button', { name: 'Save game' }).click();
+  await other.getByRole('button', { name: 'Save mine over it' }).click();
+  await expect(other.getByText('Saved', { exact: true })).toBeVisible();
+  await page.reload();
+  await expect(page.locator('.general').getByLabel('Name')).toHaveValue('Quick race (A)');
+  await expect(page.locator('.general').getByLabel('Description')).toHaveValue('Edited in B');
+});
+
+test('a template saved in another window meanwhile is not overwritten without asking', async ({
+  page,
+  baseURL,
+}) => {
+  const event = await createEvent(baseURL!, { teams: false });
+  await storeAdminSession(page, event.adminToken);
+  const other = await page.context().newPage();
+  const url = `/admin/templates/${event.templateId}`;
+  await page.goto(url);
+  await other.goto(url);
+  await expect(other.getByLabel('Name')).toHaveValue('Friday team building');
+  await page.getByLabel('Name').fill('Friday team building (A)');
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(page.getByText('Saved', { exact: true })).toBeVisible();
+  await other.getByLabel('Description').fill('Edited in B');
+  await other.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(
+    other.getByText('This event template was saved in another window meanwhile.'),
+  ).toBeVisible();
+  await other.getByRole('button', { name: 'Load the saved version' }).click();
+  await expect(other.getByLabel('Name')).toHaveValue('Friday team building (A)');
+});
+
+test('two windows managing an event keep the details of each other', async ({ page, baseURL }) => {
+  const event = await createEvent(baseURL!, { teams: false });
+  await storeAdminSession(page, event.adminToken);
+  const other = await page.context().newPage();
+  const url = `/admin/events/${event.eventId}`;
+  await page.goto(url);
+  await other.goto(url);
+  await other.getByLabel('Description').fill('Edited in the second window.');
+  await page.getByLabel('Name').fill('Friday team building (A)');
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(page.getByText('Saved · the big screen is updated')).toBeVisible();
+  // The second window's untouched name follows; its save keeps it
+  await expect(other.getByLabel('Name')).toHaveValue('Friday team building (A)');
+  await other.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(other.getByText('Saved · the big screen is updated')).toBeVisible();
+  await expect(page.getByLabel('Description')).toHaveValue('Edited in the second window.');
+
+  // The same name saved again by the first window, after another window changed it, is saved again
+  await other.getByLabel('Name').fill('Friday team building');
+  await other.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(page.getByLabel('Name')).toHaveValue('Friday team building');
+  await page.getByLabel('Name').fill('Friday team building (A)');
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(page.getByText('Saved · the big screen is updated')).toBeVisible();
+  await expect(other.getByLabel('Name')).toHaveValue('Friday team building (A)');
+});
+
+test('a streak whose action became negative asks for another one', async ({ page, baseURL }) => {
+  await storeAdminSession(page, await sessionToken(baseURL!));
+  await page.goto('/admin/games/new');
+  await page.locator('.general').getByLabel('Name').fill(unique('Streaks'));
+  const ruleName = page.locator('.rule-editor').getByLabel('Name');
+  const type = (name: string) => page.locator('.rule-editor .type', { hasText: name }).click();
+  await page.getByRole('button', { name: '+ Add rule' }).click();
+  await ruleName.fill('Coins');
+  await type('Positive action');
+  await page.getByRole('button', { name: '+ Add rule' }).click();
+  await ruleName.fill('Enemies');
+  await type('Positive action');
+  await page.getByRole('button', { name: '+ Add rule' }).click();
+  await ruleName.fill('Enemy streak');
+  await type('Streak');
+  const action = page.getByLabel('Action the streak counts');
+  await action.focus();
+  await page.keyboard.press('End');
+  await expect(page.locator('.rule-list .rule-desc', { hasText: 'Enemies within' })).toBeVisible();
+
+  // Enemies becomes a negative action: the streak asks for another one, and Coins can be picked with the keyboard
+  await page.locator('.rule-list .rule', { hasText: 'Enemies' }).first().click();
+  await type('Negative action');
+  await page.locator('.rule-list .rule', { hasText: 'Enemy streak' }).click();
+  await expect(action.locator('option:checked')).toHaveText('(pick an action)');
+  await action.focus();
+  await page.keyboard.press('ArrowDown');
+  await expect(page.locator('.rule-list .rule-desc', { hasText: 'Coins within' })).toBeVisible();
+  await page.getByRole('button', { name: 'Save game' }).click();
+  await expect(page.getByText('Saved', { exact: true })).toBeVisible();
+});
+
+test.describe('on phones', () => {
+  for (const size of [
+    { width: 390, height: 844 },
+    { width: 360, height: 740 },
+  ]) {
+    for (const language of ['EN', 'HU']) {
+      test(`the admin pages fit ${size.width} px in ${language}`, async ({ page, baseURL }) => {
+        const event = await createEvent(baseURL!);
+        await storeAdminSession(page, event.adminToken);
+        await page.setViewportSize(size);
+        await page.goto('/admin');
+        await page.getByRole('button', { name: language, exact: true }).click();
+        for (const url of [
+          '/admin',
+          `/admin/games/${event.gameId}`,
+          `/admin/templates/${event.templateId}`,
+          `/admin/events/${event.eventId}`,
+        ]) {
+          await page.goto(url);
+          await expect(page.locator('h1')).not.toHaveText('');
+          await expect(page.locator('.loading')).toHaveCount(0);
+          const overflow = await page.evaluate(
+            () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+          );
+          expect(overflow, `${url} is wider than the screen`).toBeLessThanOrEqual(0);
+        }
+      });
+    }
+  }
+});

@@ -41,8 +41,16 @@ export function draftItemTitle(entry: DraftItem, i18n: I18n): string {
     : i18n.t('control.breakTitle', { length: minutes(entry.seconds, i18n) });
 }
 
-/** The second line of an item of an agenda draft: the result, what runs now, or how the match is played. */
-export function draftItemSub(entry: DraftItem, teams: readonly TeamView[], i18n: I18n): string {
+/**
+ * The second line of an item of an agenda draft: the result, what runs now, or how the match is played (`mode`, the
+ * words of the phones unless the page has its own).
+ */
+export function draftItemSub(
+  entry: DraftItem,
+  teams: readonly TeamView[],
+  i18n: I18n,
+  mode: typeof gameMode = gameMode,
+): string {
   const item = entry.item;
   const result = item?.result;
   if (result) {
@@ -59,7 +67,7 @@ export function draftItemSub(entry: DraftItem, teams: readonly TeamView[], i18n:
     return item?.status === 'running' ? i18n.t('agendaEdit.breakRunning') : '';
   }
   return i18n.t('agendaEdit.matchSub', {
-    mode: gameMode(entry.game!, i18n),
+    mode: mode(entry.game!, i18n),
     length: minutes(entry.seconds, i18n),
   });
 }

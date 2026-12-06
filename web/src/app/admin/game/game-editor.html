@@ -263,7 +263,7 @@
               [attr.aria-label]="'gameEditor.streakAction' | t"
               (change)="setStreakBase($event)"
             >
-              @if (!rule.streak!.baseRuleId) {
+              @if (!streakBaseOffered()) {
                 <option value="" selected disabled>{{ 'gameEditor.pickAction' | t }}</option>
               }
               @for (base of streakBases(); track base.id) {

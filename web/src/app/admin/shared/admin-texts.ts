@@ -1,5 +1,23 @@
 import { GameDocument, parseTimeSpan, TemplateDocument } from '../../core/api/library';
+import { GameView } from '../../core/api/models';
 import { I18n } from '../../core/i18n/i18n';
+
+/**
+ * How a game is played, as the admin pages say it in the agenda and "Add a match" (the words of the game cards):
+ * "Hot seat · 60 s · spies", "Free play · spies every 3 min", "Teams play together".
+ */
+export function adminGameMode(
+  game: Pick<GameView, 'hotSeatSeconds' | 'spySwapSeconds'>,
+  i18n: I18n,
+): string {
+  if (game.hotSeatSeconds > 0) {
+    const key = game.spySwapSeconds > 0 ? 'admin.mode.hotSeatSpies' : 'admin.mode.hotSeat';
+    return i18n.t(key, { seconds: game.hotSeatSeconds });
+  }
+  return game.spySwapSeconds > 0
+    ? i18n.t('admin.mode.freePlaySpies', { minutes: game.spySwapSeconds / 60 })
+    : i18n.t('admin.tag.together');
+}
 
 /**
  * The tags of a game's card: how it is played ("Hot seat · 60 s", "Spies", "Free play", "Spies every 3 min",

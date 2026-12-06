@@ -17,7 +17,7 @@ public static class ApiProblem
 
 /// <summary>
 /// Turns the errors a client can cause into problems with a code: a rejected command (<see cref="DomainException"/>)
-/// is a 400 with its code (404 for <c>*.notFound</c>), and a request whose body cannot be read (not JSON, wrong types,
+/// is a 400 with its code (404 for <c>*.notFound</c>, 409 for <c>*.changed</c>), and a request whose body cannot be read (not JSON, wrong types,
 /// missing, another content type) is a <c>request.invalid</c> with the status of <see cref="BadHttpRequestException"/>
 /// (400, or e.g. 415).
 /// </summary>
@@ -34,10 +34,7 @@ public sealed class ApiExceptionHandler : IExceptionHandler
     {
         var problem = exception switch
         {
-            DomainException rejected => ApiProblem.Create(
-                rejected.Code.EndsWith(".notFound", StringComparison.Ordinal) ? StatusCodes.Status404NotFound : StatusCodes.Status400BadRequest,
-                rejected.Code,
-                rejected.Message),
+            DomainException rejected => ApiProblem.Create(Status(rejected.Code), rejected.Code, rejected.Message),
             BadHttpRequestException bad => ApiProblem.Create(bad.StatusCode, InvalidRequest, "The request is not valid."),
             _ => null
         };
@@ -45,4 +42,9 @@ public sealed class ApiExceptionHandler : IExceptionHandler
         await problem.ExecuteAsync(httpContext);
         return true;
     }
+
+    private static int Status(string code) =>
+        code.EndsWith(".notFound", StringComparison.Ordinal) ? StatusCodes.Status404NotFound
+        : code.EndsWith(".changed", StringComparison.Ordinal) ? StatusCodes.Status409Conflict
+        : StatusCodes.Status400BadRequest;
 }

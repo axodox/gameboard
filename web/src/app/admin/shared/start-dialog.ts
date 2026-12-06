@@ -74,7 +74,9 @@ export class StartDialog {
     void this.findRunning();
   }
 
+  /** Starts the event; the second click of a double click (before the button is disabled) is ignored. */
   protected async start(): Promise<void> {
+    if (this.busy()) return;
     const template = this.template();
     this.busy.set(true);
     this.error.set(null);

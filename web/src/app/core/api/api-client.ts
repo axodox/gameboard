@@ -13,9 +13,20 @@ export interface RequestOptions {
    * the first answer). A new one per call if not given; give your own to keep it over the user's own retries.
    */
   requestId?: string;
+  /**
+   * The tag of the version a save was made on (`If-Match`, from `tagged`): the server refuses it when another
+   * version was saved meanwhile. Null or left out saves over any version.
+   */
+  ifMatch?: string | null;
 }
 
-type Method = 'GET' | 'POST' | 'PUT' | 'DELETE';
+/** An answer with the tag of the version it is (`ETag`), null when the answer has none. */
+export interface Tagged<T> {
+  readonly body: T;
+  readonly etag: string | null;
+}
+
+export type Method = 'GET' | 'POST' | 'PUT' | 'DELETE';
 
 /** The methods of commands. */
 export type CommandMethod = Exclude<Method, 'GET'>;
@@ -74,6 +85,17 @@ export class ApiClient {
     return version === null ? null : Number(version);
   }
 
+  /** A request whose answer has the tag of the version it is about (`ETag`): reading a document, saving it. */
+  async tagged<T>(
+    method: Method,
+    url: string,
+    body?: unknown,
+    options?: RequestOptions,
+  ): Promise<Tagged<T>> {
+    const response = await this.request<T>(method, url, body, options);
+    return { body: response.body as T, etag: response.headers.get('ETag') };
+  }
+
   private async body<T>(
     method: Method,
     url: string,
@@ -92,6 +114,7 @@ export class ApiClient {
     let headers = new HttpHeaders();
     if (options.token) headers = headers.set('Authorization', `Bearer ${options.token}`);
     if (method !== 'GET') headers = headers.set('X-Request-Id', options.requestId ?? newId());
+    if (options.ifMatch) headers = headers.set('If-Match', options.ifMatch);
 
     const deadline = this.clock.now() + ApiClient.patience;
     for (let attempt = 0; ; attempt++) {

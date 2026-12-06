@@ -71,9 +71,11 @@ import { maxNameLength } from '../game/game-rules';
     textarea {
       resize: vertical;
     }
+    /* Side by side where both fit; a narrow panel (phones) gives the start time the whole row, as the browser may
+       write it with AM / PM next to its clock button */
     .pair {
       display: grid;
-      grid-template-columns: repeat(2, minmax(0, 1fr));
+      grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
       gap: 14px;
     }
     .static {

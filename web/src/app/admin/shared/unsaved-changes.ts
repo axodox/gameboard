@@ -28,6 +28,8 @@ export const unsavedChangesGuard: CanDeactivateFn<LeavesSafely> = (component) =>
  */
 export class UnsavedChanges {
   private readonly answer = signal<((leave: boolean) => void) | null>(null);
+  /** The editor moves to another address of its own (`move`): no leave. */
+  private moving = false;
   /** The question is open. */
   readonly asking = () => this.answer() !== null;
 
@@ -40,10 +42,23 @@ export class UnsavedChanges {
     inject(DestroyRef).onDestroy(() => window.removeEventListener('beforeunload', unload));
   }
 
-  /** True at once without changes, otherwise once the user answered. */
+  /** True at once without changes (or when the editor only moves, see `move`), otherwise once the user answered. */
   canLeave(): boolean | Promise<boolean> {
-    if (!this.dirty()) return true;
+    if (this.moving || !this.dirty()) return true;
     return new Promise((resolve) => this.answer.set(resolve));
+  }
+
+  /**
+   * Runs a navigation which keeps the editor (a new game or template saved for the first time gets its own
+   * address): the router reuses the page, so changes made while it was saved stay, and nothing is asked.
+   */
+  async move(navigation: () => Promise<boolean>): Promise<boolean> {
+    this.moving = true;
+    try {
+      return await navigation();
+    } finally {
+      this.moving = false;
+    }
   }
 
   /** "Discard and leave" (true) or "Keep editing" (false). */

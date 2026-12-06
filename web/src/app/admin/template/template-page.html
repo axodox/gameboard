@@ -18,7 +18,14 @@
   }
 </app-editor-header>
 
-@if (error(); as message) {
+@if (conflict()) {
+  <app-conflict-banner
+    [message]="'errors.template.changed' | t"
+    [busy]="busy()"
+    (reload)="retry()"
+    (overwrite)="save(true)"
+  />
+} @else if (error(); as message) {
   <p class="banner error" role="alert">
     <span>{{ message }}</span>
   </p>

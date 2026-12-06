@@ -66,17 +66,22 @@
   gap: 14px;
 }
 
+/* The title and its count stay on one line where they fit; a long title (Hungarian on a phone) wraps the button
+   below it rather than pushing it off the page */
 .column-head {
   min-height: 40px;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 12px;
+  gap: 8px 12px;
 }
 
 .column-head h2 {
   margin: 0;
+  min-width: 0;
   font-size: 24px;
   font-weight: 700;
+  overflow-wrap: anywhere;
 }
 
 .count {
@@ -274,5 +279,23 @@ h3 {
     width: 100%;
     flex-direction: row;
     justify-content: flex-end;
+  }
+}
+
+/* Three columns: their heads share one row, so a title which wraps ("Event templates" at 1280 px) keeps the first
+   cards of the columns level */
+@media (min-width: 1200px) and (min-height: 600px) {
+  .columns {
+    grid-template-rows: auto minmax(0, 1fr);
+  }
+  .column {
+    display: grid;
+    grid-row: span 2;
+    grid-template-rows: subgrid;
+    row-gap: 14px;
+  }
+  /* The titles stay on one line at the top of the shared row */
+  .column-head {
+    align-content: flex-start;
   }
 }

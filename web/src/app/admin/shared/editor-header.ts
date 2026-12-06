@@ -4,8 +4,8 @@ import { TranslatePipe } from '../../core/i18n/pipes';
 
 /**
  * The header of the editors (game, event template, started event): the way back to the games and events, the
- * title, and while unlocked "Unsaved changes" with Discard, or "Saved", and Save. Further buttons (Start event,
- * Open scoreboard) are projected after Save.
+ * title, and while unlocked "Unsaved changes" (or "Saving…" while a save runs) with Discard, or "Saved", and Save.
+ * Further buttons (Start event, Open scoreboard) are projected after Save.
  */
 @Component({
   selector: 'app-editor-header',
@@ -25,7 +25,9 @@ import { TranslatePipe } from '../../core/i18n/pipes';
       <span class="spacer"></span>
       @if (editable()) {
         @if (dirty()) {
-          <span class="dirty">{{ 'editor.unsaved' | t }}</span>
+          <span class="dirty" role="status">{{
+            (busy() ? 'editor.saving' : 'editor.unsaved') | t
+          }}</span>
           <button type="button" class="btn" [disabled]="busy()" (click)="discard.emit()">
             {{ 'editor.discard' | t }}
           </button>

@@ -49,6 +49,20 @@ describe('ApiClient', () => {
     expect(await unknown).toBeNull();
   });
 
+  it('reads and saves documents with the tag of their version', async () => {
+    const read = api.tagged<{ name: string }>('GET', '/api/admin/games/g1');
+    const get = http.expectOne('/api/admin/games/g1');
+    expect(get.request.headers.has('If-Match')).toBe(false);
+    get.flush({ name: 'Kart' }, { headers: { ETag: '"v1"' } });
+    expect(await read).toEqual({ body: { name: 'Kart' }, etag: '"v1"' });
+
+    const saved = api.tagged('PUT', '/api/admin/games/g1', { name: 'Kart 2' }, { ifMatch: '"v1"' });
+    const put = http.expectOne('/api/admin/games/g1');
+    expect(put.request.headers.get('If-Match')).toBe('"v1"');
+    put.flush({ name: 'Kart 2' });
+    expect(await saved).toEqual({ body: { name: 'Kart 2' }, etag: null });
+  });
+
   it('sends commands with a request id, a new one for each command unless given', async () => {
     const first = api.post('/api/a', { x: 1 });
     const second = api.put('/api/b', undefined, { requestId: 'my-id' });

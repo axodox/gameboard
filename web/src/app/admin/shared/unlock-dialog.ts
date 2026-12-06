@@ -147,8 +147,12 @@ export class UnlockDialog {
     this.error.set('');
   }
 
-  /** Submitting needs the submit button, which is disabled while busy (so is the form's Enter key then). */
+  /**
+   * Submitting needs the submit button, which is disabled while busy (so is the form's Enter key then). A double
+   * click sends its second click before the button is disabled: it is ignored.
+   */
   protected async submit(): Promise<void> {
+    if (this.busy()) return;
     const pin = this.pin();
     if (pin.length < pinLength.min) {
       this.error.set(this.i18n.t('unlock.tooShort'));

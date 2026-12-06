@@ -250,6 +250,33 @@ describe('GameEditor', () => {
       expect(textsOf(element, '.rule-list .rule-desc')[0]).toBe('5 × New rule within 10 s');
     });
 
+    it('asks for another action when the one a streak counts is no positive action any more', async () => {
+      const streak = ruleDocument({
+        id: 'r-rush',
+        name: 'Enemy streak',
+        type: 'streak',
+        isPerMember: false,
+        streak: { baseRuleId: 'r-enemies', count: 5, windowSeconds: 30 },
+      });
+      const enemies = ruleDocument({ id: 'r-enemies', name: 'Enemies defeated' });
+      await create(gameDocument({ rules: [ruleDocument(), enemies, streak] }));
+      await selectRow('Enemies defeated');
+      await chooseType('Negative action');
+      await selectRow('Enemy streak');
+      const select = element.querySelector<HTMLSelectElement>('.rule-editor select')!;
+      // Not "Coins" as if it were chosen: picking the only action left has to be a change
+      expect([...select.options].map((o) => o.textContent!.trim())).toEqual([
+        '(pick an action)',
+        'Coins',
+      ]);
+      expect(select.selectedIndex).toBe(0);
+      select.value = 'r-coins';
+      select.dispatchEvent(new Event('change'));
+      await settle(fixture);
+      expect(rule('r-rush').streak!.baseRuleId).toBe('r-coins');
+      expect(select.options[0].textContent!.trim()).toBe('Coins');
+    });
+
     it('keeps the switched off action of a streak among its choices', async () => {
       const rush: RuleDocument = ruleDocument({
         id: 'r-rush',

@@ -161,6 +161,10 @@ export const en = {
   'errors.event.running': 'The event is running: finish it first.',
   'errors.event.idTaken': 'This event exists already. Reload the page.',
   'errors.game.notFound': 'This game was removed from the library. Pick another one.',
+  'errors.game.changed':
+    'This game was saved in another window meanwhile. Load the saved version (your changes here are lost), or save yours over it.',
+  'errors.template.changed':
+    'This event template was saved in another window meanwhile. Load the saved version (your changes here are lost), or save yours over it.',
   'errors.event.matchesLeft': 'Every match must be played (or removed from the agenda) first.',
   'errors.event.notFinished': 'Finish the event first.',
   'errors.event.revealed': 'The winner is revealed already.',
@@ -858,6 +862,7 @@ export const en = {
   'admin.showRemovedEvents': { one: 'Show removed events (1)', other: 'Show removed events ({count})' },
   'admin.hideRemovedEvents': 'Hide removed events',
   'admin.noGames': 'No games yet. Unlock editing to add the games of the event.',
+  'admin.noGamesUnlocked': 'No games yet. Add the games of the event.',
   'admin.noTemplates': 'No event templates yet. A template is the agenda of an event: matches and breaks.',
   'admin.noEvents': 'No events yet. Start one from an event template.',
   'admin.tag.hotSeat': 'Hot seat · {seconds} s',
@@ -866,6 +871,9 @@ export const en = {
   'admin.tag.spiesEvery': 'Spies every {minutes} min',
   'admin.tag.together': 'Teams play together',
   'admin.tag.rules': { one: '1 rule', other: '{count} rules' },
+  'admin.mode.hotSeat': 'Hot seat · {seconds} s',
+  'admin.mode.hotSeatSpies': 'Hot seat · {seconds} s · spies',
+  'admin.mode.freePlaySpies': 'Free play · spies every {minutes} min',
   'admin.matches': { one: '1 match', other: '{count} matches' },
   'admin.breaks': { one: '1 break', other: '{count} breaks' },
   'admin.templateSummary': '{matches} · {breaks} · about {length}',
@@ -908,8 +916,9 @@ export const en = {
   'admin.archiveText':
     'The member photos of this event ({photos}) are deleted for good, as promised to the players. Scores, results and member names are kept, and the event can still be opened; members are shown with their initials.',
   'admin.photos': { one: '1 photo', other: '{count} photos' },
-  'admin.noPhotos': 'no photos',
   'admin.archiveWarning': 'This cannot be undone. Photos are also removed from future data exports.',
+  'admin.archiveTextNoPhotos':
+    'This event has no member photos to delete. Scores, results and member names are kept, and the event can still be opened.',
   'admin.archiveConfirm': 'Archive and delete photos',
   'admin.kit': 'Check the phone controls (UI kit)',
 
@@ -935,6 +944,9 @@ export const en = {
   'editor.unsaved': 'Unsaved changes',
   'editor.discard': 'Discard',
   'editor.saved': 'Saved',
+  'editor.saving': 'Saving…',
+  'editor.loadSaved': 'Load the saved version',
+  'editor.overwrite': 'Save mine over it',
   'editor.leaveTitle': 'Leave without saving?',
   'editor.leaveText': 'Your unsaved changes are lost.',
   'editor.keepEditing': 'Keep editing',

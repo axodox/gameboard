@@ -131,6 +131,8 @@ export type Answer = unknown;
 export class FakeApi {
   readonly calls: ApiCall[] = [];
   readonly answers = new Map<string, Answer>();
+  /** The tags (`ETag`) of the answers of `tagged` requests, by `"METHOD url"`. */
+  readonly etags = new Map<string, string>();
 
   readonly get = (url: string, options?: RequestOptions) =>
     this.call('GET', url, undefined, options);
@@ -142,10 +144,25 @@ export class FakeApi {
     this.call('DELETE', url, undefined, options);
   readonly command = (method: string, url: string, body?: unknown, options?: RequestOptions) =>
     this.call(method, url, body, options);
+  readonly tagged = async (
+    method: string,
+    url: string,
+    body?: unknown,
+    options?: RequestOptions,
+  ) => ({
+    body: await this.call(method, url, body, options),
+    etag: this.etags.get(`${method} ${url}`) ?? null,
+  });
 
   /** Answers `"METHOD url"` with `answer` from now on. */
   on(request: string, answer: Answer): this {
     this.answers.set(request, answer);
+    return this;
+  }
+
+  /** Answers `"METHOD url"` with the tag `etag` (`ETag`) from now on. */
+  tag(request: string, etag: string): this {
+    this.etags.set(request, etag);
     return this;
   }
 

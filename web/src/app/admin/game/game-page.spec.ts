@@ -1,4 +1,5 @@
 import { TestBed } from '@angular/core/testing';
+import { RouterTestingHarness } from '@angular/router/testing';
 import { MockInstance } from 'vitest';
 import { GameDocument } from '../../core/api/library';
 import {
@@ -11,6 +12,7 @@ import {
   templateDocument,
 } from '../../../testing/admin';
 import { clickButton, settle, textOf } from '../../../testing/team';
+import { adminRoutes } from '../admin.routes';
 import { GamePage } from './game-page';
 
 describe('GamePage', () => {
@@ -111,6 +113,52 @@ describe('GamePage', () => {
       expect(textOf(element, '.saved')).toBe('Saved');
       await typeName('Platformer 2');
       expect(element.querySelector('.saved')).toBeNull();
+    });
+
+    it('saves on the version it read, and offers to load or overwrite one another window saved', async () => {
+      bed.api.tag(`GET ${gameUrl}`, '"v1"');
+      await loadSample();
+      await typeName('Platformer (B)');
+      const answer = later<unknown>();
+      bed.api.on(`PUT ${gameUrl}`, () => answer.promise);
+      await tap('Save game');
+      expect(textOf(element, '.dirty')).toBe('Saving…');
+      answer.resolve(refusal('game.changed', 409));
+      await settle(fixture);
+      expect(puts()[0].options).toMatchObject({ ifMatch: '"v1"' });
+      expect(textOf(element, '.banner.error span')).toBe(
+        'This game was saved in another window meanwhile. Load the saved version (your changes here are lost), or save yours over it.',
+      );
+      expect(textOf(element, '.dirty')).toBe('Unsaved changes');
+
+      // Saving over it sends no version; the next save is made on the new one
+      bed.api.on(`PUT ${gameUrl}`, undefined).tag(`PUT ${gameUrl}`, '"v3"');
+      await tap('Save mine over it');
+      expect(puts()[1].options).toMatchObject({ ifMatch: null });
+      expect(element.querySelector('.banner')).toBeNull();
+      expect(textOf(element, '.saved')).toBe('Saved');
+      await typeName('Platformer (B2)');
+      bed.api.on(`PUT ${gameUrl}`, refusal('game.changed', 409));
+      await tap('Save game');
+      expect(puts()[2].options).toMatchObject({ ifMatch: '"v3"' });
+
+      // Loading the saved version drops the draft; an edit clears the question
+      await typeName('Platformer (B3)');
+      expect(element.querySelector('.banner')).toBeNull();
+      await tap('Save game');
+      bed.api
+        .on(`GET ${gameUrl}`, gameDocument({ name: 'Platformer (A)' }))
+        .tag(`GET ${gameUrl}`, '"v4"');
+      await tap('Load the saved version');
+      expect(element.querySelector('.banner')).toBeNull();
+      expect(element.querySelector<HTMLInputElement>('.general input')!.value).toBe(
+        'Platformer (A)',
+      );
+      expect(element.querySelector('.dirty')).toBeNull();
+      await typeName('Platformer (A2)');
+      bed.api.on(`PUT ${gameUrl}`, undefined);
+      await tap('Save game');
+      expect(puts()[4].options).toMatchObject({ ifMatch: '"v4"' });
     });
 
     it('discards the changes of a new game', async () => {
@@ -229,5 +277,53 @@ describe('GamePage', () => {
     expect(textOf(element, '.locked h2')).toBe('Editing is locked');
     expect(element.querySelector('app-game-editor')).toBeNull();
     expect(saveButton()).toBeUndefined();
+  });
+});
+
+describe('GamePage with the router', () => {
+  let bed: AdminBed;
+  let harness: RouterTestingHarness;
+
+  beforeEach(async () => {
+    bed = new AdminBed([{ path: 'admin', children: adminRoutes }]);
+    bed.unlock();
+    harness = await RouterTestingHarness.create();
+  });
+
+  const element = () => harness.routeNativeElement!;
+  const type = async (selector: string, text: string) => {
+    const field = element().querySelector<HTMLInputElement>(selector)!;
+    field.value = text;
+    field.dispatchEvent(new Event('input'));
+    await settle(harness.fixture);
+  };
+
+  it('moves a new game to its own address once saved, without asking about changes made meanwhile', async () => {
+    const page = await harness.navigateByUrl('/admin/games/new', GamePage);
+    await type('.general input', 'Kart cup');
+    await settle(harness.fixture);
+    const id = (page as unknown as { draft: () => GameDocument }).draft().id;
+    const answer = later<unknown>();
+    bed.api.on(`PUT /api/admin/games/${id}`, () => answer.promise);
+    clickButton(element(), 'Save game');
+    await settle(harness.fixture);
+    await type('.general textarea', 'Typed while saving');
+    answer.resolve(undefined);
+    await settle(harness.fixture);
+
+    expect(bed.router.url).toBe(`/admin/games/${id}`);
+    expect(document.querySelector('[role=dialog]')).toBeNull();
+    expect(harness.routeDebugElement!.componentInstance).toBe(page);
+    expect(textOf(element(), '.dirty')).toBe('Unsaved changes');
+    expect(element().querySelector<HTMLTextAreaElement>('.general textarea')!.value).toBe(
+      'Typed while saving',
+    );
+    // Leaving afterwards still asks (the navigation waits for the answer, so the page is not waited for)
+    const leaving = bed.router.navigateByUrl('/admin');
+    await settle();
+    expect(textOf(element(), '[role=dialog] h2')).toBe('Leave without saving?');
+    clickButton(element(), 'Keep editing');
+    expect(await leaving).toBe(false);
+    expect(bed.router.url).toBe(`/admin/games/${id}`);
   });
 });
