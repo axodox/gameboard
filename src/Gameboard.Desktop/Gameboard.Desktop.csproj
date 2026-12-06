@@ -13,7 +13,9 @@
     <SupportedOSPlatformVersion>10.0.19041.0</SupportedOSPlatformVersion>
     <RootNamespace>Gameboard.Desktop</RootNamespace>
     <AssemblyName>Gameboard</AssemblyName>
-    <Version>1.0.0</Version>
+    <!-- The last part is the build number: 0 for builds on a computer, the run number for CI builds (package.ps1 -BuildNumber) -->
+    <BuildNumber Condition="'$(BuildNumber)' == ''">0</BuildNumber>
+    <Version>1.0.$(BuildNumber)</Version>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <ApplicationIcon>Assets\Gameboard.ico</ApplicationIcon>
     <Platforms>x64;ARM64</Platforms>
@@ -55,6 +57,23 @@
   </ItemGroup>
   <Target Name="RequireWebApp" BeforeTargets="Build" Condition="'$(WindowsPackageType)' == 'MSIX'">
     <Error Text="The web app is not built: $(WebDistFolder)index.html is missing. Run 'npm run build' in web/." Condition="!Exists('$(WebDistFolder)index.html')" />
+  </Target>
+
+  <!--
+    The package gets the app's version, so every CI build installs over the one before it. Package.appxmanifest has
+    the version of a build on a computer; the package is made from a copy with $(Version).
+  -->
+  <Target Name="StampPackageVersion" BeforeTargets="_ValidatePresenceOfAppxManifestItems" Condition="'$(WindowsPackageType)' == 'MSIX'">
+    <PropertyGroup>
+      <StampedAppxManifest>$(IntermediateOutputPath)Package.appxmanifest</StampedAppxManifest>
+    </PropertyGroup>
+    <Copy SourceFiles="Package.appxmanifest" DestinationFiles="$(StampedAppxManifest)" />
+    <XmlPoke XmlInputPath="$(StampedAppxManifest)" Query="/m:Package/m:Identity/@Version" Value="$(Version).0"
+             Namespaces="&lt;Namespace Prefix='m' Uri='http://schemas.microsoft.com/appx/manifest/foundation/windows10' /&gt;" />
+    <ItemGroup>
+      <AppxManifest Remove="@(AppxManifest)" />
+      <AppxManifest Include="$(StampedAppxManifest)" />
+    </ItemGroup>
   </Target>
 
 </Project>

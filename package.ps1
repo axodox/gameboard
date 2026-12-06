@@ -4,11 +4,16 @@
 #
 #   ./package.ps1                  # for this computer's processor
 #   ./package.ps1 -Platform arm64  # or x64
+#   ./package.ps1 -BuildNumber 42  # version 1.0.42 (CI builds use their run number, so each installs over the last)
 #
 # Installing it on a computer: see "Installing the desktop app" in plan.md (the certificate must be trusted first).
 param(
     [ValidateSet('x64', 'arm64')]
-    [string]$Platform = $(if ($env:PROCESSOR_ARCHITECTURE -eq 'ARM64') { 'arm64' } else { 'x64' })
+    [string]$Platform = $(if ($env:PROCESSOR_ARCHITECTURE -eq 'ARM64') { 'arm64' } else { 'x64' }),
+
+    # The last part of the version (each part of a package version is at most 65535)
+    [ValidateRange(0, 65535)]
+    [int]$BuildNumber = 0
 )
 $ErrorActionPreference = 'Stop'
 Set-Location $PSScriptRoot
@@ -43,7 +48,7 @@ if (-not $certificate) {
 New-Item -ItemType Directory -Force $artifacts | Out-Null
 Invoke-Checked dotnet @(
     'publish', 'src/Gameboard.Desktop', '-c', 'Release', '-r', "win-$Platform", "-p:Platform=$Platform",
-    '-p:WindowsPackageType=MSIX', '-p:GenerateAppxPackageOnBuild=true', '-p:AppxBundle=Never',
+    '-p:WindowsPackageType=MSIX', "-p:BuildNumber=$BuildNumber", '-p:GenerateAppxPackageOnBuild=true', '-p:AppxBundle=Never',
     '-p:UapAppxPackageBuildMode=SideloadOnly', '-p:AppxSymbolPackageEnabled=false', '-p:AppxPackageSigningEnabled=true',
     "-p:PackageCertificateThumbprint=$($certificate.Thumbprint)", "-p:AppxPackageDir=$artifacts\")
 

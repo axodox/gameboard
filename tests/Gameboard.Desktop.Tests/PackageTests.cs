@@ -33,7 +33,17 @@ public sealed class PackageTests
         var identity = manifest.Root!.Element(Foundation + "Identity")!;
         var script = File.ReadAllText(Path.Combine(BuildFacts.DesktopProject, "..", "..", "package.ps1"));
         Assert.Contains($"$subject = '{(string?)identity.Attribute("Publisher")}'", script);
-        Assert.Equal(Property("Version") + ".0", (string?)identity.Attribute("Version"));
+        // The package is made with $(Version) (the StampPackageVersion target); the manifest keeps a computer's build
+        var version = Property("Version").Replace("$(BuildNumber)", Property("BuildNumber"));
+        Assert.Equal(version + ".0", (string?)identity.Attribute("Version"));
+    }
+
+    [Fact]
+    public void Every_package_gets_the_version_of_its_build()
+    {
+        var stamp = project.Descendants("Target").Single(target => (string?)target.Attribute("Name") == "StampPackageVersion");
+        Assert.Equal("$(Version).0", (string?)stamp.Descendants("XmlPoke").Single().Attribute("Value"));
+        Assert.Contains("-p:BuildNumber=$BuildNumber", File.ReadAllText(Path.Combine(BuildFacts.DesktopProject, "..", "..", "package.ps1")));
     }
 
     [Fact]

@@ -1,0 +1,24 @@
+# The tools every job needs: the .NET SDK and Node, with the NuGet and npm downloads cached between runs.
+name: Set up the build tools
+description: Installs the .NET 10 SDK and Node 24, and restores the NuGet and npm caches.
+
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-dotnet@v5
+      with:
+        dotnet-version: 10.0.x
+
+    - uses: actions/setup-node@v5
+      with:
+        node-version: 24
+        cache: npm
+        cache-dependency-path: |
+          web/package-lock.json
+          e2e/package-lock.json
+
+    - uses: actions/cache@v4
+      with:
+        path: ~/.nuget/packages
+        key: nuget-${{ runner.os }}-${{ hashFiles('Directory.Packages.props', '**/*.csproj') }}
+        restore-keys: nuget-${{ runner.os }}-

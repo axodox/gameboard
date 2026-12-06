@@ -29,6 +29,7 @@ web/                          Angular workspace (unit tests next to the code)
 e2e/                          Playwright workflows (big screen + team phones + referee phone)
 test.ps1                      run every test suite with coverage
 package.ps1                   build the signed MSIX package into artifacts/
+.github/workflows/build.yml   CI: test.ps1, and the MSIX packages (x64, arm64) as artifacts of the run
 ```
 
 ## Module overview
@@ -193,7 +194,7 @@ Review and manual test fixes (each covered by desktop, server or web unit tests,
 
 ### Installing the desktop app (manual)
 
-1. On the build machine: `./package.ps1` (the .NET 10 SDK and Node). It builds the web app and the package, and signs it with the `CN=Gameboard` certificate of the current user (made, self-signed, on the first run). The result is the folder `artifacts/Gameboard.Desktop_<version>_<platform>_Test/`.
+1. On the build machine: `./package.ps1` (the .NET 10 SDK and Node). It builds the web app and the package, and signs it with the `CN=Gameboard` certificate of the current user (made, self-signed, on the first run). The result is the folder `artifacts/Gameboard.Desktop_<version>_<platform>_Test/`. Or take it from GitHub: every run of the Build workflow has the folder of each platform as an artifact (a zip).
 2. Copy that folder to the event laptop and run `powershell -ExecutionPolicy Bypass -File Install.ps1` in it. It asks once for administrator rights to trust the certificate (Local Machine, Trusted People), then installs the package. By hand instead: open the `.cer`, Install Certificate, Local Machine, "Trusted People", then open the `.msix`.
 3. Start Gameboard from the Start menu: the icon appears in the tray and the website runs. No Windows Firewall prompt appears (the package brings its rule); a phone on the same Wi-Fi opens the address of the settings window.
 4. In the settings window, click "Trust on this PC" once and confirm Windows' security warning: browsers on the laptop then open the scoreboard and the games and events page without a certificate warning. Do it again after importing the data of another PC (another root). The phones install the root with "Export certificate…".
@@ -380,3 +381,4 @@ Open points decided during the implementation (sensible defaults, change them if
 - **M12 · PIN lockout after a reload:** the PIN status of the team and referee (`GET …/pin`) carries the seconds of a running lockout, and the sign in page starts its countdown from it when it opens. The admin PIN dialog has no countdown, so its status stays as it was.
 - **M12 · Effects and labels:** the member names, tags and team labels of the big screen sit above the front canvas of the effects (z-index 3) with a dark halo, so the winner's flames cannot cover them; the screens no longer set a z-index of their own (which made one layer of the whole screen under the front canvas).
 - **M12 · Signed points in the game editor:** the sign of the points stepper has the number's type and sits next to it ("+10", "−20" in the penalty color), the field as wide as its digits; the column headings of the games and events page have the height of their buttons, so "Events" (no button) lines up.
+- **CI · Packages:** the Build workflow (`.github/workflows/build.yml`, on pushes to `main` and `dev`, pull requests and by hand) runs `test.ps1`, and in parallel builds the x64 and arm64 packages with `package.ps1 -BuildNumber <run number>`: version 1.0.<run>, so each installs over the last (a build on a computer is 1.0.0). The package gets `$(Version)` from a copy of the manifest made by the `StampPackageVersion` target. It is signed with the `CN=Gameboard` certificate of the secrets `SIGNING_CERTIFICATE` (the `.pfx`, base64) and `SIGNING_CERTIFICATE_PASSWORD`, so a laptop which trusts it once installs every later build; without them the run makes a self-signed one and warns. The packages do not wait for the tests, so a flaky end to end test does not hold them back; the run shows both.

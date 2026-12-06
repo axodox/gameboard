@@ -1,0 +1,100 @@
+# Tests everything (test.ps1) and builds the signed MSIX packages of the desktop app for x64 and arm64.
+# The packages are attached to the run as artifacts: download one, unzip it and run Install.ps1 in it
+# (see "Installing the desktop app" in plan.md).
+#
+# Signing: the packages are signed with the "CN=Gameboard" certificate from the repository secrets
+# SIGNING_CERTIFICATE (the .pfx, base64) and SIGNING_CERTIFICATE_PASSWORD, so a computer which trusts it once
+# installs every later build. Without them each run signs with a new self-signed certificate, which has to be
+# trusted again on every install.
+name: Build
+
+on:
+  push:
+    branches: [main, dev]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# A newer push to the same branch makes the running build pointless
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: Test
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: ./.github/actions/setup
+
+      # The domain, server and desktop tests, the web unit tests and the end to end tests in Edge, with coverage
+      - name: Test
+        shell: powershell
+        run: ./test.ps1
+
+      - name: Upload the end to end report
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report
+          path: e2e/playwright-report/
+          retention-days: 14
+
+  package:
+    name: Package (${{ matrix.platform }})
+    runs-on: windows-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        platform: [x64, arm64]
+    env:
+      SIGNING_CERTIFICATE: ${{ secrets.SIGNING_CERTIFICATE }}
+      SIGNING_CERTIFICATE_PASSWORD: ${{ secrets.SIGNING_CERTIFICATE_PASSWORD }}
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: ./.github/actions/setup
+
+      # package.ps1 signs with the newest "CN=Gameboard" code signing certificate of the user
+      - name: Import the signing certificate
+        if: env.SIGNING_CERTIFICATE != ''
+        shell: powershell
+        run: |
+          $pfx = Join-Path $env:RUNNER_TEMP 'signing.pfx'
+          [IO.File]::WriteAllBytes($pfx, [Convert]::FromBase64String($env:SIGNING_CERTIFICATE))
+          try {
+              $password = ConvertTo-SecureString $env:SIGNING_CERTIFICATE_PASSWORD -AsPlainText -Force
+              Import-PfxCertificate -FilePath $pfx -CertStoreLocation Cert:\CurrentUser\My -Password $password | Out-Null
+          } finally {
+              Remove-Item $pfx
+          }
+
+      - name: Warn about the missing signing certificate
+        if: env.SIGNING_CERTIFICATE == ''
+        shell: powershell
+        run: Write-Host '::warning::SIGNING_CERTIFICATE is not set, so the package is signed with a new self-signed certificate.'
+
+      # The run number is the last part of the version, so each build installs over the one before it
+      - name: Build the package
+        id: package
+        shell: powershell
+        run: |
+          ./package.ps1 -Platform ${{ matrix.platform }} -BuildNumber ${{ github.run_number }}
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          # Gameboard.Desktop_<version>_<platform>_Test: the package, its certificate and Install.ps1
+          $folder = Get-Item 'artifacts/Gameboard.Desktop_*_${{ matrix.platform }}_Test'
+          "folder=$($folder.Name)" >> $env:GITHUB_OUTPUT
+
+      - name: Upload the package
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.package.outputs.folder }}
+          path: artifacts/${{ steps.package.outputs.folder }}/
+          if-no-files-found: error
+          retention-days: 30
