@@ -37,6 +37,24 @@ async function graphics(page: Page) {
   });
 }
 
+/**
+ * Whether the browser draws in software only: no WebGPU adapter, and WebGL 2 on SwiftShader, WARP or llvmpipe (a
+ * build machine without a GPU, such as the GitHub runner). It draws the particles at a few frames per second there.
+ */
+async function drawsInSoftware(page: Page): Promise<boolean> {
+  const { webGpu, webGl2 } = await graphics(page);
+  return !webGpu && /SwiftShader|llvmpipe|Basic Render|WARP/i.test(webGl2 ?? '');
+}
+
+/**
+ * The fire and the halos are measured in screenshots of many frames, which a software renderer cannot draw in time
+ * (and drawing them starves the build machine's other tests): those tests need a GPU. The renderer, its fallbacks,
+ * the gradient and the quality setting are still checked everywhere.
+ */
+async function needsGpu(page: Page): Promise<void> {
+  test.skip(await drawsInSoftware(page), 'The browser draws in software only (no GPU)');
+}
+
 /** Makes the browser of `page` one in which no renderer of the effects works: no WebGPU, no WebGL 2, no 2D canvas. */
 async function withoutRenderers(page: Page): Promise<void> {
   await page.addInitScript(() => {
@@ -242,6 +260,7 @@ test('keeps the quality picked with the address on the device', async ({ page, b
 
 test('the fire rises on the side of the team which scores', async ({ page, baseURL }) => {
   test.setTimeout(90_000);
+  await needsGpu(page);
   const event = await createEvent(baseURL!, { actions: true });
   const referee = await Referee.signIn(baseURL!, event);
   await page.goto(`/screen/${event.eventId}`);
@@ -276,6 +295,7 @@ for (const renderer of ['', 'webgl2'] as const) {
     baseURL,
   }) => {
     test.setTimeout(90_000);
+    await needsGpu(page);
     const event = await createEvent(baseURL!, { actions: true });
     const referee = await Referee.signIn(baseURL!, event);
     await page.goto(`/screen/${event.eventId}${renderer ? `?renderer=${renderer}` : ''}`);
